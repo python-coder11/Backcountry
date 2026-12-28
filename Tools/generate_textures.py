@@ -301,151 +301,183 @@ def generate_wood_sign_textures():
 
 
 def generate_conifer_branch_atlas():
-    """Botanical spruce/fir bough atlas (1024x1024 RGBA + Normal + SnowMask).
+    """High-resolution botanical alpine Engelmann spruce / subalpine fir bough atlas
+    (2048x2048 RGBA Albedo + Normal + packed R=SnowClump / G=SnowHeight / B=NeedleAO).
 
-    Draws a lush, realistic alpine Engelmann spruce / subalpine fir bough spraying
-    upward from bottom-center (u=0.5, v=0) toward top (v=1), with woody branching
-    twigs and thousands of dense radiating needles, crisp feathery silhouette,
-    color-dilated RGB for clean mipmaps, 3D thickness normal map, and organic snow cushion mask.
+    Features deep airy sub-branch finger gaps, gnarled woody stems, multi-layered
+    tapered fine spruce needles, and an organic snow-clumping mask that collects thick
+    snow cushions along inner twig spines & dense needle mats while keeping spiky
+    outer dark-green needle tips cleanly exposed (inspired by RDR2 & Steep).
     """
-    size = 1024
-    rng = np.random.default_rng(901)
+    size = 2048
+    rng = np.random.default_rng(951)
 
     albedo_img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     height_img = Image.new("L", (size, size), 0)
     snow_img = Image.new("L", (size, size), 0)
+    ao_img = Image.new("L", (size, size), 0)
 
     ad = ImageDraw.Draw(albedo_img)
     hd = ImageDraw.Draw(height_img)
     sd = ImageDraw.Draw(snow_img)
+    aod = ImageDraw.Draw(ao_img)
 
-    def draw_needle_shoot(x0, y0, x1, y1, width, needle_len, density, shade_bias, snow_prob):
+    def draw_needle_shoot(x0, y0, x1, y1, width, needle_len, density, shade_bias, snow_prob, ao_base):
         dx, dy = x1 - x0, y1 - y0
         length = float(np.hypot(dx, dy))
-        if length < 4:
+        if length < 8:
             return
         ang = np.arctan2(dy, dx)
-        # Draw back-layer needles (darker interior)
-        steps = max(8, int(length * density))
+        steps = max(12, int(length * density))
         for i in range(steps):
             t = i / max(1, steps - 1)
             bx = x0 + dx * t
             by = y0 + dy * t
-            taper = 1.0 - 0.58 * (t ** 1.3)
+            # Natural arched shoot taper: fullest near middle, sharp feathery tip
+            taper = (1.0 - 0.66 * (t ** 1.35)) * (0.65 + 0.35 * np.sin(min(1.0, t * 1.4) * np.pi * 0.5))
             for side in (-1, 1):
                 for layer in range(2):
-                    spread = rng.uniform(0.42, 0.92) * side
-                    n_ang = ang + spread + rng.uniform(-0.12, 0.12)
-                    n_len = needle_len * taper * rng.uniform(0.72, 1.18) * (0.85 if layer == 0 else 1.0)
+                    spread = rng.uniform(0.36, 0.88) * side
+                    n_ang = ang + spread + rng.uniform(-0.14, 0.14)
+                    n_len = needle_len * taper * rng.uniform(0.68, 1.24) * (0.82 if layer == 0 else 1.0)
                     nx = bx + np.cos(n_ang) * n_len
                     ny = by + np.sin(n_ang) * n_len
 
-                    # Rich realistic alpine spruce/fir needle palette (dark blue-green to forest spruce)
-                    val = rng.uniform(0.75, 1.15) * (0.72 if layer == 0 else 1.0) * shade_bias
-                    val *= (0.78 + 0.28 * t)  # brighter toward growing tips
-                    r = int(np.clip(22 * val + rng.uniform(-4, 5), 8, 68))
-                    g = int(np.clip(48 * val + rng.uniform(-6, 8), 16, 108))
-                    b = int(np.clip(31 * val + rng.uniform(-5, 6), 12, 74))
-                    nw = max(2, int(round(width * rng.uniform(0.85, 1.25))))
+                    # Authentic subalpine conifer needle hues (deep blue-spruce shadow to crisp pine tip)
+                    val = rng.uniform(0.76, 1.16) * (0.70 if layer == 0 else 1.0) * shade_bias
+                    val *= (0.74 + 0.34 * t)
+                    r = int(np.clip(20 * val + rng.uniform(-4, 5), 8, 66))
+                    g = int(np.clip(47 * val + rng.uniform(-6, 9), 15, 112))
+                    b = int(np.clip(31 * val + rng.uniform(-5, 6), 12, 78))
+                    nw = max(2, int(round(width * rng.uniform(0.75, 1.18))))
                     ad.line([(bx, by), (nx, ny)], fill=(r, g, b, 255), width=nw)
-                    h_val = int(np.clip((115 if layer == 0 else 185) + 45 * (1.0 - abs(t - 0.5)), 40, 245))
+
+                    h_val = int(np.clip((108 if layer == 0 else 192) + 42 * (1.0 - abs(t - 0.45)), 38, 250))
                     hd.line([(bx, by), (nx, ny)], fill=h_val, width=nw)
 
-                    # Snow settles on central & upper cushions of boughs, tapering near tips
-                    if snow_prob > 0 and layer == 1 and rng.random() < snow_prob * (1.0 - 0.35 * t):
-                        s_val = int(np.clip(195 + rng.uniform(-35, 55), 110, 255))
-                        sd.line([(bx, by), (bx + (nx - bx) * 0.72, by + (ny - by) * 0.72)],
-                                fill=s_val, width=nw + 2)
+                    ao_v = int(np.clip(255.0 * (ao_base * 0.55 + 0.45 * t) * (0.76 if layer == 0 else 1.0), 45, 255))
+                    aod.line([(bx, by), (nx, ny)], fill=ao_v, width=nw)
 
-        # Draw woody brown inner stem
-        stem_w = max(2, int(round(width * 1.4)))
-        ad.line([(x0, y0), (x1, y1)], fill=(66, 48, 34, 255), width=stem_w)
-        hd.line([(x0, y0), (x1, y1)], fill=230, width=stem_w)
+                    # Snow settles ONLY on inner 55..74% of needles along shoot cores, leaving dark needle tips poking out!
+                    if snow_prob > 0 and layer == 1 and t < 0.86 and rng.random() < snow_prob * (1.0 - 0.52 * (t ** 1.2)):
+                        clump_reach = rng.uniform(0.42, 0.72) * (1.0 - 0.35 * t)
+                        s_val = int(np.clip(185 + rng.uniform(-30, 65), 95, 255))
+                        sd.line([(bx, by), (bx + (nx - bx) * clump_reach, by + (ny - by) * clump_reach)],
+                                fill=s_val, width=max(3, nw + 3))
 
-    # Main central bough spine (bottom-center x=512, y=995 -> top tip x=512, y=42)
+        # Woody dark spruce twig core
+        stem_w = max(3, int(round(width * 1.45)))
+        ad.line([(x0, y0), (x1, y1)], fill=(68, 48, 34, 255), width=stem_w)
+        hd.line([(x0, y0), (x1, y1)], fill=235, width=stem_w)
+        if snow_prob > 0.35:
+            # Irregular snow pockets hugging the woody twig spine
+            sd.line([(x0, y0), (x0 + dx * 0.78, y0 + dy * 0.78)],
+                    fill=int(np.clip(210 * snow_prob, 90, 240)), width=max(4, stem_w + 4))
+
+    # Gnarled central bough spine from trunk root (bottom-center) to feathery tip (top)
     spine_pts = [
-        (512, 995), (506, 820), (516, 630), (508, 430), (514, 230), (512, 48)
+        (1024, 1995), (1012, 1660), (1034, 1290), (1014, 910), (1030, 510), (1022, 110)
     ]
 
-    # Build rich hierarchical side boughs (lower wider, upper narrower, natural organic asymmetry)
+    # Hierarchical irregular side branches with distinct airy spruce fingers (NOT a solid egg silhouette!)
     bough_specs = []
-    num_pairs = 11
+    num_pairs = 12
     for idx in range(num_pairs):
-        t = idx / (num_pairs - 1)  # 0 at base, 1 near tip
-        y_base = 935 - t * 795
-        x_base = 512 + np.sin(t * 5.0) * 10.0
-        # Silhouette envelope: full spruce fan shape
-        env = np.sin(np.clip(t * 0.88 + 0.14, 0.0, 1.0) * np.pi) * (1.05 - 0.32 * t)
+        t = idx / (num_pairs - 1)
+        y_base = 1865 - t * 1565
+        x_base = 1024 + np.sin(t * 5.2) * 18.0
+        # Irregular rhythmic branch lengths so silhouette has true spruce tiers & gaps
+        tier_gap = 0.72 + 0.36 * abs(np.sin(idx * 1.35 + 0.4))
+        env = np.sin(np.clip(t * 0.86 + 0.14, 0.0, 1.0) * np.pi) * (1.06 - 0.34 * t) * tier_gap
         for side in (-1, 1):
-            reach = (150 + 285 * env) * rng.uniform(0.86, 1.12)
-            angle_up = -np.pi * 0.5 + side * rng.uniform(0.58, 0.92) * (1.05 - 0.35 * t)
-            x_end = x_base + np.cos(angle_up) * reach
-            y_end = y_base + np.sin(angle_up) * reach
+            reach = (240 + 610 * env) * rng.uniform(0.82, 1.15)
+            angle_up = -np.pi * 0.5 + side * rng.uniform(0.54, 0.98) * (1.08 - 0.36 * t)
+            x_end = np.clip(x_base + np.cos(angle_up) * reach, 48, size - 48)
+            y_end = np.clip(y_base + np.sin(angle_up) * reach, 48, size - 48)
             bough_specs.append((x_base, y_base, x_end, y_end, t, side, reach))
 
-    # Draw secondary sub-shoots off each side bough first (for depth)
+    # Draw secondary sub-shoots first for layered botanical depth
     for x_b, y_b, x_e, y_e, t, side, reach in bough_specs:
         ang = np.arctan2(y_e - y_b, x_e - x_b)
-        sub_count = 4 if reach > 240 else 3
+        sub_count = 5 if reach > 520 else 3
         for s in range(1, sub_count + 1):
-            st = s / (sub_count + 0.6)
+            st = s / (sub_count + 0.55)
             sx = x_b + (x_e - x_b) * st
             sy = y_b + (y_e - y_b) * st
             for sub_side in (-1, 1):
-                s_ang = ang + sub_side * rng.uniform(0.45, 0.78)
-                s_len = reach * (0.42 - 0.16 * st) * rng.uniform(0.75, 1.15)
-                ex = np.clip(sx + np.cos(s_ang) * s_len, 22, size - 22)
-                ey = np.clip(sy + np.sin(s_ang) * s_len, 22, size - 22)
+                s_ang = ang + sub_side * rng.uniform(0.42, 0.82)
+                s_len = reach * (0.40 - 0.17 * st) * rng.uniform(0.72, 1.15)
+                ex = np.clip(sx + np.cos(s_ang) * s_len, 36, size - 36)
+                ey = np.clip(sy + np.sin(s_ang) * s_len, 36, size - 36)
                 draw_needle_shoot(sx, sy, ex, ey,
-                                  width=3.2 - 0.8 * t,
-                                  needle_len=36 - 10 * t,
-                                  density=0.52,
-                                  shade_bias=0.88 + 0.18 * st,
-                                  snow_prob=0.55)
-        # Main side bough shoot
-        draw_needle_shoot(x_b, y_b, np.clip(x_e, 20, size - 20), np.clip(y_e, 20, size - 20),
-                          width=3.8 - 1.0 * t,
-                          needle_len=44 - 12 * t,
-                          density=0.62,
+                                  width=4.2 - 1.0 * t,
+                                  needle_len=66 - 18 * t,
+                                  density=0.34,
+                                  shade_bias=0.84 + 0.20 * st,
+                                  snow_prob=0.58 * (1.0 - 0.35 * st),
+                                  ao_base=0.52 + 0.35 * st)
+        draw_needle_shoot(x_b, y_b, x_e, y_e,
+                          width=4.8 - 1.2 * t,
+                          needle_len=78 - 22 * t,
+                          density=0.40,
                           shade_bias=1.02,
-                          snow_prob=0.72)
+                          snow_prob=0.78,
+                          ao_base=0.68 + 0.22 * t)
 
-    # Central leader shoots along main spine
+    # Central leader shoots
     for i in range(len(spine_pts) - 1):
         p0, p1 = spine_pts[i], spine_pts[i + 1]
         t = i / (len(spine_pts) - 1)
         draw_needle_shoot(p0[0], p0[1], p1[0], p1[1],
-                          width=4.5 - 1.2 * t,
-                          needle_len=48 - 14 * t,
-                          density=0.68,
+                          width=5.4 - 1.4 * t,
+                          needle_len=82 - 22 * t,
+                          density=0.44,
                           shade_bias=1.06,
-                          snow_prob=0.82)
+                          snow_prob=0.88,
+                          ao_base=0.72 + 0.24 * t)
 
-    # Thicker woody central stem at bottom-center
+    # Gnarled woody stem down bottom-center
     for i in range(len(spine_pts) - 1):
-        w = int(round(12 * (1.0 - 0.65 * i / (len(spine_pts) - 1))))
-        ad.line([spine_pts[i], spine_pts[i + 1]], fill=(58, 42, 30, 255), width=max(3, w))
+        w = int(round(24 * (1.0 - 0.68 * i / (len(spine_pts) - 1))))
+        ad.line([spine_pts[i], spine_pts[i + 1]], fill=(56, 40, 28, 255), width=max(5, w))
 
-    # Soften height & snow slightly for realistic pillowy normal/snow masks
-    height_arr = np.array(height_img.filter(ImageFilter.GaussianBlur(radius=1.4)), dtype=np.float32) / 255.0
-    snow_blur = np.array(snow_img.filter(ImageFilter.GaussianBlur(radius=3.5)), dtype=np.float32) / 255.0
+    # Build multi-scale normal & LUSH CONTIGUOUS snow-pillow mask (zero lacy/polka-dot net!)
+    height_arr = np.array(height_img.filter(ImageFilter.GaussianBlur(radius=2.2)), dtype=np.float32) / 255.0
+    # Broad smooth snow cushions across dense bough core so snow forms soft powdery drifts
+    # rather than thin speckled lines, while outer feathery needle tips poke cleanly out!
+    snow_broad = np.array(snow_img.filter(ImageFilter.GaussianBlur(radius=24.0)), dtype=np.float32) / 255.0
+    snow_med = np.array(snow_img.filter(ImageFilter.GaussianBlur(radius=11.0)), dtype=np.float32) / 255.0
+    ao_arr = np.array(ao_img.filter(ImageFilter.GaussianBlur(radius=4.5)), dtype=np.float32) / 255.0
 
-    # Add organic patchy snow clump noise so snow breaks up realistically across needles
-    clump = tileable_fbm(size, 10, 4, 0.55, seed=909)
+    # Natural wind-drifted macro snow pockets (low-frequency soft clouds, NOT high-frequency spots!)
+    clump_macro = tileable_fbm(size, 5, 3, 0.52, seed=959)
+    clump_med = tileable_fbm(size, 11, 3, 0.50, seed=961)
     rgba = np.array(albedo_img)
-    alpha_mask = (rgba[:, :, 3] > 25).astype(np.float32)
-    snow_final = np.clip((snow_blur * (0.65 + 0.65 * clump) - 0.12) * 1.45, 0.0, 1.0) * alpha_mask
+    alpha_mask = (rgba[:, :, 3] > 28).astype(np.float32)
 
-    # Compute branch normal map
-    nrm = height_to_normal(height_arr, strength=9.0)
-    # Dilate RGB into transparent areas for crisp alpha-tested mipmaps
-    rgba_clean = dilate_rgb_by_alpha(rgba, iterations=12)
+    # Eroded interior foliage silhouette keeps every protruding outer needle tip crisp dark evergreen!
+    alpha_soft = np.array(Image.fromarray((alpha_mask * 255).astype(np.uint8)).filter(
+        ImageFilter.GaussianBlur(radius=14.0)), dtype=np.float32) / 255.0
+    interior_mask = np.clip((alpha_soft - 0.36) / 0.44, 0.0, 1.0)
+
+    # Soft contiguous snow cushion mask: thick along main bough spine & dense inner mats,
+    # organically broken into natural snow pillows by macro FBM — zero lacy holes!
+    snow_core = np.clip(snow_broad * 1.45 + snow_med * 0.55, 0.0, 1.0)
+    snow_clump = np.clip(
+        (snow_core * (0.68 + 0.52 * clump_macro) * (0.82 + 0.28 * clump_med) - 0.10) * 1.42,
+        0.0, 1.0
+    ) * interior_mask * alpha_mask
+
+    snow_height = np.clip(snow_broad * (0.75 + 0.40 * clump_macro) * interior_mask * 1.35, 0.0, 1.0)
+
+    nrm = height_to_normal(height_arr, strength=11.0)
+    rgba_clean = dilate_rgb_by_alpha(rgba, iterations=18)
 
     save_rgba(rgba_clean, "ConiferBranchAlbedo.png")
     save_rgb(nrm, "ConiferBranchNormal.png")
-    # Save snow mask as single-channel RGB grayscale PNG
-    snow_rgb = np.repeat((snow_final * 255.0)[:, :, None], 3, axis=-1)
-    save_rgb(snow_rgb, "ConiferBranchSnowMask.png")
+    # Pack R = SnowClumpMask, G = SnowPillowHeight, B = NeedleAO
+    packed = np.stack([snow_clump * 255.0, snow_height * 255.0, np.clip(ao_arr, 0.22, 1.0) * 255.0], axis=-1)
+    save_rgb(packed, "ConiferBranchSnowMask.png")
 
 
 if __name__ == "__main__":

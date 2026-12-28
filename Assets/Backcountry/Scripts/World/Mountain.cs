@@ -172,6 +172,10 @@ namespace Backcountry
             }
         }
 
+        public IObstacleField Obstacles => forest;
+
+        public InstancedForest Forest => forest;
+
         public bool HitTree(Vector3 from, Vector3 to) => forest.HitObstacle(from, to);
 
         public float CanopyDensityAt(Vector3 pos) => forest.CanopyDensityAt(pos);

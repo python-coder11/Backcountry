@@ -39,6 +39,13 @@ namespace Backcountry
         /// </summary>
         public bool FreeExplore { get; set; }
 
+        /// <summary>
+        /// Optional spatial-hashed obstacle field (tree trunks, boulders, outcrops, fallen logs).
+        /// Enables continuous swept collision detection & physically plausible deflection/recovery.
+        /// </summary>
+        public IObstacleField Obstacles { get; set; }
+        public ObstacleContact LastObstacleContact { get; private set; }
+
         public TraversalMode Mode { get; private set; } = TraversalMode.AlpineSkiing;
         public Vector3 Position { get; private set; }
         public Vector3 Velocity { get; private set; }
@@ -78,6 +85,7 @@ namespace Backcountry
             SideForce = 0;
             StridePhase = 0;
             PolePush = 0;
+            LastObstacleContact = default;
             normal = Normal(Position);
             Rotation = Orientation(normal);
         }
@@ -299,6 +307,7 @@ namespace Backcountry
         {
             float speed = Speed;
             Impact = 0;
+            LastObstacleContact = default;
             Compression = Mathf.MoveTowards(Compression, 0, dt / tuning.recoverySeconds);
             float braking = Mathf.Clamp01(input.Brake);
             Brake = speed == 0 ? braking : Mathf.MoveTowards(Brake, braking, dt * 8);
@@ -335,6 +344,7 @@ namespace Backcountry
                 }
             }
 
+            Vector3 prevPos = Position;
             Vector3 next = Position + Velocity * dt;
             float ground = snow.Height(next.x, next.z);
             Vector3 up = Normal(next);
@@ -358,13 +368,84 @@ namespace Backcountry
                 Load = SideForce = 0;
                 LeftPressure = .5f;
             }
+
+            // Swept 3D environmental obstacle collision resolution (trunks, boulders, crags, outcrops, logs)
+            if (Obstacles != null && Obstacles.ResolveMovement(prevPos, next, Velocity, 0.34f, 1.72f, out var hit))
+            {
+                LastObstacleContact = hit;
+                next = hit.ResolvedPosition;
+                up = Normal(next);
+                float hitGround = snow.Height(next.x, next.z);
+                if (Grounded || next.y <= hitGround)
+                {
+                    next.y = hitGround;
+                    Grounded = true;
+                }
+
+                if (!FreeExplore)
+                {
+                    // Preserve exact v0.2 deterministic run-stop behavior in Practice/Automated tests
+                    Position = next;
+                    normal = up;
+                    Stop();
+                    Rotation = Orientation(up);
+                    return;
+                }
+
+                ResolvePhysicalObstacleImpact(in hit, up);
+            }
+
             Position = next;
             normal = up;
-            Acceleration = (Speed - speed) / dt;
+            Acceleration = (Speed - speed) / Mathf.Max(dt, 1e-4f);
             Vector3 targetUp = Mode == TraversalMode.OnFoot
                 ? Vector3.Slerp(up, Vector3.up, 0.72f)
                 : (Grounded ? normal : Vector3.Slerp(normal, Vector3.up, .45f));
             Rotation = Quaternion.Slerp(Rotation, Orientation(targetUp), 1 - Mathf.Exp(-28 * dt));
+        }
+
+        void ResolvePhysicalObstacleImpact(in ObstacleContact hit, Vector3 up)
+        {
+            Vector3 n = hit.Normal;
+            Vector3 vH = new(Velocity.x, 0f, Velocity.z);
+            float vInto = Mathf.Max(0f, -Vector3.Dot(vH, n));
+            Vector3 vTang = vH + n * vInto;
+
+            if (Mode != TraversalMode.AlpineSkiing)
+            {
+                // OnFoot / SkiTouring: clean solid blocking & smooth tangential slide, zero bounce or snagging
+                Vector3 slid = vTang * 0.82f;
+                Velocity = Grounded ? Vector3.ProjectOnPlane(slid, up) : new Vector3(slid.x, Velocity.y, slid.z);
+                return;
+            }
+
+            bool heavyDirect = hit.IsDirect && hit.ImpactSpeed >= 4.5f;
+            if (heavyDirect)
+            {
+                // Direct solid impact: strong realistic speed loss & knee absorption, smooth recovery (no stuck freeze!)
+                Vector3 damped = Vector3.ClampMagnitude(vTang * 0.20f + n * Mathf.Min(0.42f, vInto * 0.045f), 1.80f);
+                Velocity = Grounded ? Vector3.ProjectOnPlane(damped, up) : new Vector3(damped.x, Mathf.Min(Velocity.y, 0.5f), damped.z);
+                Impact = Mathf.Max(Impact, Mathf.Min(6f, hit.ImpactSpeed * 0.45f));
+                Compression = Mathf.Clamp01(Compression + Mathf.Clamp(hit.ImpactSpeed / 14f, 0.45f, 0.92f));
+                Edge *= 0.25f;
+            }
+            else
+            {
+                // Glancing deflection: realistic tangential slide, proportional momentum bleed, gentle heading deflection
+                float grazeRatio = Mathf.Clamp01(hit.ImpactCos / 0.62f);
+                float retention = Mathf.Lerp(0.88f, 0.54f, grazeRatio);
+                Vector3 deflected = vTang * retention + n * Mathf.Min(0.30f, vInto * 0.04f);
+                Velocity = Grounded ? Vector3.ProjectOnPlane(deflected, up) : new Vector3(deflected.x, Velocity.y, deflected.z);
+
+                if (deflected.sqrMagnitude > 0.35f)
+                {
+                    float deflectHeading = Mathf.Atan2(deflected.x, deflected.z) * Mathf.Rad2Deg;
+                    Heading = WrapAngle(Mathf.LerpAngle(Heading, deflectHeading, Mathf.Lerp(0.32f, 0.64f, grazeRatio)));
+                }
+                float mildImp = hit.ImpactSpeed * hit.ImpactCos * 0.35f;
+                Impact = Mathf.Max(Impact, mildImp);
+                Compression = Mathf.Clamp01(Compression + Mathf.Clamp(mildImp / 8f, 0.08f, 0.46f));
+            }
         }
     }
 }

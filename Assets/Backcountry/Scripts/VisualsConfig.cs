@@ -33,15 +33,19 @@ namespace Backcountry
         [Header("Real-World Alpine Elevation Data (USGS / Mapzen Terrarium)")]
         public TextAsset tetonDem;
 
-        [Header("Winter Conifer Archetypes (3 LODs, 3 Submeshes: Bark + Needles + 3D Snow Pillows)")]
+        [Header("Winter Conifer Archetypes (3 LODs: Bark + 3D Feathered Needles + Organic Snow Tufts)")]
         public LodMeshSet spruceTall;
         public LodMeshSet spruceBroad;
         public LodMeshSet pineWindblown;
         public LodMeshSet firSapling;
+        [Tooltip("Candidate A comparison hero (pure shader-integrated needle snow, zero submesh-2 tufts)")]
+        public Mesh spruceTallCandA;
 
-        [Header("CC0 Photoscanned Alpine Rocks & Cliff Outcrops (2 LODs each)")]
+        [Header("Watertight 360-Degree Alpine Rocks & Formations (2 LODs each, verified 0 boundary edges)")]
         public LodMeshSet boulderA;
         public LodMeshSet boulderB;
+        public LodMeshSet boulderC;
+        public LodMeshSet crag;
         public LodMeshSet outcrop;
 
         [Header("Trail Infrastructure & Winter Understory")]

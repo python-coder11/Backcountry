@@ -136,10 +136,8 @@ def main():
         ("pine_tree_01", "1k"),
         ("fir_sapling", "1k"),
         ("fir_sapling_medium", "1k"),
-        ("rock_face_01", "1k"),
-        ("rock_face_02", "1k"),
+        ("namaqualand_boulder_04", "1k"),
         ("boulder_01", "1k"),
-        ("rock_07", "1k"),
     ]
     for name, res in models:
         download_polyhaven_model(name, res)

@@ -24,7 +24,14 @@ Elevated Backcountry from a visual prototype into a cohesive, launch-ready first
 - **Multi-layered stereo procedural alpine audio (`SkiSound.cs`)**: Rebuilt audio synthesis into a non-repetitive stereo soundscape featuring ambient high-altitude air, forest canopy breeze, speed-responsive wind, distinct groomed corduroy chatter, steel-edge carving ring, powder cushion billow, icy scrape, landing impact crunch, pole-plant clicks, climbing-skin touring swish, and bootpack snow footsteps.
 - **Full game presentation & persistent scalability (`MenuSystem.cs`, `GameSettings.cs`, `RunHud.cs`)**: Built a live cinematic Main Menu (Continue, Free Ski, Mountain Selection, Settings, Quit), an interactive Mountain Selection screen with a procedurally rendered topographic contour mini-map and clickable drop pins, a 4-tab persistent Settings panel (Graphics, Camera, Audio, Controls) with keyboard/mouse/gamepad navigation, a minimal compass/elevation/speed HUD with Hide-HUD (`H`) and separated Developer Diagnostics (`F3`), and a functional Pause Menu.
 
-## Next priorities (v0.5+)
+### v0.5 — Trees, rocks and environmental collision reconstruction
+Reconstructed winter conifer snow realism, alpine rock geometry/shaders, and physical environmental collisions while preserving locked ~60 FPS on Apple Silicon M5 and 100% test compatibility:
+- **Feathered conifer snow & canopy realism**: Replaced flat opaque submesh-2 snow sheets with crossed 3D botanical spruce fronds, dark woody inner limbs, a 2K packed snow-clump/height/AO branch mask (`ConiferBranchSnowMask.png`), `SV_IsFrontFace` + close-range underside suppression, and alpine snowpack ground-bounce illumination (~24% fewer triangles and one fewer instanced draw pass per tree).
+- **Watertight 360° alpine rocks & Whiteout triplanar shading**: Replaced broken open-shell rock scans with 5 strictly verified watertight manifold granite archetypes (`AlpineBoulderA/B/C`, `AlpineCrag`, `AlpineOutcrop`, `0` boundary / `0` non-manifold edges across all LODs), Ben Golus Whiteout world-space triplanar normal mapping, snow-bounce fill, upper-ledge snow caps, base snow-drift collars, and natural talus clustering.
+- **Spatial-hashed swept environmental collisions (`ObstacleField.cs`)**: Added an O(1) 12 m spatial-hash 3D tapered-capsule collision system covering every tree trunk (never outer foliage), boulder, crag, outcrop, jumpable fallen log, and signpost, with continuous sub-stepped glancing deflection, direct speed bleed & smooth recovery across `AlpineSkiing`, `SkiTouring`, and `OnFoot`.
+- **Dedicated Environmental Test Area (`Tools/unity.sh envqa`)**: Added a repeatable side-by-side comparison clearing for tree snow methods, underside canopy views, 360° rock gallery checks, and PlayMode obstacle collision verification.
+
+## Next priorities (v0.6+)
 
 ### Human playtest sign-off & ski feel refinement
 - Collect human playtest feedback across keyboard, trackpad, and physical Xbox-compatible controllers on first-person comfort, carving feel, mogul absorption, touring/bootpacking transitions, and audio balance.

@@ -39,6 +39,14 @@ namespace Backcountry
         public bool MenuOpen => menu != null && menu.ScreenState != MenuScreen.None;
         public float CompassHeading => view != null ? view.CurrentHeading : (Motor != null ? Motor.Heading : 0f);
         public Snowfield MainSnow => ridge?.Snow;
+        public bool EnvCameraOverride { get; set; }
+        public Vector3 EnvCamPos { get; set; }
+        public Quaternion EnvCamRot { get; set; }
+
+        public void EnableEnvTestArea()
+        {
+            if (mountain != null) mountain.Forest?.PopulateEnvTestArea(mountain.Snow);
+        }
 
         int replayTick;
         bool isTestRunner;
@@ -221,6 +229,7 @@ namespace Backcountry
                 mountain.Root.SetActive(true);
                 Motor = new SkiMotor(mountain.Snow, Lab.Live);
             }
+            Motor.Obstacles = mountain.Obstacles;
             Motor.FreeExplore = StartIndex < 0 && !IsAutomated;
 
             if (StartIndex < 0)
@@ -377,11 +386,11 @@ namespace Backcountry
             Lab.Sample(Motor, input);
             Vector3 p = Motor.Position;
 
-            bool openWorldFree = StartIndex < 0 && !IsAutomated && !Replay.HasValue;
+            bool openWorldFree = Motor.FreeExplore && StartIndex < 0 && !Replay.HasValue;
             if (!openWorldFree)
             {
                 if (!Replay.HasValue && p.z >= Snowfield.Finish) State = Phase.Finish;
-                else if (Mathf.Abs(p.x) >= Snowfield.HalfWidth - 8 || mountain.HitTree(previous, p))
+                else if (Mathf.Abs(p.x) >= Snowfield.HalfWidth - 8 || Motor.LastObstacleContact.Hit || mountain.HitTree(previous, p))
                 {
                     Motor.Stop();
                     State = Phase.Collision;
@@ -392,9 +401,15 @@ namespace Backcountry
                 sessionSaveTimer += Time.fixedDeltaTime;
                 if (sessionSaveTimer > 6f) { sessionSaveTimer = 0f; SaveSessionProgress(); }
 
+                if (Motor.LastObstacleContact.Hit)
+                {
+                    var hit = Motor.LastObstacleContact;
+                    sound?.TriggerObstacleImpact(hit.Kind, hit.ImpactSpeed, hit.ImpactCos);
+                }
+
                 bool outOfWorld = p.x < mountain.Snow.MinX + 14 || p.x > mountain.Snow.MaxX - 14
                     || p.z < mountain.Snow.MinZ + 14 || p.z > mountain.Snow.MaxZ - 14;
-                if (outOfWorld || mountain.HitTree(previous, p))
+                if (outOfWorld)
                 {
                     Motor.Stop();
                     State = Phase.Collision;
@@ -438,9 +453,17 @@ namespace Backcountry
             Vector2 stick = !MenuOpen ? actions["Look"].ReadValue<Vector2>() : Vector2.zero;
             Vector2 delta = stick * (stickDegreesPerSecond * Time.deltaTime);
             if (drag) delta += actions["Pointer"].ReadValue<Vector2>() * mouseSensitivity;
-            view.Follow(p, Motor, mountain.Snow, skier, FirstPerson, Time.deltaTime, snap,
-                delta, drag || stick != Vector2.zero, MenuOpen ? 0f : actions["Zoom"].ReadValue<float>(),
-                Settings, sceneVolume);
+            if (EnvCameraOverride)
+            {
+                chase.transform.SetPositionAndRotation(EnvCamPos, EnvCamRot);
+                chase.fieldOfView = 58f;
+            }
+            else
+            {
+                view.Follow(p, Motor, mountain.Snow, skier, FirstPerson, Time.deltaTime, snap,
+                    delta, drag || stick != Vector2.zero, MenuOpen ? 0f : actions["Zoom"].ReadValue<float>(),
+                    Settings, sceneVolume);
+            }
 
             atmosphere?.Update(chase, Motor.Speed, Settings != null ? Settings.atmosphericEffects : 1f);
             mountain?.RenderForest(chase, Quality != null ? Quality.LodBias : 1f);

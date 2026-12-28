@@ -24,7 +24,10 @@ namespace Backcountry
         public Surface SurfaceAt(float x, float z)
         {
             if (IsPractice) return Practice.SurfaceAt(z);
-            return TerrainBlueprint.EvaluateZone(x, z, NormalY(x, z)).surface;
+            var zone = TerrainBlueprint.EvaluateZone(x, z, NormalY(x, z));
+            // Steep exposed granite terrain patches respond as firm scraped hardpack rather than soft powder
+            if (zone.rockWeight > 0.62f && zone.groomedWeight < 0.15f) return Surface.Ice;
+            return zone.surface;
         }
 
         public TerrainZoneData ZoneDataAt(float x, float z)

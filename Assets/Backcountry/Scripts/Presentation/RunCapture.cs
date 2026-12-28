@@ -39,13 +39,131 @@ namespace Backcountry
             else
             {
                 scenicMode = Array.IndexOf(args, "-backcountryScenic") >= 0;
+                envQaMode = Array.IndexOf(args, "-backcountryEnvQA") >= 0;
                 Time.captureFramerate = 30;
             }
         }
 
         readonly bool scenicMode;
+        readonly bool envQaMode;
         readonly double[] times;
         double previousTime;
+
+        void PlaceEnvCamera(Vector3 pos, Vector3 lookTarget)
+        {
+            run.EnvCameraOverride = true;
+            run.EnvCamPos = pos;
+            run.EnvCamRot = Quaternion.LookRotation((lookTarget - pos).normalized, Vector3.up);
+        }
+
+        void EnvQaTour()
+        {
+            // Dedicated v0.5 Environmental Test Area QA tour:
+            // compares Candidate A vs Candidate B tree snow, underside & 1st-person close-ups,
+            // 360-degree front/rear/side views of all 5 watertight rock archetypes, and glade views.
+            int step = frame - 14;
+            if (step < 0) return;
+            var snow = run.MainSnow;
+            float H(float x, float z) => snow.Height(x, z);
+
+            switch (step)
+            {
+                case 1:
+                    run.EnterFreeSki(5); // Valley Base near Env Test Area
+                    run.EnableEnvTestArea();
+                    if (run.Settings != null) run.Settings.hideHud = true;
+                    break;
+
+                // 1. Side-by-side Candidate A (x=-22) vs Candidate B (x=-12) + SpruceBroad/Pine/Sapling
+                case 6:
+                    PlaceEnvCamera(new Vector3(-11f, H(-11f, 1286f) + 6.5f, 1286f),
+                                   new Vector3(-8f, H(-8f, 1315f) + 6.5f, 1315f));
+                    break;
+                case 12: Check("env-01-trees-candA-vs-candB", true); break;
+
+                // 2. Close-up first-person beside Candidate A (pure 3D feathered shader snow)
+                case 15:
+                    PlaceEnvCamera(new Vector3(-22f, H(-22f, 1308.5f) + 2.8f, 1308.5f),
+                                   new Vector3(-22f, H(-22f, 1315f) + 4.4f, 1315f));
+                    break;
+                case 20: Check("env-02-tree-candA-closeup", true); break;
+
+                // 3. Close-up first-person beside Candidate B (feathered needle snow + organic tufts)
+                case 23:
+                    PlaceEnvCamera(new Vector3(-12f, H(-12f, 1308.5f) + 2.8f, 1308.5f),
+                                   new Vector3(-12f, H(-12f, 1315f) + 4.4f, 1315f));
+                    break;
+                case 28: Check("env-03-tree-candB-closeup", true); break;
+
+                // 4. Directly underneath Candidate B SpruceTall looking straight UP into branches!
+                case 31:
+                    PlaceEnvCamera(new Vector3(-11.1f, H(-11.1f, 1313.3f) + 1.55f, 1313.3f),
+                                   new Vector3(-12.0f, H(-12.0f, 1315.0f) + 7.2f, 1315.0f));
+                    break;
+                case 36: Check("env-04-tree-underside-lookup", true); break;
+
+                // 5. All 5 watertight rock archetypes + FallenLog — FRONT view (from south)
+                case 39:
+                    PlaceEnvCamera(new Vector3(0f, H(0f, 1323f) + 5.8f, 1323f),
+                                   new Vector3(1f, H(1f, 1345f) + 2.4f, 1345f));
+                    break;
+                case 44: Check("env-05-rocks-gallery-front", true); break;
+
+                // 6. All 5 watertight rock archetypes — OPPOSITE 180-DEGREE REAR view (from north!)
+                case 47:
+                    PlaceEnvCamera(new Vector3(0f, H(0f, 1368f) + 5.8f, 1368f),
+                                   new Vector3(1f, H(1f, 1345f) + 2.4f, 1345f));
+                    break;
+                case 52: Check("env-06-rocks-gallery-rear", true); break;
+
+                // 7. Close-up oblique side view of AlpineOutcrop & AlpineCrag (360 solidarity + triplanar rock)
+                case 55:
+                    PlaceEnvCamera(new Vector3(17f, H(17f, 1356f) + 3.8f, 1356f),
+                                   new Vector3(17f, H(17f, 1345f) + 2.2f, 1345f));
+                    break;
+                case 60: Check("env-07-rock-outcrop-closeup-side", true); break;
+
+                // 8. Close-up of AlpineBoulderA, BoulderB, BoulderC & FallenLog
+                case 63:
+                    PlaceEnvCamera(new Vector3(-12f, H(-12f, 1335f) + 2.4f, 1335f),
+                                   new Vector3(-12f, H(-12f, 1345f) + 0.9f, 1345f));
+                    break;
+                case 68: Check("env-08-rock-boulders-closeup", true); break;
+
+                // 9. First-person close-range skiing in Spruce Glades
+                case 72:
+                    run.EnvCameraOverride = false;
+                    run.EnterFreeSki(3);
+                    run.ApplyPerspective(true);
+                    break;
+                case 96: Check("env-09-glades-fp-close", run.FirstPerson); break;
+
+                // 10. Timberline Cut mid-distance forest & rock integration (matches baseline scenic-02!)
+                case 100:
+                    run.SelectMountainSpawn(2);
+                    run.ApplyPerspective(false);
+                    break;
+                case 118: Check("env-10-timberline-forest-distance", true); break;
+
+                case 126:
+                    Debug.Log(failed ? "ENVQA FAILED" : "ENVQA PASSED");
+                    Application.Quit(failed ? 1 : 0);
+                    break;
+            }
+
+            if (step >= 76 && step < 96)
+            {
+                var keys = new KeyboardState();
+                keys.Set(Key.W, true);
+                InputSystem.QueueStateEvent(Keys, keys);
+            }
+            else if (step >= 104 && step < 118)
+            {
+                var keys = new KeyboardState();
+                keys.Set(Key.W, true);
+                InputSystem.QueueStateEvent(Keys, keys);
+            }
+        }
 
         void ScenicTour()
         {
@@ -192,6 +310,11 @@ namespace Backcountry
             if (scenicMode)
             {
                 ScenicTour();
+                return;
+            }
+            if (envQaMode)
+            {
+                EnvQaTour();
                 return;
             }
             if (frame < 60) return;

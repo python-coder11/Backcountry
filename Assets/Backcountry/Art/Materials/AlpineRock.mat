@@ -31,9 +31,19 @@ Material:
         m_Texture: {fileID: 2800000, guid: be1d9c818c86d4bd4acf6483c9ab7aa1, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _SnowNormal:
+        m_Texture: {fileID: 2800000, guid: d47cd03e6918a4cb8b7b2671a8da8bd2, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _SparkleNoise:
+        m_Texture: {fileID: 2800000, guid: 16bd2e0cc14614750895c45b1f918cab, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
+    - _BaseDrift: 0.68
     - _SnowCap: 0.78
+    - _TriScale: 0.28
     m_Colors: []
   m_BuildTextureStacks: []
   m_AllowLocking: 1

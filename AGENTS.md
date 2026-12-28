@@ -2,7 +2,7 @@
 
 Start with [README.md](README.md), [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md), and [ROADMAP.md](ROADMAP.md). Check `git status --short` first and preserve local work. This repository root is the Unity project. Use Unity **6000.7.1f1**, URP 17.7.0, and the built-in Input System packages pinned in `Packages/manifest.json`. Keep paid services and third-party runtime dependencies out of the baseline.
 
-## Architecture map (v0.4)
+## Architecture map (v0.5)
 
 | Concern | Entry point in `Assets/Backcountry` |
 | --- | --- |
@@ -10,14 +10,14 @@ Start with [README.md](README.md), [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md), and
 | Run lifecycle, menu flow, session resume, input & forest rendering | `Scripts/SkiRun.cs` |
 | Persistent settings (Graphics, Camera, Audio, Controls) & scalability | `Scripts/GameSettings.cs` and `Scripts/GraphicsQuality.cs` |
 | Live Main Menu, Mountain Selection topo map, Settings & Pause Menu | `Scripts/Presentation/MenuSystem.cs` |
-| Multi-state traversal physics (`AlpineSkiing`, `SkiTouring`, `OnFoot`, `FreeExplore`) | `Scripts/Skiing/SkiMotor.cs` |
+| Multi-state traversal physics (`AlpineSkiing`, `SkiTouring`, `OnFoot`, `FreeExplore`) & swept obstacle collisions | `Scripts/Skiing/SkiMotor.cs` and `Scripts/Skiing/ObstacleField.cs` |
 | Default ski and surface settings | `Settings/SkiTuning.asset` and `Scripts/Skiing/SkiTuning.cs` |
 | Reusable alpine massif generator, erosion, zones & 16-bit DEM import | `Scripts/World/TerrainBlueprint.cs` and `Scripts/World/Snowfield.cs` |
 | Real-world 16-bit Grand Teton DEM distant alpine range | `Scripts/World/AlpineRange.cs` & `Art/Terrain/GrandTetonDEM_512.bytes` |
-| GPU-instanced 3-layer conifers, CC0 rocks, frosted shrubs, fallen logs & canopy density | `Scripts/World/InstancedForest.cs` and `Scripts/World/Mountain.cs` |
+| GPU-instanced 3D conifers, 5 watertight granite rock archetypes, frosted shrubs, fallen logs, Env Test Area & spatial obstacle grid | `Scripts/World/InstancedForest.cs` and `Scripts/World/Mountain.cs` |
 | Split-mesh continuous skinned skier (`Skier_Rigged.fbx`), 2-bone IK & 1st-person hands/skis | `Scripts/Presentation/SkierView.cs` |
 | First-person-primary & chase/menu cameras, compass HUD, spindrift, stereo audio, tracks, spray | `Scripts/Presentation/` |
-| Automated smoke replay, 12-frame v0.4 UI/scenic tour & Metal FPS profiler | `Scripts/Presentation/RunCapture.cs` |
+| Automated smoke replay, 18-frame scenic tour, 10-frame EnvQA showcase & Metal FPS profiler | `Scripts/Presentation/RunCapture.cs` |
 | Editor asset/material/URP SSAO/MotionBlur/scene setup & arm64 Mac build | `Editor/VisualsSetup.cs` and `Editor/MacBuild.cs` |
 | Physics & open-world traversal Edit Mode tests | `Tests/Editor/SkiTests.cs` |
 | Scene, virtual gamepad & collision Play Mode tests | `Tests/PlayMode/RunTests.cs` |

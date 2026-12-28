@@ -345,5 +345,112 @@ namespace Backcountry.Tests
             Assert.AreEqual(1000f, heights[0, 0], 0.01f);
             Assert.AreEqual(2000f, heights[8, 8], 0.01f);
         }
+
+        [Test]
+        public void SweptObstacleCollisionsDeflectGlancingAndStopDirectWithoutTunneling()
+        {
+            var obs = new SpatialObstacleIndex();
+            // Place a realistic 0.27m tree trunk straight ahead at (0, z=40)
+            float trunkY = slope.Height(0f, 40f);
+            obs.AddCapsule(new Vector3(0f, trunkY - 0.5f, 40f), new Vector3(0f, trunkY + 12f, 40f),
+                0.27f, 0.14f, ObstacleKind.TreeTrunk);
+
+            // 1. High-speed direct head-on hit at ~19 m/s: NEVER tunnels through trunk, loses major speed cleanly!
+            skier = new SkiMotor(slope, tuning) { FreeExplore = true, Obstacles = obs };
+            skier.Reset(0f, 0f, 0f);
+            bool hitDirect = false;
+            float preImpactSpeed = 0f;
+            float postImpactSpeed = 0f;
+            for (int i = 0; i < 600; i++)
+            {
+                float beforeSpeed = skier.Speed;
+                skier.Step(new SkiInput { Tuck = 1f }, Dt);
+                if (skier.LastObstacleContact.Hit)
+                {
+                    hitDirect = true;
+                    preImpactSpeed = beforeSpeed;
+                    postImpactSpeed = skier.Speed;
+                    break;
+                }
+            }
+            Assert.IsTrue(hitDirect, "High-speed skier must collide with solid trunk ahead");
+            Assert.Greater(preImpactSpeed, 10f, "Skier should reach high speed before impact");
+            Assert.Less(postImpactSpeed, 2.5f, "Direct head-on trunk impact should cause strong speed loss");
+            Assert.Less(skier.Position.z, 40.0f, "Swept collision must prevent tunneling past trunk center");
+            Assert.IsTrue(skier.Grounded, "Direct trunk impact must not launch skier into the air");
+
+            // 2. Glancing graze off trunk side (offset X = 0.48m vs combined radius 0.61m): deflects & retains momentum!
+            skier.Reset(0.48f, 12f, 0f);
+            bool hitGlancing = false;
+            float preGlance = 0f, postGlance = 0f;
+            for (int i = 0; i < 500; i++)
+            {
+                float beforeSpeed = skier.Speed;
+                skier.Step(new SkiInput { Tuck = 0.6f }, Dt);
+                if (skier.LastObstacleContact.Hit)
+                {
+                    hitGlancing = true;
+                    preGlance = beforeSpeed;
+                    postGlance = skier.Speed;
+                    break;
+                }
+            }
+            Assert.IsTrue(hitGlancing, "Skier grazing trunk shoulder should trigger glancing contact");
+            Assert.Greater(postGlance, preGlance * 0.45f, "Glancing graze should deflect rather than dead-stop");
+            Assert.Greater(skier.Velocity.x, 0.3f, "Glancing graze on +X side should deflect skier outward to +X");
+
+            // 3. Passing 1.25m beside trunk (under outer tree foliage): ZERO invisible walls!
+            skier.Reset(1.25f, 12f, 0f);
+            for (int i = 0; i < 600; i++)
+            {
+                skier.Step(new SkiInput { Tuck = 0.8f }, Dt);
+                Assert.IsFalse(skier.LastObstacleContact.Hit, "Outer branches 1.25m from trunk must NOT create invisible walls");
+            }
+            Assert.Greater(skier.Position.z, 45f, "Skier should pass cleanly beside trunk under foliage");
+        }
+
+        [Test]
+        public void RockAndLogCollisionsWorkAcrossTraversalModesAndAllowJumpingLogs()
+        {
+            var obs = new SpatialObstacleIndex();
+            // Solid boulder at (0, z=10)
+            float by = slope.Height(0f, 10f);
+            obs.AddSphere(new Vector3(0f, by + 0.5f, 10f), 1.1f, ObstacleKind.Rock);
+            // Low fallen log across trail at (0, z=28), top ~0.48m above snow
+            float ly = slope.Height(0f, 28f);
+            obs.AddCapsule(new Vector3(-2.4f, ly + 0.22f, 28f), new Vector3(2.4f, ly + 0.22f, 28f),
+                0.24f, 0.24f, ObstacleKind.FallenLog);
+
+            // 1. OnFoot bootpacking into boulder cannot pass through it & slides smoothly without sticking
+            skier = new SkiMotor(slope, tuning) { FreeExplore = true, Obstacles = obs };
+            skier.Reset(0.3f, 7.0f, 0f);
+            Assert.IsTrue(skier.SetMode(TraversalMode.OnFoot));
+            for (int i = 0; i < 240; i++)
+                skier.Step(new SkiInput { Tuck = 1f }, Dt);
+            // Verify skier never penetrated inside the 1.1m rock core
+            float distFromBoulder = Vector2.Distance(new Vector2(skier.Position.x, skier.Position.z), new Vector2(0f, 10f));
+            Assert.GreaterOrEqual(distFromBoulder, 1.1f + 0.30f, "OnFoot must stay outside solid boulder volume");
+
+            // 2. SkiTouring uphill into boulder also blocks cleanly
+            skier.Reset(-0.2f, 13.0f, 180f);
+            Assert.IsTrue(skier.SetMode(TraversalMode.SkiTouring));
+            for (int i = 0; i < 240; i++)
+                skier.Step(new SkiInput { Tuck = 1f }, Dt);
+            float distTour = Vector2.Distance(new Vector2(skier.Position.x, skier.Position.z), new Vector2(0f, 10f));
+            Assert.GreaterOrEqual(distTour, 1.1f + 0.30f, "SkiTouring must stay outside solid boulder volume");
+
+            // 3. Jumping cleanly clears a low fallen log!
+            skier.Reset(0f, 14f, 0f);
+            bool hitLog = false;
+            for (int i = 0; i < 360 && skier.Position.z < 33f; i++)
+            {
+                bool jump = skier.Position.z > 24.5f && skier.Position.z < 25.5f && skier.Grounded;
+                skier.Step(new SkiInput { Tuck = 0.8f, Jump = jump }, Dt);
+                if (skier.LastObstacleContact.Hit && skier.LastObstacleContact.Kind == ObstacleKind.FallenLog)
+                    hitLog = true;
+            }
+            Assert.IsFalse(hitLog, "Jumping over a low fallen log should clear cleanly without snagging");
+            Assert.Greater(skier.Position.z, 31f, "Skier should land beyond the jumped fallen log");
+        }
     }
 }

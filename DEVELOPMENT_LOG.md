@@ -223,3 +223,45 @@ Reworked the leather glove panels, stitching, flat wrist loops, sleeve pocket, f
 On Apple M5 Metal, `Tools/unity.sh verify` passed 18 Edit Mode tests, five Play Mode tests, the signed arm64 build, ten smoke frames and all 1,200 replay ticks. All 18 scenic checkpoints passed. Reviewed the smoke sheet, matched look-down and carve frames, and checked the skier in motion from both perspectives. The 900-frame profiles at 1280 × 720 averaged 59.74 fps in each camera. First person measured 17.05 ms p95 and chase measured 17.08 ms p95.
 
 The separate 1080p preview uses supersampled captures at 30 fps. It does not measure live performance. The pole correction approximates the slope under the skis and can still miss sharp bumps. Cloth wrinkles and powder patterns remain fixed to the gear. No sustained thermal or hands-on controller test.
+
+## 2026-12-28 · v0.5 — Trees, Rocks and Environmental Collision Reconstruction (`v0.5-trees-rocks-collisions`)
+
+Branched cleanly from `main` (`a0466fe`, incorporating both v0.4 and the two subsequent `#3` skier/goggle-camera passes) and focused exclusively on bringing conifer snow realism, rock geometry/rendering, and solid environmental collision physics up to a substantially higher quality standard.
+
+### Root-cause findings from baseline audit
+
+1. **Why trees looked like flat white shapes placed over branches**: Submesh 2 (`ConiferSnow`) placed opaque rectangular `3×3` white plates `2–3 cm` above single flat foliage cards, producing sharp polygonal white triangles from close-up, side, and underside views.
+2. **Why rocks appeared hollow / incomplete**: Blender topology inspection proved `AlpineOutcrop_LOD0.fbx` (Poly Haven `rock_face_01`) was an **open single-sided quarry shell** (`209` boundary edges, `210` non-manifold edges, `976/1,600` faces inward/open), so random 360° placement hit backface culling and hid 60–80% of outcrops from the side/rear. In addition, `AlpineRock.shader` added tangent-space XYZ normal samples directly onto world-space normals (`geoN + nX * blend.x`), distorting rock shading, and 100% of `AlpineBoulderA`, `AlpineBoulderB`, `FallenLog`, and `AlpineSign` instances lacked collision geometry.
+3. **Why obstacle collisions felt brittle**: `InstancedForest.HitObstacle` linearly scanned a flat list of trunks + outcrops and `SkiRun` instantly froze the run (`Phase.Collision`) on any graze.
+
+### What was built & evaluated across 3 visual QA rounds
+
+- **Dedicated Environmental Test Area & `-backcountryEnvQA` capture mode (`InstancedForest.PopulateEnvTestArea`, `RunCapture.cs`, `Tools/unity.sh envqa`)**: Populates a sunlit meadow near Valley Base with side-by-side competing conifer snow architectures, all 5 watertight rock archetypes photographed from front/180°-rear/oblique-side/close-up angles, a close-up first-person beside-tree pose, and a directly-underneath upward canopy lookup.
+- **Conifer snow reconstruction (Candidate A vs. Candidate B evaluation)**:
+  - Upgraded `Tools/generate_textures.py` to generate a **2048×2048** botanical Engelmann spruce / subalpine fir bough atlas (`ConiferBranchAlbedo.png`, `ConiferBranchNormal.png`, and packed `ConiferBranchSnowMask.png` with `R = contiguous organic snow-clump mask`, `G = snow height`, `B = needle AO`) that collects lush powdery snow along dense inner needle mats while leaving spiky dark-green outer needle tips exposed.
+  - Reconstructed all 4 conifer archetypes (`SpruceTall`, `SpruceBroad`, `PineWindblown`, `FirSapling`) in `Tools/build_winter_environment.py` with flared root collars, tapered dark-barked woody limbs underneath major boughs, fuller snow-laden alpine crowns, and crossed multi-plane 3D drooping foliage fronds.
+  - Evaluated **Candidate A** (pure 3D multi-plane feathered needle snow via `ConiferFoliage.shader`, zero detached snow geometry) side-by-side against **Candidate B** (feathered needle snow + compact irregular sculpted submesh-2 tufts) in Unity Metal. **Candidate A won decisively** on both visual realism (zero floating white shapes or isolated blobs at close range) and GPU efficiency (~24% fewer triangles — `3,024` vs `3,954` tris on `SpruceTall_LOD0` — and one fewer GPU instanced draw pass per tree) and was promoted across all 4 production archetypes.
+  - Added `SV_IsFrontFace` + close-range line-of-sight (`V.y` when `dist < 14 m`) underside suppression and alpine snowpack ground-bounce illumination in `ConiferFoliage.shader` so standing directly beneath a tree reveals pure dark bark limbs and shadowed evergreen needles while uphill distant forests keep full winter snow volume.
+- **Five 100% watertight 360°-manifold alpine rock archetypes & Whiteout triplanar `AlpineRock.shader`**:
+  - Replaced open-shell `rock_face_01` and boxy `rock_07` with five strictly verified closed-manifold archetypes (`AlpineBoulderA` from CC0 `namaqualand_boulder_04`, sculpted angular `AlpineBoulderB`, voxel-remeshed CC0 `boulder_01` as `AlpineBoulderC`, sculpted fractured granite `AlpineCrag`, and sculpted multi-tiered stratified granite `AlpineOutcrop`), asserting `boundary == 0` and `non_manifold == 0` across all 10 LOD0/LOD1 FBX meshes in Blender.
+  - Rewrote `AlpineRock.shader` with signed **Ben Golus Whiteout world-space triplanar normal mapping**, dual-scale granite strata detail, cool alpine snowpack ground-bounce lighting (eliminating crushed-black shadow sides), natural upper-ledge snow accumulation with close-range crystal glints, and base-collar snow-drift skirt blending.
+  - Added natural geological talus clustering (1–2 companion boulders near crags/outcrops) in `InstancedForest.cs`.
+- **Spatial-hashed swept environmental collisions (`ObstacleField.cs`, `SkiMotor.cs`, `InstancedForest.cs`, `SkiSound.cs`)**:
+  - Built `SpatialObstacleIndex : IObstacleField` (12 m 2D spatial hash grid, zero per-frame allocations, 3D tapered-capsule & multi-sphere bounds) covering **every** tree trunk (matching actual bark radius — never outer foliage!), **every** boulder/crag/outcrop, **every** fallen deadfall log (oriented 3D capsule you can hop cleanly over with `Space`), and trail signposts.
+  - Integrated continuous swept sub-stepping (`<= 0.22 m` per substep, 3-pass iterative depenetration) into `SkiMotor.Step`: glancing impacts deflect smoothly with proportional speed bleed, gentle heading alignment, knee absorption, and wood/rock impact audio; direct head-on hits bleed speed realistically with smooth recovery in `FreeExplore`; `SkiTouring` and `OnFoot` slide solidly around obstacles without snagging or bouncing; exposed rocky terrain patches (`rockWeight > 0.62`) respond with firm scraped-surface traction; deterministic `!FreeExplore` tests (`SeededTrunkStopsRun`) remain 100% preserved.
+
+### Verification (Apple Silicon M5 MacBook Air, Unity `6000.7.1f1`, Metal)
+
+- **Edit Mode tests (`Tools/unity.sh test`)**: **20/20 passed** (`1.06 s`), including two new tests covering high-speed swept trunk collisions, glancing deflection vs. direct speed loss, zero invisible foliage walls, `OnFoot` / `SkiTouring` boulder blocking, and jumping cleanly over fallen logs.
+- **Play Mode tests (`Tools/unity.sh play`)**: **6/6 passed** (`12.09 s`), including `SeededTrunkStopsRun`, `GoggleCameraAndPoleGripsStayWithMovingRig`, and new `EnvTestAreaBouldersAndTrunksDeflectWithoutTunneling`.
+- **Signed arm64 macOS build & smoke run (`Tools/unity.sh verify`)**: Passed (`codesign --verify --deep`, 10/10 smoke frames, 1,200/1,200 Preset B replay ticks, `0` magenta samples).
+- **Visual QA (`Tools/unity.sh envqa` + `Tools/unity.sh scenic`)**: **10/10 EnvQA** and **18/18 Scenic** captures passed and were inspected at high resolution across 3 refinement rounds against baseline renders.
+- **Live Metal performance (`Tools/unity.sh profile`, 1280 × 720, High preset)**:
+  - **Third-person chase**: **59.74 fps** (`p50 16.68 ms`, `p95 17.07 ms`, `p99 17.47 ms`, `3/900` frames > 20 ms).
+  - **First-person primary**: **59.76 fps** (`p50 16.68 ms`, `p95 17.05 ms`, `p99 17.50 ms`, `3/900` frames > 20 ms).
+
+### Known limitations
+
+- Conifer needles use crossed multi-plane 3D fronds rather than individual geometric needles; extreme macro inspection (`< 1 m` from a single twig) still reveals planar frond intersection seams.
+- Rock obstacle colliders approximate sculpted boulders/outcrops with tight 1–3 capsule clusters (`~0.15 m` tolerance) rather than triangle-exact mesh collisions; steep rock top ledges cannot currently be stood on as separate elevated platforms above the terrain heightfield.
+- Sustained multi-minute thermal endurance and subjective physical gamepad feel remain to be evaluated interactively.

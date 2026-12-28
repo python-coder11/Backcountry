@@ -39,6 +39,7 @@ MonoBehaviour:
     lod0: {fileID: -231730547292726012, guid: 01ea4e179918b4be4be07e0b0c4cbb7d, type: 3}
     lod1: {fileID: 4525480768956885318, guid: 963c1581f6ca64cd490cd6e94c41b0f4, type: 3}
     lod2: {fileID: 1006376973078025863, guid: ef749f662232d4216a94e86fbf2c9f71, type: 3}
+  spruceTallCandA: {fileID: -497006723711191876, guid: 13a0d9e85e26c424485b6708b07283fa, type: 3}
   boulderA:
     lod0: {fileID: -5654669314903464590, guid: 2c8b37ff432094832bd3d5db98b9d4dc, type: 3}
     lod1: {fileID: 3872629474674647528, guid: 3e5f59eb336274c3ea5efd11eb61cb2e, type: 3}
@@ -46,6 +47,14 @@ MonoBehaviour:
   boulderB:
     lod0: {fileID: 7197687894964409350, guid: 973fbf7b4bb214cc19aabfddb83515ef, type: 3}
     lod1: {fileID: -1254733903733724460, guid: 29edb2292a6c44947b7d0f67932cdb42, type: 3}
+    lod2: {fileID: 0}
+  boulderC:
+    lod0: {fileID: 4407283609588407918, guid: 0e61337249ca6477ebd138530172a8bc, type: 3}
+    lod1: {fileID: -1749876983277800558, guid: d41736fa4e2494f26a134ca3a9fe8cee, type: 3}
+    lod2: {fileID: 0}
+  crag:
+    lod0: {fileID: 7365307270847495201, guid: 0558b1eab54234fba8b4f0052fa0e50b, type: 3}
+    lod1: {fileID: 871347164871631276, guid: afd94f5db3c144544b487e1022bbcb41, type: 3}
     lod2: {fileID: 0}
   outcrop:
     lod0: {fileID: 2369038099905479411, guid: 30d1211a816034da7a18bcfaed796f83, type: 3}

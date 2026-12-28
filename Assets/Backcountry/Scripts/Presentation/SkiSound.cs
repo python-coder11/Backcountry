@@ -43,6 +43,15 @@ namespace Backcountry
             targetFoleyVol = Mathf.Clamp01(foleyVol);
         }
 
+        public void TriggerObstacleImpact(ObstacleKind kind, float speed, float impactCos)
+        {
+            float strength = Mathf.Clamp01((speed * (0.35f + 0.65f * impactCos)) / 14f);
+            if (strength < 0.08f) return;
+            pendingImpact = Mathf.Max(pendingImpact, Mathf.Clamp01(0.28f + strength * 0.72f));
+            if (kind == ObstacleKind.Rock || kind == ObstacleKind.SignPost)
+                pendingPoleClick = Mathf.Max(pendingPoleClick, Mathf.Clamp01(0.35f + strength * 0.55f));
+        }
+
         public void Drive(SkiMotor m, bool active, float canopyDensity = 0f)
         {
             // Quiet living high-altitude mountain air even on the Main Menu or standing still!

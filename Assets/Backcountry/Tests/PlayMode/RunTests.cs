@@ -118,6 +118,25 @@ namespace Backcountry.Tests
         }
 
         [UnityTest]
+        public IEnumerator EnvTestAreaBouldersAndTrunksDeflectWithoutTunneling()
+        {
+            run.EnableEnvTestArea();
+            run.Motor.FreeExplore = true;
+            // Pole-push straight into EnvTestArea AlpineBoulderA at (-22, 1345) from (-22, 1341.5)
+            run.Motor.Reset(-22f, 1341.5f, 0f);
+            InputSystem.QueueStateEvent(pad, new GamepadState { rightTrigger = 1f });
+            bool contactedRock = false;
+            for (int i = 0; i < 240; i++)
+            {
+                yield return new WaitForFixedUpdate();
+                if (run.Motor.LastObstacleContact.Hit && run.Motor.LastObstacleContact.Kind == ObstacleKind.Rock)
+                    contactedRock = true;
+            }
+            Assert.IsTrue(contactedRock, "Player skiing into EnvTestArea boulder must physically collide with it");
+            Assert.Less(run.Motor.Position.z, 1345.0f, "Skier must not pass through solid boulder core");
+        }
+
+        [UnityTest]
         public IEnumerator PresetsSurviveReloadAndComparisonLeavesRunAlone()
         {
             string folder = System.IO.Path.Combine(Application.temporaryCachePath, System.Guid.NewGuid().ToString());

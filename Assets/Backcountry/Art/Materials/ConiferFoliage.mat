@@ -32,14 +32,19 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _SnowMask:
-        m_Texture: {fileID: 2800000, guid: 88003dfbbdfb349cfbba0ea60c89db6c, type: 3}
+        m_Texture: {fileID: 2800000, guid: 48d039df926c94d7385018028bdc6a42, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _SnowNormal:
+        m_Texture: {fileID: 2800000, guid: d47cd03e6918a4cb8b7b2671a8da8bd2, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
     - _Cutoff: 0.4
     - _SnowAmount: 0.88
-    - _WindStrength: 0.06
+    - _SnowStrength: 1.12
+    - _WindStrength: 0.055
     m_Colors: []
   m_BuildTextureStacks: []
   m_AllowLocking: 1

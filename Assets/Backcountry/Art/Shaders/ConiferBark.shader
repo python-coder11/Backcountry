@@ -29,7 +29,7 @@ Shader "Backcountry/ConiferBark"
                 float4 pos : POSITION;
                 float3 normal : NORMAL;
                 float2 uv : TEXCOORD0;
-                half4 color : COLOR;
+                half4 color : COLOR; // R=flex, G=AO, B=root-collar height
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -39,7 +39,7 @@ Shader "Backcountry/ConiferBark"
                 float3 world : TEXCOORD0;
                 half3 normal : TEXCOORD1;
                 float2 uv : TEXCOORD2;
-                half ao : TEXCOORD3;
+                half2 aoCollar : TEXCOORD3;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -52,26 +52,39 @@ Shader "Backcountry/ConiferBark"
                 o.pos = TransformWorldToHClip(o.world);
                 o.normal = TransformObjectToWorldNormal(v.normal);
                 o.uv = v.uv;
-                o.ao = v.color.g;
+                o.aoCollar = half2(v.color.g, v.color.b);
                 return o;
             }
 
             half4 Frag(Pixel p) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(p);
-                half3 N = normalize(p.normal);
+                half3 geoN = normalize(p.normal);
                 half3 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, p.uv).rgb;
                 half3 nTex = SAMPLE_TEXTURE2D(_NormalMap, sampler_NormalMap, p.uv).xyz * 2.0 - 1.0;
-                N = normalize(N + half3(nTex.x * 0.35, nTex.y * 0.2, nTex.x * 0.35));
+
+                // Proper tangent frame around cylindrical bark trunk/limb
+                half3 upRef = abs(geoN.y) < 0.92 ? half3(0, 1, 0) : half3(1, 0, 0);
+                half3 tVec = normalize(cross(upRef, geoN));
+                half3 bVec = cross(geoN, tVec);
+                half3 N = normalize(tVec * (nTex.x * 0.55) + bVec * (nTex.y * 0.55) + geoN);
+
+                // Subtle winter snow-collar frost ONLY near ground root flare (aoCollar.y < 0.22)
+                // and light rime dusting on the very top face of horizontal limbs (never painting limbs white!)
+                float frostNoise = BackcountryFbm(p.world.xz * 1.4 + p.world.y * 0.9);
+                half collarSnow = (1.0 - smoothstep(0.02, 0.20 + frostNoise * 0.10, p.aoCollar.y)) * 0.58;
+                half limbSnow = smoothstep(0.74, 0.94, N.y + (frostNoise - 0.5) * 0.14) * 0.38;
+                half snowW = saturate(max(collarSnow, limbSnow));
+                albedo = lerp(albedo, half3(0.80, 0.84, 0.89), snowW);
 
                 Light sun = GetMainLight(TransformWorldToShadowCoord(p.world));
                 half3 L = normalize(sun.direction);
                 float dist = distance(p.world, _WorldSpaceCameraPos);
-                half shadow = lerp(sun.shadowAttenuation, 1.0, saturate((dist - 180.0) / 45.0));
+                half shadow = lerp(sun.shadowAttenuation, 0.82, saturate((dist - 180.0) / 45.0));
 
-                half3 sunColor = half3(1.42, 1.33, 1.18);
-                half ndotl = saturate(dot(N, L)) * lerp(0.30, 1.0, shadow);
-                half3 ambient = EvaluateAlpineAmbient(N) * lerp(0.55, 1.0, p.ao);
+                half3 sunColor = half3(1.48, 1.37, 1.21);
+                half ndotl = saturate(dot(N, L)) * lerp(0.24, 1.0, shadow);
+                half3 ambient = EvaluateAlpineAmbient(N) * lerp(0.46, 1.0, p.aoCollar.x);
                 half3 rgb = albedo * (ambient + sunColor * ndotl);
 
                 rgb = ApplyAlpineAtmosphere(rgb, p.world, L);
