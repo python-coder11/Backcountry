@@ -215,6 +215,8 @@ namespace Backcountry.Tests
                     if (!skier.Grounded) air++;
                     else if (air > 0)
                     {
+                        TestContext.WriteLine($"{start.name} at {p.z:F1} m: {air} ticks");
+                        Assert.Greater(air, 8, "Chattering contact on " + start.name);
                         longest = Mathf.Max(air, longest);
                         landings++;
                         air = 0;
@@ -224,6 +226,32 @@ namespace Backcountry.Tests
                 Assert.Greater(skier.Position.z, start.z + 100, start.name);
                 if (start.z < 680) Assert.Zero(landings);
                 if (start.name == "Jumps") Assert.Greater(longest, 40);
+            }
+        }
+
+        [Test]
+        public void LabScenariosAreReproducible()
+        {
+            var snow = new Snowfield(true);
+            foreach (Trial trial in System.Enum.GetValues(typeof(Trial)))
+            {
+                var result = SkiTrial.Measure(trial,snow,tuning);
+                Assert.AreEqual(result, SkiTrial.Measure(trial,snow,tuning));
+                TestContext.WriteLine($"{trial} v6={result.atSix:F2} end={result.final:F2} brake={result.brakingDistance:F2} lateral={result.lateral:F2} slip={result.peakSlip:F2} air={result.airTime:F2} hits={result.landings} impact={result.impact:F2}");
+                Assert.That(result.atSix,Is.InRange(5,30));
+                if (trial == Trial.Jump || trial == Trial.Lips)
+                {
+                    Assert.Greater(result.airTime,.5f);
+                    Assert.Greater(result.impact,2);
+                }
+                if (trial == Trial.LinkedTurns) Assert.That(result.lateral,Is.InRange(4f,14f));
+                if (trial == Trial.Traverse) Assert.Greater(result.lateral,15);
+                if (trial == Trial.Rollers || trial == Trial.Moguls) Assert.Zero(result.airTime);
+                if (trial == Trial.Braking || trial == Trial.Ice || trial == Trial.Powder)
+                {
+                    Assert.Zero(result.final);
+                    Assert.Greater(result.brakingDistance,3);
+                }
             }
         }
     }

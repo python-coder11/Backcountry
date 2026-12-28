@@ -31,10 +31,9 @@ namespace Backcountry
 
         [Header("Carving")]
         [Min(0)] public float weightTransfer = 5;
-        [Min(0)] public float shortTurnRate = 90;
-        [Min(0)] public float fastTurnRate = 36;
-        [Min(.1f)] public float fastSpeed = 30;
-        [Min(0)] public float recenter = 1;
+        [Min(1)] public float carveRadius = 8.5f;
+        [Min(.1f)] public float lateralG = 1.65f;
+        [Min(0)] public float recenter = .85f;
 
         [Header("Air and landing")]
         [Min(0)] public float jumpSpeed = 4.15f;
@@ -45,6 +44,17 @@ namespace Backcountry
         public Snow groomed = new(.017f, 0, 12, 13);
         public Snow powder = new(.065f, .005f, 8, 16);
         public Snow ice = new(.006f, 0, 3, 8);
+
+        public bool Valid()
+        {
+            bool Between(float v, float min, float max) => v >= min && v <= max;
+            bool SurfaceValid(Snow s) => Between(s.friction,0,.2f) && Between(s.speedDrag,0,.05f)
+                && Between(s.edgeGrip,0,40) && Between(s.braking,0,30);
+            return Between(gravity,1,20) && Between(uprightDrag,0,.05f) && Between(tuckDrag,0,.05f)
+                && Between(weightTransfer,.1f,20) && Between(carveRadius,1,50) && Between(lateralG,.1f,4)
+                && Between(recenter,0,3) && Between(jumpSpeed,0,10) && Between(airTurnRate,0,120)
+                && Between(recoverySeconds,.01f,2) && SurfaceValid(groomed) && SurfaceValid(powder) && SurfaceValid(ice);
+        }
 
         public Snow For(Surface surface) => surface switch
         {

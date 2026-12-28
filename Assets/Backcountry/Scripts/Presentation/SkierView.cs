@@ -5,6 +5,7 @@ namespace Backcountry
     sealed class SkierView
     {
         readonly Transform root, torso;
+        readonly MeshRenderer legs;
         readonly Transform[] skis = new Transform[2];
         float lean, crouch;
         static readonly Color Ink = new(.009f,.02f,.04f);
@@ -47,7 +48,7 @@ namespace Backcountry
                 upper.Tube(hand+Up*.13f,tip,.017f,.011f,Ink,6);
                 upper.Tube(Vector3.Lerp(tip,hand,.065f),Vector3.Lerp(tip,hand,.083f),.067f,.066f,Ink);
             }
-            lower.Create("Legs",root,material);
+            legs = lower.Create("Legs",root,material).GetComponent<MeshRenderer>();
             upper.Tube(Up*-.06f,Up*.415f,.273f,.305f,Shell,12,.67f);
             upper.Tube(Up*.395f,Up*.56f,.307f,.22f,Shell,12,.69f);
             upper.Tube(Up*.49f,Up*.63f,.207f,.192f,Gold,12,.94f);
@@ -64,6 +65,11 @@ namespace Backcountry
             torso.localPosition = new(0,.86f,-.105f);
         }
 
+        public void SetFirstPerson(bool active) =>
+            legs.shadowCastingMode = torso.GetComponent<MeshRenderer>().shadowCastingMode = active
+                ? UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly
+                : UnityEngine.Rendering.ShadowCastingMode.On;
+
         public void Pose(Vector3 position, Quaternion rotation, SkiMotor motor, float dt)
         {
             root.SetPositionAndRotation(position,rotation);
@@ -72,7 +78,7 @@ namespace Backcountry
             torso.localPosition = new(0,.86f - .14f * motor.Compression,-.105f);
             torso.localRotation = Quaternion.Euler(10+34*crouch, -lean*14,-lean*27);
             for (int i = 0; i < 2; i++)
-                skis[i].localRotation = Quaternion.Euler(0,motor.Brake * (1-2*i)*10,-lean*16);
+                skis[i].localRotation = Quaternion.Euler(0,motor.Brake * (1-2*i)*7,-lean*16);
         }
     }
 }

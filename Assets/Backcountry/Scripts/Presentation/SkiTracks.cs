@@ -8,16 +8,14 @@ namespace Backcountry
     {
         const int Capacity = 200;
         readonly Mesh mesh;
-        readonly ISnow field;
         readonly Vector3[] vertices = new Vector3[Capacity * 8];
         readonly Vector3[] lastEdges = new Vector3[4];
         Vector3 lastPosition;
         int cursor;
         bool connected;
 
-        public SkiTracks(Transform parent, Material material, ISnow field)
+        public SkiTracks(Transform parent, Material material)
         {
-            this.field = field;
             var obj = new GameObject("Tracks", typeof(MeshFilter),typeof(MeshRenderer));
             obj.transform.SetParent(parent,false);
             var renderer = obj.GetComponent<MeshRenderer>();
@@ -57,7 +55,7 @@ namespace Backcountry
             mesh.vertices = vertices;
         }
 
-        public void Trace(Vector3 p, Quaternion rotation, bool grounded)
+        public void Trace(Vector3 p, Quaternion rotation, bool grounded, ISnow field)
         {
             if (!grounded)
             {

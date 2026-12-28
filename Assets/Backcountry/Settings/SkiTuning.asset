@@ -16,10 +16,9 @@ MonoBehaviour:
   uprightDrag: 0.008
   tuckDrag: 0.0048
   weightTransfer: 5
-  shortTurnRate: 90
-  fastTurnRate: 36
-  fastSpeed: 30
-  recenter: 1
+  carveRadius: 8.5
+  lateralG: 1.65
+  recenter: 0.85
   jumpSpeed: 4.15
   airTurnRate: 24
   recoverySeconds: 0.32

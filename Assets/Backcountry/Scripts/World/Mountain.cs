@@ -7,14 +7,19 @@ namespace Backcountry
     sealed class Mountain
     {
         readonly System.Random random = new(8713);
-        readonly Snowfield snow;
-        readonly List<Vector3> trunks = new();
+        public Snowfield Snow { get; }
+        public GameObject Root { get; }
+        readonly List<Vector4> trunks = new();
         readonly Color powder = new(.69f,.79f,.93f);
         float Range(float a, float b) => Mathf.Lerp(a, b, (float)random.NextDouble());
 
         public Mountain(Transform parent, Snowfield field, Material material)
         {
-            snow = field;
+            Snow = field;
+            Root = new GameObject(field.IsPractice ? "Practice" : "Juniper");
+            Root.transform.SetParent(parent, false);
+            if (!field.IsPractice) RangeMesh(parent, material);
+            parent = Root.transform;
             for (int z = Start; z < End; z += 80)
             {
                 var ground = new MeshBuilder();
@@ -23,10 +28,17 @@ namespace Backcountry
                 {
                     float rough = Roughness(i, j);
                     Color color = Color.Lerp(new Color(.87f,.93f,1), new Color(.62f,.76f,.94f), rough);
+                    if (field.IsPractice)
+                    {
+                        var surface = field.SurfaceAt(i,j);
+                        if (surface == Surface.Ice) color = new Color(.42f,.73f,.96f);
+                        if (surface == Surface.Powder) color = new Color(.77f,.83f,.98f);
+                        if (surface != Surface.Groomed) rough = 1;
+                    }
                     float wind = Mathf.PerlinNoise(i*.086f+31, j*.17f);
-                    color *= .93f + wind * .1f;
+                    color *= field.IsPractice ? .82f + wind * .29f : .93f + wind * .1f;
                     color.a = rough;
-                    int n = ground.Point(new Vector3(i,snow.Height(i,j),j), color);
+                    int n = ground.Point(new Vector3(i,Snow.Height(i,j),j), color);
                     const int row = HalfWidth * 2 / Cell + 1;
                     if (i > -HalfWidth && j > z) ground.Quad(n-row-1, n-1, n, n-row);
                 }
@@ -34,24 +46,41 @@ namespace Backcountry
                 var flags = new MeshBuilder();
                 for (int side = -1; side <= 1; side += 2)
                 {
-                    Forest(parent, material, z, side);
+                    if (!field.IsPractice) Forest(parent, material, z, side);
                     Marker(flags, z + 12, side);
                     Marker(flags, z + 52, side);
+                    if (field.IsPractice)
+                    {
+                        Marker(flags, z + 32, side);
+                        Marker(flags, z + 72, side);
+                        // Ten-metre calibration marks give the open lanes a speed reference.
+                        for (int j = z; j < z + 80; j += 10)
+                        {
+                            float x = Trail(j) + side * 6;
+                            Vector3 Mark(float dx, float dz) => new(x + dx,Snow.Height(x + dx,j + dz) + .024f,j + dz);
+                            flags.Face(Mark(-.6f,0),Mark(-.6f,.17f),Mark(.6f,.17f),Mark(.6f,0),new Color(.08f,.35f,.55f));
+                        }
+                    }
                 }
                 flags.Create($"Piste {z}",parent, material);
             }
-            RangeMesh(parent, material);
         }
 
-        public bool HitTree(Vector3 p)
+        public bool HitTree(Vector3 from, Vector3 to)
         {
-            // Trunks are grouped by 80 m section. The clear central lane has no collision checks.
-            if (Mathf.Abs(p.x) < 9) return false;
+            if (Mathf.Max(Mathf.Abs(from.x), Mathf.Abs(to.x)) < 9) return false;
+            Vector2 start = new(from.x, from.z);
+            Vector2 step = new(to.x - from.x, to.z - from.z);
+            float length = step.sqrMagnitude;
+            float min = Mathf.Min(from.z, to.z) - .64f, max = Mathf.Max(from.z, to.z) + .64f;
             foreach (var tree in trunks)
             {
-                if (tree.z > p.z + 81) break;
-                if (Mathf.Abs(tree.z - p.z) > .64f) continue;
-                if ((new Vector2(p.x-tree.x,p.z-tree.z)).sqrMagnitude < .4f && p.y < tree.y + 4)
+                // Trunks are stored in 80 m chunks, unordered within each chunk.
+                if (tree.z > max + 80) break;
+                if (tree.z < min || tree.z > max) continue;
+                Vector2 offset = new(tree.x - start.x, tree.z - start.y);
+                float t = length > 0 ? Mathf.Clamp01(Vector2.Dot(offset, step) / length) : 0;
+                if ((offset - step * t).sqrMagnitude < .4f && Mathf.Lerp(from.y,to.y,t) < tree.w)
                     return true;
             }
             return false;
@@ -66,9 +95,9 @@ namespace Backcountry
                 float offset = Range(18,226);
                 float x = Trail(along) + side * offset;
                 if (Mathf.Abs(x) < 10 || Mathf.PerlinNoise(x*.024f+40,along*.018f) < .32f) continue;
-                Vector3 foot = new(x,snow.Height(x,along),along);
-                trunks.Add(foot);
+                Vector3 foot = new(x,Snow.Height(x,along),along);
                 float h = Range(4,12);
+                trunks.Add(new Vector4(foot.x, foot.y, foot.z, foot.y + h * .65f));
                 Color pine = Color.Lerp(new Color(.008f,.043f,.048f),new Color(.025f,.13f,.115f),Range(0,1));
                 mesh.Tube(foot - Vector3.up,foot + Vector3.up * h * .65f,.19f,.08f,new Color(.065f,.05f,.038f),5);
                 int levels = offset < 66 ? 8 : 4;
@@ -103,7 +132,7 @@ namespace Backcountry
         void Marker(MeshBuilder mesh, float z, int side)
         {
             float x = Trail(z) + 14.5f * side;
-            Vector3 p = new(x,snow.Height(x,z)-.2f,z);
+            Vector3 p = new(x,Snow.Height(x,z)-.2f,z);
             Vector3 up = Vector3.up, outwards = side * Vector3.right;
             Color orange = new(1,.138f,.012f);
             mesh.Tube(p,p+up*2.7f,.045f,.033f,orange,6);

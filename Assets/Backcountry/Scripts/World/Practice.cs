@@ -33,8 +33,10 @@ namespace Backcountry
             float lane = x - Snowfield.Trail(z);
             float width = SmoothStep(0, 1, (22 - Abs(lane)) / 10);
             float rolls = Window(z, 808, 900) * 1.25f * Sin((z - 808) * .165f);
-            float moguls = Window(z, 912, 1000) * .43f * Cos(lane * .72f) * Cos(z * .69f);
+            float moguls = Window(z, 912, 1000) * .26f * Cos(lane * .72f) * Cos(z * .56f);
             float banks = Window(z, 1010, 1160) * (.011f * lane * lane + .21f * lane * Sin((z - 1010) * .068f));
+            float shoulder = Max(0, Abs(x) - 56);
+            y += .003f * shoulder * shoulder;
             return y + width * (rolls + moguls + banks + Jump(z, 1210) + Jump(z, 1258));
         }
     }

@@ -1,0 +1,136 @@
+using System.Collections;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+
+namespace Backcountry.Tests
+{
+    public class RunTests
+    {
+        Gamepad pad;
+        SkiRun run;
+
+        [UnitySetUp]
+        public IEnumerator Load()
+        {
+            pad = InputSystem.AddDevice<Gamepad>();
+            yield return SceneManager.LoadSceneAsync("JuniperRidge");
+            run = Object.FindAnyObjectByType<SkiRun>();
+            Assert.AreEqual(SkiRun.Phase.Ready, run.State);
+        }
+
+        [TearDown] public void RemovePad() => InputSystem.RemoveDevice(pad);
+
+        void Press(GamepadButton button) => InputSystem.QueueStateEvent(pad,new GamepadState().WithButton(button));
+
+        [UnityTest]
+        public IEnumerator AnalogRideJumpPauseAndRetry()
+        {
+            InputSystem.QueueStateEvent(pad,new GamepadState { rightTrigger = .62f, leftStick = new Vector2(-.55f,0) });
+            yield return null;
+            Assert.AreEqual(SkiRun.Phase.Skiing, run.State);
+            Assert.That(run.Controls.Turn, Is.InRange(-.7f, -.3f));
+            Assert.That(run.Controls.Tuck, Is.EqualTo(.62f).Within(.01f));
+            yield return new WaitForSeconds(.3f);
+            Assert.Greater(run.Motor.Speed, 0);
+            Press(GamepadButton.South);
+            yield return null;
+            InputSystem.QueueStateEvent(pad,new GamepadState { leftTrigger = .35f });
+            yield return new WaitForSeconds(.08f);
+            Assert.IsFalse(run.Motor.Grounded);
+            Assert.That(run.Controls.Brake, Is.EqualTo(.35f).Within(.01f));
+            Press(GamepadButton.Start);
+            yield return null;
+            Assert.AreEqual(SkiRun.Phase.Paused,run.State);
+            var p = run.Motor.Position;
+            yield return new WaitForSeconds(.1f);
+            Assert.AreEqual(p,run.Motor.Position);
+            Press(GamepadButton.North);
+            yield return null;
+            Assert.IsTrue(run.Motor.Grounded);
+            Assert.AreEqual(0,run.Motor.Position.z);
+            Assert.AreEqual(0,run.Motor.Speed);
+        }
+
+        [UnityTest]
+        public IEnumerator SwitchCourseViewAndRecoverFromBoundary()
+        {
+            Press(GamepadButton.West);
+            yield return null;
+            Assert.AreEqual(0,run.StartIndex);
+            Press(GamepadButton.DpadLeft);
+            yield return null;
+            Assert.AreEqual("Jumps",run.CourseName);
+            Press(GamepadButton.RightStick);
+            yield return null;
+            Assert.IsTrue(run.FirstPerson);
+            yield return null;
+            Assert.That(Vector3.Distance(run.chase.transform.position,run.Motor.Position),Is.InRange(1.2f,1.8f));
+            run.Motor.Reset(Snowfield.HalfWidth - 7, 1160);
+            InputSystem.QueueStateEvent(pad,new GamepadState { rightTrigger = 1 });
+            yield return new WaitForSeconds(.1f);
+            Assert.AreEqual(SkiRun.Phase.Collision,run.State);
+            Assert.Zero(run.Motor.Speed);
+            Press(GamepadButton.North);
+            yield return null;
+            Assert.AreEqual(1160,run.Motor.Position.z);
+            Assert.AreEqual(SkiRun.Phase.Ready,run.State);
+            Press(GamepadButton.West);
+            yield return null;
+            Assert.AreEqual(-1,run.StartIndex);
+        }
+
+        [UnityTest]
+        public IEnumerator SeededTrunkStopsRun()
+        {
+            run.Motor.Reset(-103.6993f, -30.5595f);
+            InputSystem.QueueStateEvent(pad,new GamepadState { rightTrigger = 1 });
+            yield return new WaitForSeconds(.1f);
+            Assert.AreEqual(SkiRun.Phase.Collision,run.State);
+            Assert.Zero(run.Motor.Speed);
+        }
+
+        [UnityTest]
+        public IEnumerator PresetsSurviveReloadAndComparisonLeavesRunAlone()
+        {
+            string folder = System.IO.Path.Combine(Application.temporaryCachePath, System.Guid.NewGuid().ToString());
+            var original = run.tuning.tuckDrag;
+            using (var lab = new PhysicsLab(run.tuning,folder))
+            {
+                lab.Save(0);
+                lab.Live.tuckDrag *= 2;
+                lab.Save(1);
+                lab.Load(-1);
+                Assert.AreEqual(original,lab.Live.tuckDrag);
+                Assert.AreEqual(original,run.tuning.tuckDrag);
+            }
+
+            using (var lab = new PhysicsLab(run.tuning,folder))
+            {
+                lab.Load(1);
+                Assert.AreEqual(original * 2,lab.Live.tuckDrag);
+                lab.Compare(Trial.Braking,run.LabSnow);
+                Assert.Greater(lab.Results[0].atSix,lab.Results[1].atSix);
+                Assert.Greater(lab.Results[0].brakingDistance,lab.Results[1].brakingDistance);
+                Assert.AreEqual(original * 2,lab.Live.tuckDrag);
+                lab.StartRecording("Manual");
+                lab.Sample(run.Motor,default);
+                lab.StopRecording();
+                var files = System.IO.Directory.GetFiles(folder,"*.csv");
+                Assert.AreEqual(3,files.Length);
+                foreach (var file in files)
+                {
+                    var rows = System.IO.File.ReadAllLines(file);
+                    Assert.AreEqual(file.Contains("Manual") ? 2 : SkiTrial.Ticks + 1,rows.Length);
+                    Assert.AreEqual(rows[0].Split(',').Length,rows[1].Split(',').Length);
+                    Assert.IsTrue(System.IO.File.Exists(System.IO.Path.ChangeExtension(file,"json")));
+                }
+            }
+            System.IO.Directory.Delete(folder,true);
+            yield return null;
+        }
+    }
+}

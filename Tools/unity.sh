@@ -20,6 +20,12 @@ test_skiing() {
     grep -q '<test-run .*result="Passed"' TestResults/edit.xml
 }
 
+test_play() {
+    editor play -runTests -testPlatform PlayMode -testResults "$PWD/TestResults/play.xml"
+    head -2 TestResults/play.xml
+    grep -q '<test-run .*result="Passed"' TestResults/play.xml
+}
+
 build_mac() {
     editor build -quit -executeMethod Backcountry.Editor.MacBuild.Run
     local app=Builds/Backcountry.app
@@ -36,12 +42,21 @@ capture_run() {
     grep -q '^SMOKE PASSED' Logs/capture.log
 }
 
+profile_run() {
+    Builds/Backcountry.app/Contents/MacOS/Backcountry -screen-fullscreen 0 -screen-width 1280 -screen-height 720 \
+        -logFile "$PWD/Logs/profile.log" -backcountryCapture "$PWD/Captures" -backcountryProfile > Logs/profile-startup.log
+    grep '^PROFILE' Logs/profile.log
+    grep -q '^PROFILE COMPLETE' Logs/profile.log
+}
+
 case "${1:-}" in
     import) editor import -nographics -quit ;;
     test) test_skiing ;;
+    play) test_play ;;
     build) build_mac ;;
     capture) capture_run ;;
+    profile) profile_run ;;
     review) python3 Tools/review.py ;;
-    verify) test_skiing; build_mac; capture_run; python3 Tools/review.py ;;
-    *) echo 'Usage: Tools/unity.sh import|test|build|capture|review|verify' >&2; exit 2 ;;
+    verify) test_skiing; test_play; build_mac; capture_run; python3 Tools/review.py ;;
+    *) echo 'Usage: Tools/unity.sh import|test|play|build|capture|profile|review|verify' >&2; exit 2 ;;
 esac

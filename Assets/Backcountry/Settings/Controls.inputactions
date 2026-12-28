@@ -1,0 +1,309 @@
+{
+  "name": "Controls",
+  "maps": [
+    {
+      "name": "Ski",
+      "id": "246b2268-3799-4230-bf7f-02ceedc3d8c0",
+      "actions": [
+        {
+          "name": "Steer",
+          "id": "c34eae4c-a4c6-46ff-b631-4650bd1d1b96",
+          "type": "Value",
+          "expectedControlType": "Axis"
+        },
+        {
+          "name": "Tuck",
+          "id": "bda86183-b737-4c05-a983-f809905252c2",
+          "type": "Value",
+          "expectedControlType": "Axis"
+        },
+        {
+          "name": "Brake",
+          "id": "f806af6f-47b8-4443-88ad-bd72ce864857",
+          "type": "Value",
+          "expectedControlType": "Axis"
+        },
+        {
+          "name": "Jump",
+          "id": "4211f037-28ad-4277-a7bd-4e2b6b9dafca",
+          "type": "Button",
+          "expectedControlType": "Button"
+        },
+        {
+          "name": "Pause",
+          "id": "6a7d3fe0-1f93-481c-bf62-908281d43861",
+          "type": "Button",
+          "expectedControlType": "Button"
+        },
+        {
+          "name": "Reset",
+          "id": "bf4825be-5af5-4946-93fd-e475d2123f19",
+          "type": "Button",
+          "expectedControlType": "Button"
+        },
+        {
+          "name": "Course",
+          "id": "96fc6940-6dd0-4e75-9b97-3b083f887665",
+          "type": "Button",
+          "expectedControlType": "Button"
+        },
+        {
+          "name": "Previous",
+          "id": "ab76b435-e229-4679-8178-f4d618d93d77",
+          "type": "Button",
+          "expectedControlType": "Button"
+        },
+        {
+          "name": "Next",
+          "id": "9244d508-2b91-4ee5-abd5-a2eaa691e519",
+          "type": "Button",
+          "expectedControlType": "Button"
+        },
+        {
+          "name": "Diagnostics",
+          "id": "639ab5b4-4961-4dcc-9f8b-c1b577fbbbc9",
+          "type": "Button",
+          "expectedControlType": "Button"
+        },
+        {
+          "name": "View",
+          "id": "757c98a5-afc5-44c7-a0c6-b1b85684472e",
+          "type": "Button",
+          "expectedControlType": "Button"
+        },
+        {
+          "name": "Drag",
+          "id": "ac74744b-bb75-4bf2-a87e-961d7abce247",
+          "type": "Button",
+          "expectedControlType": "Button"
+        },
+        {
+          "name": "Pointer",
+          "id": "6351dc34-2da3-4458-a46a-a4b171663db2",
+          "type": "Value",
+          "expectedControlType": "Vector2"
+        },
+        {
+          "name": "Look",
+          "id": "6891b8d7-1c44-4d17-903a-59d12a0a8c82",
+          "type": "Value",
+          "expectedControlType": "Vector2"
+        },
+        {
+          "name": "Zoom",
+          "id": "7d7a809e-314e-42c8-94b4-e6efac863d57",
+          "type": "Value",
+          "expectedControlType": "Axis"
+        },
+        {
+          "name": "Lab",
+          "id": "4a0be9d1-6bc3-431c-894b-110f58bc5324",
+          "type": "Button",
+          "expectedControlType": "Button"
+        },
+        {
+          "name": "Record",
+          "id": "c263c46e-6844-4537-b343-fcc360e8feb1",
+          "type": "Button",
+          "expectedControlType": "Button"
+        }
+      ],
+      "bindings": [
+        {
+          "id": "0fafa6a5-f90f-4e7c-8270-4bda7231980f",
+          "action": "Steer",
+          "path": "1DAxis",
+          "name": "Keyboard",
+          "isComposite": true
+        },
+        {
+          "id": "5244de36-ff84-4663-bce4-0f6d56d5711b",
+          "action": "Steer",
+          "path": "<Keyboard>/a",
+          "name": "negative",
+          "isPartOfComposite": true
+        },
+        {
+          "id": "86bc725d-2b32-4392-a716-d14744c997ad",
+          "action": "Steer",
+          "path": "<Keyboard>/d",
+          "name": "positive",
+          "isPartOfComposite": true
+        },
+        {
+          "id": "d01f7174-c53b-4c9c-951b-11c18a7c70c6",
+          "action": "Steer",
+          "path": "1DAxis",
+          "name": "Keyboard",
+          "isComposite": true
+        },
+        {
+          "id": "a1e85aba-ee18-465d-b0ff-ffd36b135703",
+          "action": "Steer",
+          "path": "<Keyboard>/leftArrow",
+          "name": "negative",
+          "isPartOfComposite": true
+        },
+        {
+          "id": "bccd1ea5-7ff8-4fc0-98d3-6a6993c49354",
+          "action": "Steer",
+          "path": "<Keyboard>/rightArrow",
+          "name": "positive",
+          "isPartOfComposite": true
+        },
+        {
+          "id": "d85bff37-f302-4eab-9c53-17f7365dec40",
+          "action": "Steer",
+          "path": "<Gamepad>/leftStick/x",
+          "processors": "axisDeadzone(min=0.13,max=0.96)"
+        },
+        {
+          "id": "9bc1205f-d820-487b-85ac-b7e10bb43c15",
+          "action": "Tuck",
+          "path": "<Keyboard>/w"
+        },
+        {
+          "id": "7468af26-7cda-43d8-b421-49235c966d09",
+          "action": "Tuck",
+          "path": "<Keyboard>/upArrow"
+        },
+        {
+          "id": "6c52aa45-768e-4eb3-968f-c9510831ba4b",
+          "action": "Tuck",
+          "path": "<Gamepad>/rightTrigger"
+        },
+        {
+          "id": "515f4a7b-1d2b-4f42-81a4-3aabd20816e2",
+          "action": "Brake",
+          "path": "<Keyboard>/s"
+        },
+        {
+          "id": "81cd6b89-b19c-41a4-93b3-7e6f5a616cb1",
+          "action": "Brake",
+          "path": "<Keyboard>/downArrow"
+        },
+        {
+          "id": "6369ed88-a58d-48f7-bd76-5b480beb8f68",
+          "action": "Brake",
+          "path": "<Gamepad>/leftTrigger"
+        },
+        {
+          "id": "c2a9d772-8bc3-4498-bc6c-02b6b9994ef6",
+          "action": "Jump",
+          "path": "<Keyboard>/space"
+        },
+        {
+          "id": "4aa0f0d4-4c85-4591-81f5-d7eda68b8de8",
+          "action": "Jump",
+          "path": "<Gamepad>/buttonSouth"
+        },
+        {
+          "id": "f180eda2-34e5-4af2-8938-8a9e673e26c5",
+          "action": "Pause",
+          "path": "<Keyboard>/escape"
+        },
+        {
+          "id": "ca32e3a7-aa53-4518-8851-a2d33f73d924",
+          "action": "Pause",
+          "path": "<Gamepad>/start"
+        },
+        {
+          "id": "3a277e2d-6e94-4ff1-9cba-bb564cd7c381",
+          "action": "Reset",
+          "path": "<Keyboard>/r"
+        },
+        {
+          "id": "b40a61ac-3979-4b40-84ef-4b9bd8a7330b",
+          "action": "Reset",
+          "path": "<Gamepad>/buttonNorth"
+        },
+        {
+          "id": "36d38f30-bbc8-4b0e-bb26-4e7d9eb05f72",
+          "action": "Course",
+          "path": "<Keyboard>/t"
+        },
+        {
+          "id": "eab05edf-1e59-44d9-8fc4-fd9f9bc76503",
+          "action": "Course",
+          "path": "<Gamepad>/buttonWest"
+        },
+        {
+          "id": "20447f22-ae6e-4b5e-b77d-517873c48382",
+          "action": "Previous",
+          "path": "<Keyboard>/leftBracket"
+        },
+        {
+          "id": "cc816833-32b4-47bd-ae8a-42c0956af027",
+          "action": "Previous",
+          "path": "<Gamepad>/dpad/left"
+        },
+        {
+          "id": "79bb3980-d98c-49ce-acef-4c933d53d55d",
+          "action": "Next",
+          "path": "<Keyboard>/rightBracket"
+        },
+        {
+          "id": "8045b912-5d69-458c-8e5b-129c37739b70",
+          "action": "Next",
+          "path": "<Gamepad>/dpad/right"
+        },
+        {
+          "id": "2bbf8a1d-435e-45af-9384-f822da169afd",
+          "action": "Diagnostics",
+          "path": "<Keyboard>/f3"
+        },
+        {
+          "id": "0b0797e0-1f5e-413f-9fdc-375642e0fc4a",
+          "action": "Diagnostics",
+          "path": "<Gamepad>/dpad/up"
+        },
+        {
+          "id": "76f1bc07-6931-438b-80ec-47c074c23b8e",
+          "action": "View",
+          "path": "<Keyboard>/c"
+        },
+        {
+          "id": "b83d85f2-c8e4-4a71-a9b2-5371e3fa2a53",
+          "action": "View",
+          "path": "<Gamepad>/rightStickPress"
+        },
+        {
+          "id": "a1692dc5-90cb-46f2-bb01-d4821621c3cc",
+          "action": "Drag",
+          "path": "<Mouse>/rightButton"
+        },
+        {
+          "id": "3221f611-298e-420b-a690-547ffe47374f",
+          "action": "Pointer",
+          "path": "<Mouse>/delta"
+        },
+        {
+          "id": "1149363f-9919-4f46-be88-1ec3a106c5a9",
+          "action": "Look",
+          "path": "<Gamepad>/rightStick"
+        },
+        {
+          "id": "103355be-7a50-45dd-9634-628ccce44f51",
+          "action": "Zoom",
+          "path": "<Mouse>/scroll/y"
+        },
+        {
+          "action": "Lab",
+          "id": "f3e4da0d-1988-4583-9f0e-b5f632eec299",
+          "path": "<Keyboard>/f2"
+        },
+        {
+          "action": "Lab",
+          "id": "6f34d525-4fb3-46c8-a054-3d84742661f6",
+          "path": "<Gamepad>/dpad/down"
+        },
+        {
+          "action": "Record",
+          "id": "f11f83c1-44fc-463a-a30f-087f586d13b9",
+          "path": "<Keyboard>/f4"
+        }
+      ]
+    }
+  ],
+  "controlSchemes": []
+}

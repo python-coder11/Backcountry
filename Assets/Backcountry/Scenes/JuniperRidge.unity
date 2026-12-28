@@ -149,6 +149,10 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Backcountry::Backcountry.SkiRun
   tuning: {fileID: 11400000, guid: ad707b677ae34f7d9e26a4ba4fb910c2, type: 2}
+  bindings: {fileID: -944628639613478452, guid: 8027662a60b34939a6b3ed915cc0aa12, type: 3}
+  steeringSensitivity: 1
+  mouseSensitivity: 0.21
+  stickDegreesPerSecond: 130
   chase: {fileID: 479283989}
   alpine: {fileID: 2100000, guid: e09d93b72fc7a45cc8443d6db5269794, type: 2}
 --- !u!4 &190732927

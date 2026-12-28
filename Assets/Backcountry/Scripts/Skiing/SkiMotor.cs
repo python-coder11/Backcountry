@@ -26,10 +26,12 @@ namespace Backcountry
         public float Edge { get; private set; }
         public float Brake { get; private set; }
         public float Tuck { get; private set; }
+        public float Impact { get; private set; }
         public float Compression { get; private set; }
         public float Acceleration { get; private set; }
         public bool Grounded { get; private set; }
         public Quaternion Rotation { get; private set; }
+        public float Slip => Vector3.Dot(Velocity, Orientation(normal) * Vector3.right);
         public float Speed => Velocity.magnitude;
         public float Slope => Vector3.Angle(normal, Vector3.up);
         public Surface Surface => snow.SurfaceAt(Position.x, Position.z);
@@ -55,7 +57,7 @@ namespace Backcountry
         public void Stop()
         {
             Velocity = Vector3.zero;
-            Edge = Brake = Tuck = Compression = Acceleration = 0;
+            Edge = Brake = Tuck = Impact = Compression = Acceleration = 0;
         }
 
         // Average support across the ski length to avoid snapping at triangle seams.
@@ -72,16 +74,20 @@ namespace Backcountry
         void Glide(float speed, float dt)
         {
             var surface = tuning.For(Surface);
-            float rate = Mathf.Lerp(tuning.shortTurnRate, tuning.fastTurnRate, speed / tuning.fastSpeed);
-            float center = Heading * tuning.recenter * (1 - Mathf.Abs(Edge)) * (1 - Brake);
-            float turn = (Edge * rate - center) * Mathf.Clamp01(speed / 4) * dt;
+            // Angular speed = v/r, bounded by the lateral load v²/r the skier can support.
+            float maxForce = tuning.gravity * tuning.lateralG;
+            float rate = Mathf.Min(speed / tuning.carveRadius, maxForce / Mathf.Max(.01f, speed)) * Mathf.Rad2Deg;
+            float release = 1 - Mathf.Abs(Edge);
+            float center = Heading * tuning.recenter * release * release * (1 - Brake);
+            float turn = (Edge * rate - Mathf.Clamp(center, -rate, rate)) * dt;
             Heading = Mathf.Clamp(Heading + turn, -90, 90);
 
             Vector3 across = Orientation(normal) * Vector3.right;
             Vector3 v = Velocity + Vector3.ProjectOnPlane(Vector3.down, normal) * (tuning.gravity * dt);
             float slip = Vector3.Dot(v, across);
             float grip = surface.edgeGrip * (1 + .4f * Mathf.Abs(Edge)) * (1 - .45f * Compression);
-            v -= across * (slip * (1 - Mathf.Exp(-grip * dt)));
+            float correction = slip * (1 - Mathf.Exp(-grip * dt));
+            v -= across * Mathf.Clamp(correction, -maxForce * dt, maxForce * dt);
             float drag = Mathf.Lerp(tuning.uprightDrag, tuning.tuckDrag, Tuck) + surface.speedDrag;
             float resistance = surface.friction * tuning.gravity * normal.y + drag * v.sqrMagnitude
                 + surface.braking * Brake;
@@ -93,14 +99,22 @@ namespace Backcountry
         {
             float speed = Speed;
             if (speed < 4) return false;
-            float t = 2 / speed;
-            Vector3 ahead = Position + Velocity * t;
-            return ahead.y - .5f * tuning.gravity * t * t > snow.Height(ahead.x, ahead.z) + .04f;
+            // Check the near half too. A smoothed normal can otherwise cause a tiny hop before the lip.
+            for (int i = 1; i <= 4; i++)
+            {
+                float distance = i * .5f;
+                float t = distance / speed;
+                Vector3 ahead = Position + Velocity * t;
+                float clearance = ahead.y - .5f * tuning.gravity * t * t - snow.Height(ahead.x, ahead.z);
+                if (clearance < .01f * distance * distance) return false;
+            }
+            return true;
         }
 
         public void Step(SkiInput input, float dt)
         {
             float speed = Speed;
+            Impact = 0;
             Compression = Mathf.MoveTowards(Compression, 0, dt / tuning.recoverySeconds);
             float braking = Mathf.Clamp01(input.Brake);
             Brake = speed == 0 ? braking : Mathf.MoveTowards(Brake, braking, dt * 8);
@@ -131,7 +145,8 @@ namespace Backcountry
             else if (next.y <= ground)
             {
                 next.y = ground;
-                Compression = Mathf.Clamp01(-Vector3.Dot(Velocity, up) / 6);
+                Impact = Mathf.Max(0, -Vector3.Dot(Velocity, up));
+                Compression = Mathf.Clamp01(Impact / 6);
                 Velocity = Vector3.ProjectOnPlane(Velocity, up);
                 Grounded = true;
             }

@@ -1,0 +1,5 @@
+{
+  "name": "Backcountry.PlayTests",
+  "references": ["Backcountry", "Unity.InputSystem"],
+  "optionalUnityReferences": ["TestAssemblies"]
+}
