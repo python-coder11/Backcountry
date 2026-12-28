@@ -64,14 +64,15 @@ namespace Backcountry
             torso.localPosition = new(0,.86f,-.105f);
         }
 
-        public void Pose(Vector3 position, Quaternion rotation, float edge, SkiInput input, bool grounded, float dt)
+        public void Pose(Vector3 position, Quaternion rotation, SkiMotor motor, float dt)
         {
             root.SetPositionAndRotation(position,rotation);
-            lean = Mathf.Lerp(lean,edge,1-Mathf.Exp(-12*dt));
-            crouch = Mathf.MoveTowards(crouch,!grounded || input.Tuck ? 1 : 0,dt*5);
+            lean = Mathf.Lerp(lean,motor.Edge * Mathf.Clamp01(motor.Speed / 6),1-Mathf.Exp(-12*dt));
+            crouch = Mathf.MoveTowards(crouch,motor.Grounded ? motor.Tuck : .72f,dt*5);
+            torso.localPosition = new(0,.86f - .14f * motor.Compression,-.105f);
             torso.localRotation = Quaternion.Euler(10+34*crouch, -lean*14,-lean*27);
             for (int i = 0; i < 2; i++)
-                skis[i].localRotation = Quaternion.Euler(0,input.Brake ? (1-2*i)*10 : 0,-lean*16);
+                skis[i].localRotation = Quaternion.Euler(0,motor.Brake * (1-2*i)*10,-lean*16);
         }
     }
 }

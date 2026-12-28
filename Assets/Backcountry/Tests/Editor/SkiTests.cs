@@ -7,13 +7,23 @@ namespace Backcountry.Tests
     {
         sealed class Slope : ISnow
         {
+            public Surface surface;
+            public Surface SurfaceAt(float x, float z) => surface;
             public float Height(float x, float z) => -.36f * z;
         }
 
         const float Dt = 1f / 120;
         SkiMotor skier;
 
-        [SetUp] public void Setup() => skier = new SkiMotor(new Slope());
+        readonly SkiTuning tuning = UnityEditor.AssetDatabase.LoadAssetAtPath<SkiTuning>(
+            "Assets/Backcountry/Settings/SkiTuning.asset");
+        Slope slope;
+
+        [SetUp] public void Setup()
+        {
+            slope = new Slope();
+            skier = new SkiMotor(slope, tuning);
+        }
 
         void Ride(int frames, SkiInput input = default)
         {
@@ -31,10 +41,10 @@ namespace Backcountry.Tests
         [Test] public void BrakingStopsAndHoldsOnSlope()
         {
             Ride(1200);
-            Ride(360, new SkiInput { Brake = true });
+            Ride(360, new SkiInput { Brake = 1 });
             Assert.That(skier.Speed, Is.Zero);
             Vector3 stop = skier.Position;
-            Ride(120, new SkiInput { Brake = true });
+            Ride(120, new SkiInput { Brake = 1 });
             Assert.That(skier.Position, Is.EqualTo(stop));
         }
 
@@ -52,7 +62,7 @@ namespace Backcountry.Tests
 
         [Test] public void TuckReducesDrag()
         {
-            Ride(2400, new SkiInput { Tuck = true });
+            Ride(2400, new SkiInput { Tuck = 1 });
             Assert.Greater(skier.Speed, 23);
         }
 
@@ -62,7 +72,7 @@ namespace Backcountry.Tests
             Ride(1, new SkiInput { Jump = true });
             float launch = skier.Velocity.y;
             Assert.IsFalse(skier.Grounded);
-            Ride(48, new SkiInput { Jump = true, Turn = 1, Brake = true });
+            Ride(48, new SkiInput { Jump = true, Turn = 1, Brake = 1 });
             Assert.AreEqual(launch - .4f * 9.81f, skier.Velocity.y, .001f);
             Assert.AreEqual(0, skier.Velocity.x);
             Ride(90);
@@ -73,7 +83,7 @@ namespace Backcountry.Tests
         [Test] public void MountainSupportsFullRunAndReset()
         {
             var field = new Snowfield();
-            skier = new SkiMotor(field);
+            skier = new SkiMotor(field, tuning);
             for (int i = 0; i < 12000 && skier.Position.z < Snowfield.Finish; i++)
             {
                 skier.Step(new SkiInput { Jump = i == 500 }, Dt);
@@ -86,6 +96,135 @@ namespace Backcountry.Tests
             Assert.AreEqual(0, skier.Speed);
             Assert.IsTrue(skier.Grounded);
             Assert.AreEqual(field.Height(0, 0), skier.Position.y);
+        }
+
+        [Test]
+        public void SteeringAtRestDoesNotPivotAndEdgeChangesTakeTime()
+        {
+            Ride(120, new SkiInput { Brake = 1, Turn = 1 });
+            Assert.That(skier.Heading, Is.Zero);
+            Assert.That(skier.Speed, Is.Zero);
+            Ride(6, new SkiInput { Turn = -1 });
+            Assert.That(skier.Edge, Is.InRange(.7f, .8f));
+            Ride(42, new SkiInput { Turn = -1 });
+            Assert.That(skier.Edge, Is.EqualTo(-1).Within(.001f));
+        }
+
+        [Test]
+        public void AnalogInputsInterpolate()
+        {
+            (float speed, float turn, float brake) Measure(float amount)
+            {
+                skier.Reset(0, 0);
+                Ride(1200, new SkiInput { Tuck = amount });
+                float speed = skier.Speed;
+                Ride(60, new SkiInput { Turn = amount });
+                float heading = skier.Heading;
+                Ride(120, new SkiInput { Brake = amount });
+                return (speed, heading, skier.Speed);
+            }
+            var low = Measure(0);
+            var mid = Measure(.5f);
+            var high = Measure(1);
+            Assert.That(mid.speed, Is.InRange(low.speed + .1f, high.speed - .1f));
+            Assert.That(mid.turn, Is.InRange(low.turn + 5, high.turn - 5));
+            Assert.That(mid.brake, Is.InRange(high.brake + 1, low.brake - 1));
+        }
+
+        [Test]
+        public void SurfaceChangesStoppingDistanceAndSlip()
+        {
+            (float stop, float slip) Measure(Surface type)
+            {
+                slope.surface = type;
+                skier.Reset(0, 0);
+                for (int i = 0; i < 1200 && skier.Speed < 12; i++) Ride(1);
+                Assert.That(skier.Speed, Is.EqualTo(12).Within(.04f));
+                Vector3 start = skier.Position;
+                Ride(480, new SkiInput { Brake = 1 });
+                Assert.That(skier.Speed, Is.Zero);
+                float stop = Vector3.Distance(start, skier.Position);
+                skier.Reset(0, 0);
+                Ride(600);
+                Ride(60, new SkiInput { Turn = 1 });
+                float slip = Vector3.Angle(skier.Velocity, skier.Rotation * Vector3.forward);
+                TestContext.WriteLine($"{type} from 12 m/s: {stop:F2} m, turn slip {slip:F2} deg");
+                return (stop, slip);
+            }
+            var packed = Measure(Surface.Groomed);
+            var powder = Measure(Surface.Powder);
+            var ice = Measure(Surface.Ice);
+            Assert.That(packed.stop, Is.InRange(6f, 10f));
+            Assert.Less(powder.stop, packed.stop);
+            Assert.Greater(ice.stop, packed.stop * 1.5f);
+            Assert.Greater(ice.slip, packed.slip + 4);
+        }
+
+        [Test]
+        public void FasterTurnsHaveLargerRadius()
+        {
+            float Radius(int ticks)
+            {
+                skier.Reset(0, 0);
+                Ride(ticks);
+                Ride(36, new SkiInput { Turn = 1 });
+                var start = skier.Position;
+                var v = skier.Velocity;
+                Ride(48, new SkiInput { Turn = 1 });
+                float angle = Vector3.Angle(v, skier.Velocity) * Mathf.Deg2Rad;
+                float radius = Vector3.Distance(start, skier.Position) / (2 * Mathf.Sin(angle / 2));
+                TestContext.WriteLine($"{v.magnitude:F2} m/s: {radius:F2} m radius");
+                return radius;
+            }
+            float slow = Radius(300), fast = Radius(1800);
+            Assert.That(slow, Is.InRange(4, 12));
+            Assert.That(fast, Is.InRange(slow * 2, 40));
+        }
+
+        [Test]
+        public void LandingAbsorbsImpactThenRecovers()
+        {
+            Ride(540);
+            Ride(1, new SkiInput { Jump = true });
+            var launch = skier.Velocity;
+            Ride(45, new SkiInput { Turn = 1 });
+            Assert.Greater(skier.Heading, 5);
+            Assert.AreEqual(launch.z, skier.Velocity.z);
+            for (int i = 0; i < 120 && !skier.Grounded; i++) Ride(1);
+            Assert.IsTrue(skier.Grounded);
+            Assert.Greater(skier.Compression, .5f);
+            Assert.Less(skier.Speed, launch.magnitude + 4);
+            Ride(60);
+            Assert.That(skier.Compression, Is.Zero);
+        }
+
+        [Test]
+        public void PracticeStartsAndConvexTakeoffs()
+        {
+            var field = new Snowfield(true);
+            skier = new SkiMotor(field, tuning);
+            foreach (var start in Practice.Starts)
+            {
+                skier.Reset(Snowfield.Trail(start.z), start.z);
+                int air = 0, longest = 0, landings = 0;
+                for (int i = 0; i < 2400 && skier.Position.z < start.z + 112; i++)
+                {
+                    Ride(1, new SkiInput { Tuck = 1 });
+                    var p = skier.Position;
+                    Assert.GreaterOrEqual(p.y, field.Height(p.x, p.z));
+                    if (!skier.Grounded) air++;
+                    else if (air > 0)
+                    {
+                        longest = Mathf.Max(air, longest);
+                        landings++;
+                        air = 0;
+                    }
+                }
+                TestContext.WriteLine($"{start.name}: {landings} landings, longest {longest} ticks");
+                Assert.Greater(skier.Position.z, start.z + 100, start.name);
+                if (start.z < 680) Assert.Zero(landings);
+                if (start.name == "Jumps") Assert.Greater(longest, 40);
+            }
         }
     }
 }

@@ -5,6 +5,7 @@ namespace Backcountry
 {
     public sealed class SkiRun : MonoBehaviour
     {
+        public SkiTuning tuning;
         public Camera chase;
         public Material alpine;
         public enum Phase { Ready, Skiing, Paused, Collision, Finish }
@@ -26,7 +27,7 @@ namespace Backcountry
         {
             Application.targetFrameRate = 60;
             var field = new Snowfield();
-            Motor = new SkiMotor(field);
+            Motor = new SkiMotor(field, tuning);
             mountain = new Mountain(transform,field,alpine);
             skier = new SkierView(transform,alpine);
             tracks = new SkiTracks(transform,alpine,field);
@@ -65,17 +66,17 @@ namespace Backcountry
                 return;
             }
             Drive(new SkiInput {
-                Tuck = k.wKey.isPressed || k.upArrowKey.isPressed,
+                Tuck = k.wKey.isPressed || k.upArrowKey.isPressed ? 1 : 0,
                 Turn = (k.dKey.isPressed || k.rightArrowKey.isPressed ? 1 : 0)
                     - (k.aKey.isPressed || k.leftArrowKey.isPressed ? 1 : 0),
-                Brake = k.sKey.isPressed || k.downArrowKey.isPressed,
+                Brake = k.sKey.isPressed || k.downArrowKey.isPressed ? 1 : 0,
                 Jump = k.spaceKey.wasPressedThisFrame
             });
         }
 
         void Drive(SkiInput input)
         {
-            if (State == Phase.Ready && input.Tuck) State = Phase.Skiing;
+            if (State == Phase.Ready && input.Tuck > .1f) State = Phase.Skiing;
             if (State != Phase.Skiing) return;
             Controls = input;
             if (input.Jump) jumpWindow = .1f;
@@ -107,7 +108,7 @@ namespace Backcountry
             Vector3 p = Vector3.Lerp(previous,Motor.Position,t);
             Quaternion rot = Quaternion.Slerp(previousRotation,Motor.Rotation,t);
             tracks.Trace(p,rot,Motor.Grounded);
-            skier.Pose(p,rot,Motor.Edge,Controls,Motor.Grounded,snap ? 1 : Time.deltaTime);
+            skier.Pose(p,rot,Motor,snap ? 1 : Time.deltaTime);
             view.Follow(p,Motor.Heading,Motor.Speed,Time.deltaTime,snap,capture?.Pointer ?? Mouse.current);
             snap = false;
         }

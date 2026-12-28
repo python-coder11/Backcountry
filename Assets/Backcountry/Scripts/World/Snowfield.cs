@@ -11,12 +11,22 @@ namespace Backcountry
         public static float Roughness(float x, float z) =>
             Mathf.SmoothStep(0, 1, (Mathf.Abs(x - Trail(z)) - 15) / 16);
 
-        public Snowfield()
+        public bool IsPractice { get; }
+        public Surface SurfaceAt(float x, float z) => IsPractice ? Practice.SurfaceAt(z) :
+            Roughness(x, z) > .5f ? Surface.Powder : Surface.Groomed;
+
+        public Snowfield(bool practice = false)
         {
+            IsPractice = practice;
             for (int i = 0; i < heights.GetLength(0); i++)
             for (int j = 0; j < heights.GetLength(1); j++)
             {
                 float x = Cell * i - HalfWidth, z = Cell * j + Start;
+                if (practice)
+                {
+                    heights[i,j] = Practice.Height(x, z);
+                    continue;
+                }
                 float bank = Mathf.Max(0, Mathf.Abs(x - Trail(z)) - 18);
                 float rolls = 2.4f * Mathf.Sin(z * .045f) - 5 * Mathf.Sin(z * .014f);
                 float bumps = Mathf.PerlinNoise(x * .082f + 90, z * .074f) * .85f;

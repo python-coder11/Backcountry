@@ -148,6 +148,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 53521518d1b92458181343f4f4c65405, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Backcountry::Backcountry.SkiRun
+  tuning: {fileID: 11400000, guid: ad707b677ae34f7d9e26a4ba4fb910c2, type: 2}
   chase: {fileID: 479283989}
   alpine: {fileID: 2100000, guid: e09d93b72fc7a45cc8443d6db5269794, type: 2}
 --- !u!4 &190732927

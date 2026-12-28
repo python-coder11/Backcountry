@@ -26,3 +26,11 @@ The test course is bounded, with a fixed forest seed and simple trunk collisions
 ### Mac packaging
 
 The restricted shell reported invalid Unity library signatures. The host verified the rebuilt bundle and nested code both before and after the player run. The shell build now checks the local signature without replacing Unity library signatures. See [verification notes](Documentation/Verification.md) for iCloud metadata and distribution caveats.
+
+## 2026-12-28 · v0.2 skiing (#1)
+
+The unmodified checkout passed seven Edit Mode tests and the six-frame native smoke run. Ground contact was unconditional outside jumps, steering could pivot in place, and keyboard booleans excluded partial braking and tucking.
+
+Added the SkiTuning asset, continuous controls, lean and pressure changes, surface grip and drag, a ski-length clearance check for takeoff, airborne yaw, landing recovery and a procedural practice profile. A new stationary steering case caught a small creep as the brake engaged. Applying pressure immediately when stationary fixed it.
+
+Thirteen Edit Mode cases passed at 120 Hz. On a 36% grade, a full brake from 12 m/s stopped in 7.70 m on groomed snow, 5.75 m in powder and 14.52 m on ice. Full input produced approximate turn radii of 6.42 m at 8.21 m/s and 19.28 m at 19.43 m/s. These are gameplay tuning baselines, not measurements of real skis. The test jump line produced 129 ticks of uninterrupted flight without jump input. Still to validate in the player are the controls, camera and practice course.
