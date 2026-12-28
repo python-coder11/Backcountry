@@ -207,7 +207,8 @@ namespace Backcountry.Tests
             {
                 skier.Reset(Snowfield.Trail(start.z), start.z);
                 int air = 0, longest = 0, landings = 0;
-                for (int i = 0; i < 2400 && skier.Position.z < start.z + 112; i++)
+                int end = start.name == "Jumps" ? Snowfield.Finish : start.z + 112;
+                for (int i = 0; i < 2400 && skier.Position.z < end; i++)
                 {
                     Ride(1, new SkiInput { Tuck = 1 });
                     var p = skier.Position;
@@ -225,7 +226,12 @@ namespace Backcountry.Tests
                 TestContext.WriteLine($"{start.name}: {landings} landings, longest {longest} ticks");
                 Assert.Greater(skier.Position.z, start.z + 100, start.name);
                 if (start.z < 680) Assert.Zero(landings);
-                if (start.name == "Jumps") Assert.Greater(longest, 40);
+                if (start.name == "Jumps")
+                {
+                    Assert.Greater(longest, 40);
+                    Assert.AreEqual(2, landings, "Both lips should land before the finish");
+                    Assert.IsTrue(skier.Grounded);
+                }
             }
         }
 

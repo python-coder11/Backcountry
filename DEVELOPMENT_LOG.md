@@ -34,3 +34,23 @@ The unmodified checkout passed seven Edit Mode tests and the six-frame native sm
 Added the SkiTuning asset, continuous controls, lean and pressure changes, surface grip and drag, a ski-length clearance check for takeoff, airborne yaw, landing recovery and a procedural practice profile. A new stationary steering case caught a small creep as the brake engaged. Applying pressure immediately when stationary fixed it.
 
 Thirteen Edit Mode cases passed at 120 Hz. On a 36% grade, a full brake from 12 m/s stopped in 7.70 m on groomed snow, 5.75 m in powder and 14.52 m on ice. Full input produced approximate turn radii of 6.42 m at 8.21 m/s and 19.28 m at 19.43 m/s. These are gameplay tuning baselines, not measurements of real skis. The test jump line produced 129 ticks of uninterrupted flight without jump input. Still to validate in the player are the controls, camera and practice course.
+
+### v0.2 · Playtest candidate, approval pending
+
+- **fd2228c** established the first tuning pass and measured stopping distances. **3e1b779** replaced the interpolated yaw-rate curve with a target radius and lateral acceleration limit. Turn radius rose to 8.44 m at 8.26 m/s and 24.45 m at 19.46 m/s. The equal-entry-speed stop distances above held. The [lab guide](Documentation/PhysicsLab.md) records model assumptions, design references and the parameter map.
+- Added selectable practice terrain, nine starts, three snow responses, swept trunk checks, first-person and chase views, Input System actions, analog gamepad controls and diagnostics. The scene diff adds configuration references and sensitivities. No new runtime packages, assets from external providers or console integrations.
+- Instrumented eleven fixed-input trials, a live tuning panel, local A/B saves, manual recording and CSV/JSON export. Centering the initial linked turn cut peak lateral displacement from 35.58 m to 9.43 m. Reducing mogul height and spacing the peaks further apart brought 3.60 s airborne down to zero on that specific test line. Four clearance probes eliminated 3- and 6-tick false flights. The extended full-tuck jump test landed at Z 1222.6 and 1275.7 m before the finish, with 129 and 131 ticks airborne.
+- The first native review exposed clipped labels, limited speed cues on ice and then first-person leg occlusion. Adjusted columns and prompts, added calibration marks and retained the skis and body shadows in first person. A failed capture exposed adjacent simulated mouse presses merging into one hold. Separate press and release frames fixed the replay.
+
+#### Verification
+
+Unity 6000.7.1f1 batch mode ran in an isolated worktree. No live MCP editor was connected. `Tools/unity.sh verify` passed 14 Edit Mode and four Play Mode cases, the strict arm64 build and codesign check, player smoke assertions and nine reviewed 1280 × 720 Metal captures. A subsequent Edit Mode run passed the extended two-landing check. The player carved at 14.32 m/s, jumped at 18.77 m/s, stopped, orbited and finished the straight descent at 24.68 m/s. Virtual gamepad tests include a partial trigger, steering, jump tap, pause, restart, course and camera changes, boundary and seeded trunk contact. The native scripted ride matched every CSV row from preset B and differed from A. Peak sideways displacement was 5.82 m with the 15.47 m radius preset and 9.43 m with the 8.5 m default.
+
+`Tools/unity.sh profile` measured wall-clock frame intervals on Apple M5 Metal at 1280 × 720 with a 60 FPS target, after 180 warm-up frames. No measured frame exceeded 20 ms.
+
+| View | Frames | Mean FPS | Median ms | P95 ms | P99 ms | Max ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Chase | 900 | 59.81 | 16.68 | 17.02 | 17.60 | 19.50 |
+| First person | 900 | 59.85 | 16.67 | 16.89 | 17.44 | 18.94 |
+
+This short Juniper Ridge profile excludes course generation and synchronous data export. It cannot establish thermal endurance, GPU headroom or frame pacing with every lab tool open. The camera can still pass through branches. The test terrain uses two-metre triangles, simplified surface bands and a constrained point mass. The shorter scripted Lips comparison can end in flight. The lab panel requires keyboard or mouse for adjustments. Physical controller and trackpad behavior, other platforms, long sessions and subjective skiing quality are unverified. No human approval or v0.3 work is recorded.
