@@ -78,7 +78,12 @@ namespace Backcountry
             torso.localPosition = new(0,.86f - .14f * motor.Compression,-.105f);
             torso.localRotation = Quaternion.Euler(10+34*crouch, -lean*14,-lean*27);
             for (int i = 0; i < 2; i++)
-                skis[i].localRotation = Quaternion.Euler(0,motor.Brake * (1-2*i)*7,-lean*16);
+            {
+                float share = i == 0 ? motor.LeftPressure : 1 - motor.LeftPressure;
+                float side = 2*i - 1;
+                skis[i].localPosition = new(side*.19f,.045f*Mathf.Abs(lean),.14f*(.5f-share));
+                skis[i].localRotation = Quaternion.Euler(0,-motor.Brake * side*7,-lean*34);
+            }
         }
     }
 }

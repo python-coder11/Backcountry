@@ -13,6 +13,7 @@ Start with [README.md](README.md), [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md) and 
 | Drag, edge response, gravity and jump impulse | Scripts/Skiing/SkiMotor.cs |
 | Default ski and surface settings | Settings/SkiTuning.asset and Scripts/Skiing/SkiTuning.cs |
 | Gameplay bindings and sensitivity | Settings/Controls.inputactions and the SkiRun component |
+| Spray, procedural wind and ski contact | Scripts/Presentation/SnowSpray.cs and SkiSound.cs |
 | Lab presets, recording, comparisons and UI | Scripts/PhysicsLab.cs, Scripts/Skiing/SkiTrial.cs, Telemetry.cs and Scripts/Presentation/RunHud.cs |
 | Practice terrain and starts | Scripts/World/Practice.cs |
 | Snow sampling and geometry | Scripts/World/Snowfield.cs and Mountain.cs |

@@ -125,7 +125,7 @@ namespace Backcountry
             {
                 mouse = mouse.WithButton(MouseButton.Left);
                 mouse.position = next switch {
-                    794 => new Vector2(923,419), 797 => new Vector2(1095,538),
+                    794 => new Vector2(923,419), 797 => new Vector2(1145,545),
                     800 => new Vector2(1107,419), 802 => new Vector2(1210,293), 805 => new Vector2(1140,252),
                     _ => new Vector2(946,252)
                 };
@@ -136,6 +136,10 @@ namespace Backcountry
             {
                 case 6: Check("01-summit",run.State == SkiRun.Phase.Ready); break;
                 case 175: Check("02-carve",m.Edge > .9f && m.Speed > 10); break;
+                case 195:
+                    Check("10-release",run.GetComponentInChildren<ParticleSystem>().particleCount > 0 &&
+                        run.GetComponent<AudioSource>().isPlaying);
+                    break;
                 case 221: Check("03-jump",!m.Grounded); break;
                 case 335: Check("04-stop",m.Grounded && m.Speed < .01f); break;
                 case 361:

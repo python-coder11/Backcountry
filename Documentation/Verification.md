@@ -9,7 +9,7 @@ Run from the repository root. Unity must have an active local license. Close any
 | `Tools/unity.sh play` | Play Mode scene and virtual device tests, TestResults/play.xml and Logs/play.log |
 | `Tools/unity.sh profile` | Real-time frame intervals in Logs/profile.log for the current build |
 | `Tools/unity.sh build` | Strict Mac player build in Builds/Backcountry.app and Logs/build.log |
-| `Tools/unity.sh capture` | Launch the current local player, play the scripted route, take nine PNGs and quit |
+| `Tools/unity.sh capture` | Launch the current local player, play the scripted route, take ten PNGs and quit |
 | `Tools/unity.sh review` | Check Logs/capture.log and current PNGs, then create Captures/review.jpg |
 | `Tools/unity.sh verify` | Run both test suites, build, capture and review in sequence |
 
@@ -32,6 +32,7 @@ The script exits on Unity failure. Check Logs/test.log or Logs/build.log for com
 7. In first person, check ski tips, horizon, speed cues and diagnostics on ice.
 8. Check lab panel legibility, distinct A and B results, selected scenario and visible skier.
 9. Verify the powder start, surface readout, course markers and restored chase view.
+10. On the edge change verify that the spray tapers, ski tips respond and the tracks reflect cross-ski slip. The capture checks live particles and AudioSource playback. Listen separately for contact dropping out at takeoff and returning at touchdown.
 
 For a feel test, alternate short left and right inputs, release W, stop on a slope, and try a jump during a turn. Check a tree hit and press R. Test trackpad drag and scroll sensitivity on the target hardware. Use the Unity Profiler on a separate development build for sustained performance measurements.
 

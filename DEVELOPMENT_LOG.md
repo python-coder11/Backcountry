@@ -54,3 +54,15 @@ Unity 6000.7.1f1 batch mode ran in an isolated worktree. No live MCP editor was 
 | First person | 900 | 59.85 | 16.67 | 16.89 | 17.44 | 18.94 |
 
 This short Juniper Ridge profile excludes course generation and synchronous data export. It cannot establish thermal endurance, GPU headroom or frame pacing with every lab tool open. The camera can still pass through branches. The test terrain uses two-metre triangles, simplified surface bands and a constrained point mass. The shorter scripted Lips comparison can end in flight. The lab panel requires keyboard or mouse for adjustments. Physical controller and trackpad behavior, other platforms, long sessions and subjective skiing quality are unverified. No human approval or v0.3 work is recorded.
+
+### v0.2 · Edge and pressure playtest round
+
+A first pass that cancelled cross-slope gravity even while running flat failed the original 12 m drift check. Scaling the support by edge engagement allowed the unsteered summit route to finish at X 3.62 m. Modelling outside pressure from lateral demand changed the low-speed turn radius from 8.93 to 11.76 m at 8.32 m/s. The 19.57 m/s run kept its 27.04 m radius. Zero-grip regression confirms that yawing the skis alone gives no lateral impulse.
+
+The [lab notes](Documentation/PhysicsLab.md) cover research, assumptions and the next rounds. The 18 trials include an upright control, three grades, different snow bands and a skid. On the same 64% edge command, peak lateral slip reached 0.08 m/s on packed, 1.54 on ice and 0.15 in powder. In a separate 12 m/s entry test the slip angles were 3.61°, 12.83° and 0.70° respectively. Native linked turns reached 3.59 m/s peak slip at 14 m sidecut and 2.36 at 22.91 m. B also reduced lateral displacement from 6.48 to 3.18 m. The live replay matched B for every recorded tick.
+
+The camera now blends ski heading and travel and reacts to terrain load. Ski stagger, edge roll, slip-width tracks, procedural snow grains, wind and surface noise use motor state. The only new dependencies are Unity's built-in particle and audio modules. Review of the first pass identified dark billboard squares. Small faceted snow grains replaced them. The model still estimates pressure, uses a single support point, limits heading and has assisted braking and optional recentering.
+
+An empty Unity test run after module import prompted a nonzero pass-count check. Duplicate player type registrations persisted after rebuilding the Bee cache. A clean import with the isolated generated Library backed up resolved them. Unity 6000.7.1f1 verify passed 16 Edit Mode and 4 Play Mode cases, arm64 signing verification, ten Metal images and the deterministic replay comparison. The 1280 × 720 Apple M5 timing run covered 900 frames per view. Chase averaged 59.81 FPS (P95 17.02 ms, max 19.33), first person 59.84 FPS (P95 16.93 ms, max 18.44). This short run excludes exports and sustained thermal load.
+
+Pending human feedback on pressure buildup and release, speed perception, audio balance, first-person comfort and physical gamepad response. Capture confirms playback state only. The candidate remains in v0.2.

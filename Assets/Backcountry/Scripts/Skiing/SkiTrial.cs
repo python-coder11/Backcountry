@@ -3,7 +3,7 @@ using UnityEngine;
 namespace Backcountry
 {
     // Each run uses the same fixed ticks, terrain and controls as interactive skiing.
-    public enum Trial { Acceleration, LinkedTurns, Braking, Traverse, Rollers, Moguls, Banks, Jump, Lips, Powder, Ice }
+    public enum Trial { Acceleration, LinkedTurns, Braking, Traverse, Rollers, Moguls, Banks, Jump, Lips, Powder, Ice, GentleArc, SteepArc, TuckedArc, Skid, IceArc, PowderArc, UprightArc }
 
     public static class SkiTrial
     {
@@ -11,8 +11,10 @@ namespace Backcountry
 
         public static int Start(Trial trial) => trial switch
         {
-            Trial.Powder => 340,
-            Trial.Ice => 500,
+            Trial.GentleArc => 0,
+            Trial.SteepArc => 680,
+            Trial.PowderArc or Trial.Powder => 340,
+            Trial.IceArc or Trial.Ice => 500,
             Trial.Rollers => 800,
             Trial.Moguls => 900,
             Trial.Banks => 1000,
@@ -27,6 +29,17 @@ namespace Backcountry
             {
                 case Trial.LinkedTurns:
                     if (tick >= 4 * Hz) input.Turn = ((tick - 4 * Hz + Hz / 2) / Hz) % 2 == 0 ? 1 : -1;
+                    break;
+                case Trial.UprightArc:
+                case Trial.GentleArc:
+                case Trial.SteepArc:
+                case Trial.PowderArc:
+                case Trial.IceArc:
+                case Trial.TuckedArc:
+                case Trial.Skid:
+                    if (trial == Trial.UprightArc) input.Tuck = 0;
+                    if (tick >= 4 * Hz && tick < 5 * Hz) input.Turn = trial == Trial.Skid ? 1 : .64f;
+                    if (trial == Trial.Skid && tick >= 6 * Hz) input.Brake = 1;
                     break;
                 case Trial.Traverse:
                     if (tick >= 5 * Hz && tick < 6 * Hz) input.Turn = 1;

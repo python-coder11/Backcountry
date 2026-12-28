@@ -39,7 +39,7 @@ The gamepad stick and triggers are analog. The speed display reads km/h. Losing 
 
 ## Physics Lab
 
-Press **T** to enter the test area, **]** to select Moderate and **F2** to open tuning. Save a baseline to A, change one parameter, save B and compare a trial. Use the mouse or Tab, minus, equals and Enter inside the panel. The lab supports eleven scripts and exports local 120 Hz CSV traces with JSON tuning snapshots. See the [playtest guide](Documentation/PhysicsLab.md) for what to change and how to report a run.
+Press **T** to enter the test area, **]** to select Moderate and **F2** to open tuning. Save a baseline to A, change one parameter, save B and compare a trial. Use the mouse or Tab, minus, equals and Enter inside the panel. The lab supports eighteen scripts and exports local 120 Hz CSV traces with JSON tuning snapshots. See the [playtest guide](Documentation/PhysicsLab.md) for what to change and how to report a run.
 
 ![Live A/B comparison of linked turns](Documentation/PhysicsLab.png)
 
@@ -55,7 +55,7 @@ Close the project in the editor before using batch mode. With a logged-in graphi
 - [Tests](Assets/Backcountry/Tests) and [Tools](Tools) cover the simulation and native player workflow.
 - [AGENTS.md](AGENTS.md), [ROADMAP.md](ROADMAP.md) and [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md) provide implementation context and priorities.
 
-The prototype uses original procedural art and static daylight. It is silent. Tree trunks and the lateral boundary stop the run. Snow and camera behavior still need subjective review, including on a physical controller. Run `Tools/unity.sh profile` after the build to measure real frame intervals on the local Mac.
+The prototype uses original procedural art and static daylight. Procedural wind and ski noise follow speed, contact, load and slip. Tree trunks and the lateral boundary stop the run. Snow and camera behavior still need subjective review, including on a physical controller. Run `Tools/unity.sh profile` after the build to measure real frame intervals on the local Mac.
 
 ## Contributing
 

@@ -31,7 +31,7 @@ namespace Backcountry
             }
 
             float speed = Mathf.Clamp01(motor.Speed / 28);
-            yaw = Mathf.LerpAngle(yaw,motor.Heading,reset ? 1 : 1 - Mathf.Exp((firstPerson ? -13 : -7) * dt));
+            yaw = Mathf.LerpAngle(yaw,Mathf.LerpAngle(motor.Travel,motor.Heading,firstPerson ? .48f : .22f),reset ? 1 : 1 - Mathf.Exp((firstPerson ? -13 : -7) * dt));
             Vector3 forward = Quaternion.Euler(0,yaw,0) * Vector3.forward;
             Vector3 ahead = p + forward * 9;
             float grade = Mathf.Atan2(field.Height(p.x,p.z) - field.Height(ahead.x,ahead.z),9) * Mathf.Rad2Deg;
@@ -41,7 +41,7 @@ namespace Backcountry
 
             if (firstPerson)
             {
-                lift = Mathf.Lerp(lift,1.59f - .24f * motor.Tuck - .12f * motor.Compression,smooth);
+                lift = Mathf.Lerp(lift,1.59f - .055f * Mathf.Clamp(motor.Load - 1,-1,2) - .24f * motor.Tuck - .12f * motor.Compression,smooth);
                 roll = Mathf.Lerp(roll,-motor.Edge * speed * 3,smooth);
                 camera.transform.SetPositionAndRotation(p + Vector3.up * lift - forward * .12f,
                     Quaternion.Euler(tilt * .95f + 5 + pitch,yaw + orbit,roll));

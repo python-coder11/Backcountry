@@ -26,7 +26,7 @@ sheet = Image.new("RGB", (1280, 1950), "#102031")
 draw = ImageDraw.Draw(sheet)
 previous = None
 for index, name in enumerate(["01-summit", "02-carve", "03-jump", "04-stop", "05-orbit", "06-finish",
-                              "07-ice", "08-lab", "09-powder"]):
+                              "07-ice", "08-lab", "09-powder", "10-release"]):
     path = captures / (name + ".png")
     if path.stat().st_mtime_ns < (captures / ".started").stat().st_mtime_ns:
         raise SystemExit(f"{name} comes from an older run")

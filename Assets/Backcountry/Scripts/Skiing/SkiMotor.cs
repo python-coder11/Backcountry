@@ -50,6 +50,9 @@ namespace Backcountry
             Stop();
             Grounded = true;
             Heading = 0;
+            Load = 1;
+            LeftPressure = .5f;
+            SideForce = 0;
             normal = Normal(Position);
             Rotation = Orientation(normal);
         }
@@ -71,26 +74,61 @@ namespace Backcountry
             return Quaternion.LookRotation(Vector3.ProjectOnPlane(facing, up), up);
         }
 
+        public float Load { get; private set; }
+        public float LeftPressure { get; private set; }
+        public float SideForce { get; private set; }
+        public float Travel => Speed > .5f ? Mathf.Atan2(Velocity.x,Velocity.z) * Mathf.Rad2Deg : Heading;
+
         void Glide(float speed, float dt)
         {
             var surface = tuning.For(Surface);
-            // Angular speed = v/r, bounded by the lateral load v²/r the skier can support.
-            float maxForce = tuning.gravity * tuning.lateralG;
-            float rate = Mathf.Min(speed / tuning.carveRadius, maxForce / Mathf.Max(.01f, speed)) * Mathf.Rad2Deg;
-            float release = 1 - Mathf.Abs(Edge);
-            float center = Heading * tuning.recenter * release * release * (1 - Brake);
-            float turn = (Edge * rate - Mathf.Clamp(center, -rate, rate)) * dt;
-            Heading = Mathf.Clamp(Heading + turn, -90, 90);
+            Vector3 downhill = Vector3.ProjectOnPlane(Vector3.down, normal) * tuning.gravity;
+            Vector3 v = Velocity + downhill * dt;
+            float edge = Mathf.Abs(Edge);
+            float support = tuning.gravity * normal.y;
+            if (speed > 1)
+            {
+                Vector3 ahead = Position + Velocity / speed;
+                support += Vector3.Dot(Normal(ahead) - normal, -Velocity) * speed;
+            }
+            Load = Mathf.Clamp(support / tuning.gravity, 0, 3);
+            // Outside support rises with the lateral load requested by the skier.
+            float radius = tuning.carveRadius * Mathf.Cos(edge * tuning.maxEdgeDegrees * Mathf.Deg2Rad);
+            float requestedG = speed * speed / (radius * tuning.gravity);
+            LeftPressure = .5f + .4f * Edge * Mathf.Clamp01(requestedG / tuning.lateralG);
+            float pressure = Mathf.Abs(LeftPressure - .5f) * 2;
+            // Fraction of lateral response available during the first half of an edge change.
+            float bite = Mathf.Clamp01(surface.edgeGrip * .5f / Mathf.Max(.1f,tuning.weightTransfer));
+            float capacity = tuning.gravity * tuning.lateralG * Load * Mathf.Sqrt(bite)
+                * (1 - .45f * Compression);
 
+            // Edge angle shortens the projected sidecut radius.
+            float curvature = Edge * (.5f + .625f * pressure) / radius;
+            float release = 1 - edge;
+            float assist = Heading * Mathf.Deg2Rad * tuning.recenter * release * release * (1 - Brake);
+            float yaw = Mathf.Clamp(speed * curvature - assist, -speed / radius, speed / radius);
+            // A shearing edge progressively loses the ability to bend into a tighter arc.
+            float supported = capacity / Mathf.Max(1,speed);
+            float skid = Mathf.Abs(Slip) / Mathf.Max(1,speed);
+            float rolling = Mathf.Clamp(yaw,-supported,supported);
+            yaw = Mathf.Lerp(rolling,yaw,Mathf.Exp(-surface.edgeGrip * skid));
+            Heading = Mathf.Clamp(Heading + yaw * Mathf.Rad2Deg * dt,-90,90);
             Vector3 across = Orientation(normal) * Vector3.right;
-            Vector3 v = Velocity + Vector3.ProjectOnPlane(Vector3.down, normal) * (tuning.gravity * dt);
             float slip = Vector3.Dot(v, across);
-            float grip = surface.edgeGrip * (1 + .4f * Mathf.Abs(Edge)) * (1 - .45f * Compression);
-            float correction = slip * (1 - Mathf.Exp(-grip * dt));
-            v -= across * Mathf.Clamp(correction, -maxForce * dt, maxForce * dt);
+            float crossSlope = Vector3.Dot(downhill,across);
+            float grip = surface.edgeGrip * (1 + pressure);
+            // Sidecut supplies a normal reaction. Sliding across the ski dissipates energy.
+            Vector3 lateral = Vector3.Cross(normal,v.normalized);
+            float carve = Mathf.Clamp(speed * yaw * bite * Mathf.Clamp01(Load), -capacity, capacity);
+            if (Mathf.Abs(Heading) >= 90 || grip == 0) carve = 0;
+            float correction = -(slip + carve * dt) * (1 - Mathf.Exp(-grip * dt)) / dt;
+            float shear = Mathf.Clamp(correction - crossSlope * bite * edge, -capacity - carve, capacity - carve);
+            if (shear * (slip + carve * dt) > 0) shear = 0;
+            SideForce = carve + shear;
+            v += (lateral * carve + across * shear) * dt;
             float drag = Mathf.Lerp(tuning.uprightDrag, tuning.tuckDrag, Tuck) + surface.speedDrag;
-            float resistance = surface.friction * tuning.gravity * normal.y + drag * v.sqrMagnitude
-                + surface.braking * Brake;
+            float resistance = surface.friction * tuning.gravity * Load + drag * v.sqrMagnitude
+                + surface.braking * Brake * Mathf.Min(1, Load / normal.y);
             Velocity = Vector3.MoveTowards(v, Vector3.zero, resistance * dt);
         }
 
@@ -149,6 +187,11 @@ namespace Backcountry
                 Compression = Mathf.Clamp01(Impact / 6);
                 Velocity = Vector3.ProjectOnPlane(Velocity, up);
                 Grounded = true;
+            }
+            if (!Grounded)
+            {
+                Load = SideForce = 0;
+                LeftPressure = .5f;
             }
             Position = next;
             normal = up;

@@ -55,9 +55,9 @@ namespace Backcountry
             mesh.vertices = vertices;
         }
 
-        public void Trace(Vector3 p, Quaternion rotation, bool grounded, ISnow field)
+        public void Trace(Vector3 p, Quaternion rotation, SkiMotor motor, ISnow field)
         {
-            if (!grounded)
+            if (!motor.Grounded)
             {
                 connected = false;
                 return;
@@ -66,7 +66,8 @@ namespace Backcountry
             Vector3 axis = rotation * Vector3.right;
             for (int i = 0; i < 4; i++)
             {
-                float offset = (i < 2 ? -.19f : .19f) + (i%2 == 0 ? -.051f : .051f);
+                float width = Mathf.Lerp(.051f,.166f,Mathf.Abs(motor.Slip)/4);
+                float offset = (i < 2 ? -.19f : .19f) + (i%2 == 0 ? -width : width);
                 Vector3 edge = p + axis * offset;
                 edge.y = field.Height(edge.x,edge.z) + .014f;
                 int index = cursor * 8 + i/2 * 4 + i%2;

@@ -28,6 +28,8 @@ namespace Backcountry
         Mountain ridge, practice, mountain;
         SkierView skier;
         SkiTracks tracks;
+        SnowSpray spray;
+        SkiSound sound;
         ChaseCamera view;
         RunHud hud;
         InputActionMap actions;
@@ -46,6 +48,9 @@ namespace Backcountry
             skier = new SkierView(transform,alpine);
             tracks = new SkiTracks(transform,alpine);
             view = new ChaseCamera(chase);
+            spray = new SnowSpray(transform,alpine);
+            if (!chase.TryGetComponent<AudioListener>(out _)) chase.gameObject.AddComponent<AudioListener>();
+            sound = gameObject.AddComponent<SkiSound>();
             hud = new RunHud();
             capture = RunCapture.FromArguments(this);
             Lab = new PhysicsLab(tuning, System.IO.Path.Combine(capture?.Folder ?? Application.persistentDataPath, "PhysicsLab"));
@@ -83,6 +88,7 @@ namespace Backcountry
             int z = StartIndex < 0 ? 0 : Practice.Starts[StartIndex].z;
             Motor.Reset(Snowfield.Trail(z),z);
             tracks.Clear();
+            spray.Clear();
             previous = Motor.Position;
             previousRotation = Motor.Rotation;
             jumpWindow = 0;
@@ -194,7 +200,9 @@ namespace Backcountry
             float t = State == Phase.Skiing ? (Time.time-Time.fixedTime)/Time.fixedDeltaTime : 1;
             Vector3 p = Vector3.Lerp(previous,Motor.Position,t);
             Quaternion rot = Quaternion.Slerp(previousRotation,Motor.Rotation,t);
-            tracks.Trace(p,rot,Motor.Grounded,mountain.Snow);
+            sound.Drive(Motor, State == Phase.Skiing);
+            if (State == Phase.Skiing) spray.Update(Motor,p,Time.deltaTime);
+            tracks.Trace(p,rot,Motor,mountain.Snow);
             skier.Pose(p,rot,Motor,snap ? 1 : Time.deltaTime);
             bool drag = actions["Drag"].IsPressed();
             Vector2 stick = actions["Look"].ReadValue<Vector2>();
@@ -209,6 +217,7 @@ namespace Backcountry
 
         void OnDestroy()
         {
+            spray?.Dispose();
             Lab?.Dispose();
             actions?.Dispose();
             foreach (var filter in GetComponentsInChildren<MeshFilter>(true))

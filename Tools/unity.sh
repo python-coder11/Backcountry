@@ -17,13 +17,13 @@ editor() {
 test_skiing() {
     editor test -nographics -runTests -testPlatform EditMode -testResults "$PWD/TestResults/edit.xml"
     head -2 TestResults/edit.xml
-    grep -q '<test-run .*result="Passed"' TestResults/edit.xml
+    grep -q '<test-run .*result="Passed" .*passed="[1-9]' TestResults/edit.xml
 }
 
 test_play() {
     editor play -runTests -testPlatform PlayMode -testResults "$PWD/TestResults/play.xml"
     head -2 TestResults/play.xml
-    grep -q '<test-run .*result="Passed"' TestResults/play.xml
+    grep -q '<test-run .*result="Passed" .*passed="[1-9]' TestResults/play.xml
 }
 
 build_mac() {

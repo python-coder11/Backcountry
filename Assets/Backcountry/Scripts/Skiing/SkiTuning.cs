@@ -31,7 +31,8 @@ namespace Backcountry
 
         [Header("Carving")]
         [Min(0)] public float weightTransfer = 5;
-        [Min(1)] public float carveRadius = 8.5f;
+        [Min(1)] public float carveRadius = 14;
+        [Range(0,70)] public float maxEdgeDegrees = 48;
         [Min(.1f)] public float lateralG = 1.65f;
         [Min(0)] public float recenter = .85f;
 
@@ -50,7 +51,7 @@ namespace Backcountry
             bool Between(float v, float min, float max) => v >= min && v <= max;
             bool SurfaceValid(Snow s) => Between(s.friction,0,.2f) && Between(s.speedDrag,0,.05f)
                 && Between(s.edgeGrip,0,40) && Between(s.braking,0,30);
-            return Between(gravity,1,20) && Between(uprightDrag,0,.05f) && Between(tuckDrag,0,.05f)
+            return Between(maxEdgeDegrees,0,70) && Between(gravity,1,20) && Between(uprightDrag,0,.05f) && Between(tuckDrag,0,.05f)
                 && Between(weightTransfer,.1f,20) && Between(carveRadius,1,50) && Between(lateralG,.1f,4)
                 && Between(recenter,0,3) && Between(jumpSpeed,0,10) && Between(airTurnRate,0,120)
                 && Between(recoverySeconds,.01f,2) && SurfaceValid(groomed) && SurfaceValid(powder) && SurfaceValid(ice);

@@ -16,7 +16,8 @@ MonoBehaviour:
   uprightDrag: 0.008
   tuckDrag: 0.0048
   weightTransfer: 5
-  carveRadius: 8.5
+  carveRadius: 14
+  maxEdgeDegrees: 48
   lateralG: 1.65
   recenter: 0.85
   jumpSpeed: 4.15

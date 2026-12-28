@@ -73,7 +73,7 @@ namespace Backcountry
             void Slider(string name, ref float value, float min, float max, string format = "F2")
             {
                 int id = count++;
-                int y = 102 + row++ * 37;
+                int y = 102 + row++ * 30;
                 if (!lab.Recording)
                 {
                     if (click && new Rect(148,y,149,30).Contains(pointer)) dragging = focus = id;
@@ -106,7 +106,8 @@ namespace Backcountry
             {
                 case 0:
                     Slider("Edge rate / s",ref t.weightTransfer,1,12);
-                    Slider("Radius m",ref t.carveRadius,4,25);
+                    Slider("Sidecut m",ref t.carveRadius,4,25);
+                    Slider("Max edge °",ref t.maxEdgeDegrees,0,70);
                     Slider("Lateral limit g",ref t.lateralG,.4f,2.5f);
                     Slider("Recenter / s",ref t.recenter,0,1.5f);
                     break;
@@ -158,7 +159,7 @@ namespace Backcountry
             }
             else
             {
-                bool braking = trial == Trial.Braking || trial == Trial.Powder || trial == Trial.Ice;
+                bool braking = trial == Trial.Braking || trial == Trial.Powder || trial == Trial.Ice || trial == Trial.Skid;
                 metrics[2] = braking ? "Brake" : "Width";
                 for (int k = 0; k < metrics.Length; k++)
                     Text(45+53*k,468,50,22,metrics[k],14,Ice,TextAnchor.MiddleRight);
@@ -201,12 +202,14 @@ namespace Backcountry
                 Text(48,137,236,22,$"{motor.Speed:F1} m/s      {motor.Acceleration:+0.0;-0.0;0} m/s²",15,Color.white);
                 Text(48,163,236,22,$"Slope {motor.Slope:F1}°    Friction {motor.Friction:F3}",14,Color.white);
                 Text(48,189,236,22,$"Slip {motor.Slip:F1} m/s   Edge {motor.Edge:F2}",14,Color.white);
+                Box(30,251,262,30,Ink);
+                Text(48,252,238,26,$"Load {motor.Load:F2} g     Left {motor.LeftPressure:P0}",14,Ice);
                 Text(48,215,200,22,$"{1/frameTime:F0} FPS    {frameTime*1000:F1} ms",14,Ice);
             }
             if (run.Lab.Recording || run.Replay.HasValue)
             {
-                Box(30,261,262,35,Ink);
-                Text(48,264,236,28,$"{run.Replay}  {(run.Lab.Recording ? $"REC   {run.Lab.Seconds:F1} s" : "Replay")}",14,Amber);
+                Box(30,288,262,35,Ink);
+                Text(48,291,236,28,$"{run.Replay}  {(run.Lab.Recording ? $"REC   {run.Lab.Seconds:F1} s" : "Replay")}",14,Amber);
             }
             if (run.Lab.Open) Panel(run,w-414,scale);
 

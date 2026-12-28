@@ -30,6 +30,40 @@ namespace Backcountry.Tests
             for (int i = 0; i < frames; i++) skier.Step(input, Dt);
         }
 
+        [Test]
+        public void EdgeReleaseAndSurfaceLimit()
+        {
+            Ride(600);
+            Ride(60,new SkiInput { Turn = 1 });
+            Assert.Greater(skier.LeftPressure,.8f);
+            Ride(24,new SkiInput { Turn = -1 });
+            Assert.That(skier.LeftPressure,Is.EqualTo(.5f).Within(.01f));
+            Assert.Greater(skier.Velocity.x,1);
+            var hill = new Snowfield(true);
+            var ice = SkiTrial.Measure(Trial.IceArc,hill,tuning);
+            var packed = SkiTrial.Measure(Trial.TuckedArc,hill,tuning);
+            Assert.Greater(ice.peakSlip,packed.peakSlip + .5f);
+        }
+
+        [Test]
+        public void UngrippedSkisCannotSteerMomentum()
+        {
+            var local = Object.Instantiate(tuning);
+            try
+            {
+                local.groomed.edgeGrip = 0;
+                skier = new SkiMotor(slope,local);
+                Ride(600);
+                Ride(60,new SkiInput { Turn = 1 });
+                Assert.Greater(skier.Heading,5);
+                Assert.That(skier.Velocity.x,Is.EqualTo(0).Within(.001f));
+                Assert.Zero(skier.SideForce);
+                Ride(1,new SkiInput { Jump = true });
+                Assert.Zero(skier.Load);
+            }
+            finally { Object.DestroyImmediate(local); }
+        }
+
         [Test] public void GravityBuildsSpeedAndDragLimitsIt()
         {
             Ride(240);
