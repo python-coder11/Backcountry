@@ -44,3 +44,7 @@ Close the project in the editor before using batch mode. With a logged-in graphi
 - [AGENTS.md](AGENTS.md), [ROADMAP.md](ROADMAP.md) and [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md) provide implementation context and priorities.
 
 This slice uses original procedural art, a single snow response, static daylight and a bounded test slope. It is silent. Trees stop the run on contact. Ski support follows the snow except during a jump. Natural crest takeoffs, different snow types, lifts, weather and a continuous open mountain remain future work.
+
+## Contributing
+
+Use [GitHub issues](https://github.com/python-coder11/Backcountry/issues) to coordinate tasks. See [the multi-agent workflow](AGENTS.md#concurrent-work-on-github) for isolated Unity worktrees and pull requests.
