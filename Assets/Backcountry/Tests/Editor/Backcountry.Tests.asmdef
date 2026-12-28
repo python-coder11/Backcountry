@@ -1,0 +1,6 @@
+{
+  "name": "Backcountry.Tests",
+  "references": ["Backcountry"],
+  "includePlatforms": ["Editor"],
+  "optionalUnityReferences": ["TestAssemblies"]
+}

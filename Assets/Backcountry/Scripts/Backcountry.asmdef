@@ -1,0 +1,5 @@
+{
+  "name": "Backcountry",
+  "rootNamespace": "Backcountry",
+  "references": ["Unity.InputSystem"]
+}
