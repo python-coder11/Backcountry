@@ -15,11 +15,14 @@ MonoBehaviour:
   snowTerrain: {fileID: 2100000, guid: 191d43d4442c1464992281c1a46a02ee, type: 2}
   coniferBark: {fileID: 2100000, guid: 8ff39f247f55440f387b83032cbf39c7, type: 2}
   coniferFoliage: {fileID: 2100000, guid: c7dffb7171cd945e0a96d4ff71ddbc86, type: 2}
+  coniferSnow: {fileID: 2100000, guid: ec13e3000161c483691d2870caf1a282, type: 2}
   alpineRock: {fileID: 2100000, guid: dbe8d5f223e8e4c51b72fc30da1df2de, type: 2}
   alpineWood: {fileID: 2100000, guid: 32cf718b8927c40749681d0949b3d1e7, type: 2}
   equipmentPbr: {fileID: 2100000, guid: 981e639513fa843c99a251c4db2ff0f8, type: 2}
+  skiTopsheet: {fileID: 2100000, guid: d59ccdf61a2954669999d43dad0625b1, type: 2}
   skiTracks: {fileID: 2100000, guid: ee91d448a88f94d00b6071e30966fbed, type: 2}
   snowSpray: {fileID: 2100000, guid: 879b8e37db2444792bb104a7d7432449, type: 2}
+  tetonDem: {fileID: 4900000, guid: 6dc2decdcdac64676912c98ec4a665af, type: 3}
   spruceTall:
     lod0: {fileID: -3761123100188193796, guid: e33294a1208054702af55118a267233f, type: 3}
     lod1: {fileID: -3512911278764778300, guid: eeee33ece4a004be1ba7cc6f43cbfadd, type: 3}
@@ -49,15 +52,6 @@ MonoBehaviour:
     lod1: {fileID: -3551143497850648540, guid: 5208b2716d078425ab0ab2779357bd0e, type: 3}
     lod2: {fileID: 0}
   alpineSign: {fileID: -965095100350319720, guid: c621a016a927d4add9d27008b7f67531, type: 3}
-  skier:
-    pelvis: {fileID: 7535774694661081333, guid: 502ae79f1d23642fe95360b8c061c000, type: 3}
-    torso: {fileID: -1683660322694783849, guid: 5ef942855decd4441bd876699c3b7e55, type: 3}
-    head: {fileID: -5171257196195573672, guid: a511d0aa68b19413e97e379c442f6fe3, type: 3}
-    thigh: {fileID: 5302294144447706866, guid: 488c8bebad62c477c98330e49581223c, type: 3}
-    shin: {fileID: 1174520703896766675, guid: f4ff4046667ad48fcbf58ac9d36050c5, type: 3}
-    upperArm: {fileID: -6219081778665764141, guid: 7d4ff17ebb85a4d7d9e6357b01b49ff3, type: 3}
-    forearm: {fileID: 4899161327132959293, guid: 7bee6c3d8d51749518c99639c64bbc87, type: 3}
-    glove: {fileID: 522244634689502537, guid: 2d1201deff80744b4bf5bc32333c9d85, type: 3}
-    boot: {fileID: -6408427073783059185, guid: e987deeda2ab14de1a90e11a5155e427, type: 3}
-    ski: {fileID: -6817764218916685386, guid: 29bd5467b3d8143009348c0fbd6e7256, type: 3}
-    pole: {fileID: -3887986580806116130, guid: dfb3db167e5f245fc94a29084be7bdaf, type: 3}
+  skierRigPrefab: {fileID: 919132149155446097, guid: 694d1f34de7bf472dad0a5d4a3c621af, type: 3}
+  freerideSki: {fileID: -6587480659732831783, guid: af977dbd53ac94f58809cc8e5b57901c, type: 3}
+  freeridePole: {fileID: -5693175695153146655, guid: 8a71f067555de41c6b1b8774ee7a6310, type: 3}

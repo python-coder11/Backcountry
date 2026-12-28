@@ -80,6 +80,9 @@ Shader "Backcountry/AlpineRock"
                 half3 colY = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, p.world.xz * sc).rgb;
                 half3 colZ = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, p.world.xy * sc).rgb;
                 half3 rockCol = (colX * blend.x + colY * blend.y + colZ * blend.z) * tint;
+                // Cool alpine charcoal-granite tint so boulders harmonize with stratified mountain cliffs!
+                half rLum = dot(rockCol, half3(0.299, 0.587, 0.114));
+                rockCol = lerp(half3(rLum * 0.86, rLum * 0.91, rLum * 1.02), rockCol, 0.36);
 
                 half3 nX = SAMPLE_TEXTURE2D(_NormalMap, sampler_NormalMap, p.world.zy * sc).xyz * 2.0 - 1.0;
                 half3 nY = SAMPLE_TEXTURE2D(_NormalMap, sampler_NormalMap, p.world.xz * sc).xyz * 2.0 - 1.0;

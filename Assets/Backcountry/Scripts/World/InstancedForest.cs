@@ -208,9 +208,10 @@ namespace Backcountry
                     float sc = rockType == 6 ? Range(0.85f, 1.65f) : Range(0.65f, 1.45f);
                     float y = snow.Height(x, z);
                     Vector3 n = snow.Normal(x, z);
-                    var pos = new Vector3(x, y - 0.18f * sc, z);
-                    var rot = Quaternion.FromToRotation(Vector3.up, Vector3.Slerp(Vector3.up, n, 0.35f))
-                            * Quaternion.Euler(Range(-10f, 10f), Range(0f, 360f), Range(-10f, 10f));
+                    // Embed boulders & outcrops solidly into snowbanks so zero rocks ever look floating or steeply perched
+                    var pos = new Vector3(x, y - 0.36f * sc, z);
+                    var rot = Quaternion.FromToRotation(Vector3.up, Vector3.Slerp(Vector3.up, n, 0.25f))
+                            * Quaternion.Euler(Range(-4f, 4f), Range(0f, 360f), Range(-4f, 4f));
                     var mat = Matrix4x4.TRS(pos, rot, new Vector3(sc * Range(0.85f, 1.25f), sc * Range(0.8f, 1.2f), sc * Range(0.85f, 1.25f)));
                     var param = new Vector4(Range(0.84f, 1.12f), Range(0.84f, 1.10f), Range(0.88f, 1.12f), Range(0.62f, 1.05f));
 
@@ -327,7 +328,7 @@ namespace Backcountry
                 }
             }
 
-            // Draw conifers (submesh 0 = Bark, submesh 1 = Foliage)
+            // Draw conifers (submesh 0 = Bark, submesh 1 = Dark Evergreen Needles, submesh 2 = 3D Snow Pillows!)
             if (visuals.HasForestAssets)
             {
                 LodMeshSet[] trees = { visuals.spruceTall, visuals.spruceBroad, visuals.pineWindblown, visuals.firSapling };
@@ -339,7 +340,7 @@ namespace Backcountry
                         int slot = a * 3 + l;
                         if (batchMatrices[slot].Count == 0 || lods[l] == null) continue;
                         var shadows = l < 2 ? ShadowCastingMode.On : ShadowCastingMode.Off;
-                        DrawInstancedSubmeshes(lods[l], visuals.coniferBark, visuals.coniferFoliage,
+                        DrawInstancedSubmeshes(lods[l], visuals.coniferBark, visuals.coniferFoliage, visuals.coniferSnow,
                             batchMatrices[slot], batchParams[slot], shadows);
                     }
                 }
@@ -369,7 +370,7 @@ namespace Backcountry
             }
         }
 
-        void DrawInstancedSubmeshes(Mesh mesh, Material barkMat, Material foliageMat,
+        void DrawInstancedSubmeshes(Mesh mesh, Material barkMat, Material foliageMat, Material snowMat,
             List<Matrix4x4> mats, List<Vector4> prms, ShadowCastingMode shadows)
         {
             int total = mats.Count;
@@ -389,7 +390,7 @@ namespace Backcountry
                 };
                 Graphics.RenderMeshInstanced(rpBark, mesh, 0, uploadMatrices, count);
 
-                if (subCount > 1)
+                if (subCount > 1 && foliageMat != null)
                 {
                     var rpFol = new RenderParams(foliageMat) {
                         shadowCastingMode = shadows,
@@ -397,6 +398,16 @@ namespace Backcountry
                         matProps = mpb
                     };
                     Graphics.RenderMeshInstanced(rpFol, mesh, 1, uploadMatrices, count);
+                }
+
+                if (subCount > 2 && snowMat != null)
+                {
+                    var rpSnow = new RenderParams(snowMat) {
+                        shadowCastingMode = shadows,
+                        receiveShadows = true,
+                        matProps = mpb
+                    };
+                    Graphics.RenderMeshInstanced(rpSnow, mesh, 2, uploadMatrices, count);
                 }
             }
         }

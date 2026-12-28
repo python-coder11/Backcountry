@@ -32,19 +32,23 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _RockAlbedo:
-        m_Texture: {fileID: 2800000, guid: 621410ce0c6504a5ca027ff6c9192a64, type: 3}
+        m_Texture: {fileID: 2800000, guid: 843f6dba9eb0a4f79b7492aaecee5f1a, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _RockNormal:
-        m_Texture: {fileID: 2800000, guid: 09cdc6bfd5b2649c28d5f09e97fd7949, type: 3}
+        m_Texture: {fileID: 2800000, guid: 4b0edf290691f483eb8449d9a590dea3, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _SnowAlbedo:
+        m_Texture: {fileID: 2800000, guid: 4bcf373f42a1f4293a34399ee880bbea, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _SnowMacroNormal:
-        m_Texture: {fileID: 2800000, guid: 0b19b913f531140da9eccdcb1fbddf81, type: 3}
+        m_Texture: {fileID: 2800000, guid: b8820b9b29c2545e4ab2887789bbc817, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _SnowMicroNormal:
-        m_Texture: {fileID: 2800000, guid: 95b374049166e4cbcbbdb29b9d594b9b, type: 3}
+        m_Texture: {fileID: 2800000, guid: d47cd03e6918a4cb8b7b2671a8da8bd2, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _SparkleNoise:
@@ -53,7 +57,7 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
-    - _ShadowFadeRange: 40
+    - _ShadowFadeRange: 45
     - _ShadowFadeStart: 185
     - _SparkleStrength: 0.88
     m_Colors: []

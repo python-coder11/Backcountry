@@ -221,7 +221,7 @@ Camera:
     width: 1
     height: 1
   near clip plane: 0.08
-  far clip plane: 9500
+  far clip plane: 14000
   field of view: 60
   orthographic: 0
   orthographic size: 5
@@ -378,7 +378,7 @@ Light:
   m_Enabled: 1
   serializedVersion: 13
   m_Type: 1
-  m_Color: {r: 1, g: 0.96, b: 0.9, a: 1}
+  m_Color: {r: 1, g: 0.94, b: 0.84, a: 1}
   m_Intensity: 1.25
   m_Range: 10
   m_SpotAngle: 30
@@ -389,8 +389,8 @@ Light:
     m_Resolution: -1
     m_CustomResolution: -1
     m_Strength: 1
-    m_Bias: 0.06
-    m_NormalBias: 0.28
+    m_Bias: 0.05
+    m_NormalBias: 0.25
     m_NearPlane: 0.2
     m_CullingMatrixOverride:
       e00: 1
@@ -441,7 +441,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 886673138}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.10983025, y: 0.8645398, z: -0.215554, w: 0.44050506}
+  m_LocalRotation: {x: 0.034772187, y: -0.96518975, z: 0.17888734, w: 0.18761393}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0

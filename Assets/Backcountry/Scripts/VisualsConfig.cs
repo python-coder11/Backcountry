@@ -10,27 +10,10 @@ namespace Backcountry
         public Mesh lod2;
     }
 
-    [System.Serializable]
-    public struct SkierMeshSet
-    {
-        public Mesh pelvis;
-        public Mesh torso;
-        public Mesh head;
-        public Mesh thigh;
-        public Mesh shin;
-        public Mesh upperArm;
-        public Mesh forearm;
-        public Mesh glove;
-        public Mesh boot;
-        public Mesh ski;
-        public Mesh pole;
-
-        public bool Ready => pelvis && torso && head && thigh && shin && upperArm && forearm && glove && boot && ski && pole;
-    }
-
     /// <summary>
-    /// Serialized visual asset catalog wiring Blender-authored multi-LOD environment meshes,
-    /// articulated skier/equipment meshes, and PBR URP materials cleanly into builds.
+    /// Serialized visual asset catalog wiring CC0 Poly Haven textures & cliff scans,
+    /// Grand Teton 16-bit DEM elevation data, 3-layer snow-pillowed winter conifers,
+    /// rigged skinned humanoid skier, and modular freeride ski equipment.
     /// </summary>
     [CreateAssetMenu(menuName = "Backcountry/Visuals config")]
     public sealed class VisualsConfig : ScriptableObject
@@ -39,19 +22,24 @@ namespace Backcountry
         public Material snowTerrain;
         public Material coniferBark;
         public Material coniferFoliage;
+        public Material coniferSnow;
         public Material alpineRock;
         public Material alpineWood;
         public Material equipmentPbr;
+        public Material skiTopsheet;
         public Material skiTracks;
         public Material snowSpray;
 
-        [Header("Conifer Archetypes (3 LODs each)")]
+        [Header("Real-World Alpine Elevation Data (USGS / Mapzen Terrarium)")]
+        public TextAsset tetonDem;
+
+        [Header("Winter Conifer Archetypes (3 LODs, 3 Submeshes: Bark + Needles + 3D Snow Pillows)")]
         public LodMeshSet spruceTall;
         public LodMeshSet spruceBroad;
         public LodMeshSet pineWindblown;
         public LodMeshSet firSapling;
 
-        [Header("Alpine Rock Archetypes (2 LODs each)")]
+        [Header("CC0 Photoscanned Alpine Rocks & Cliff Outcrops (2 LODs each)")]
         public LodMeshSet boulderA;
         public LodMeshSet boulderB;
         public LodMeshSet outcrop;
@@ -59,11 +47,13 @@ namespace Backcountry
         [Header("Trail Infrastructure")]
         public Mesh alpineSign;
 
-        [Header("Articulated Skier & Modular Equipment")]
-        public SkierMeshSet skier;
+        [Header("Continuous Skinned Humanoid Skier & Freeride Equipment")]
+        public GameObject skierRigPrefab;
+        public Mesh freerideSki;
+        public Mesh freeridePole;
 
         public bool HasForestAssets =>
-            coniferBark && coniferFoliage && spruceTall.lod0 && spruceBroad.lod0 && pineWindblown.lod0 && firSapling.lod0;
+            coniferBark && coniferFoliage && coniferSnow && spruceTall.lod0 && spruceBroad.lod0 && pineWindblown.lod0 && firSapling.lod0;
 
         public bool HasRockAssets =>
             alpineRock && boulderA.lod0 && boulderB.lod0 && outcrop.lod0;

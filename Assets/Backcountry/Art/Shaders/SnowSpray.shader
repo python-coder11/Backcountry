@@ -47,14 +47,18 @@ Shader "Backcountry/SnowSpray"
                 half r2 = dot(d, d);
                 if (r2 >= 1.0) discard;
                 half puff = pow(1.0 - r2, 1.85);
-                half noise = BackcountryNoise(p.uv * 5.0 + p.world.xz * 2.0);
-                half alpha = puff * (0.68 + 0.32 * noise) * p.color.a * 0.72;
+                half cloudNoise = BackcountryFbm(p.uv * 4.8 + p.world.xz * 1.4);
+                half alpha = puff * (0.42 + 0.58 * cloudNoise) * p.color.a * 0.58;
 
+                float3 viewDir = normalize(p.world - _WorldSpaceCameraPos);
                 Light sun = GetMainLight();
                 half3 L = normalize(sun.direction);
-                half3 fakeN = normalize(half3(d.x * 0.5, 0.75 + (1.0 - r2) * 0.4, d.y * 0.5));
-                half lit = saturate(dot(fakeN, L) * 0.55 + 0.62);
-                half3 rgb = p.color.rgb * (EvaluateAlpineAmbient(half3(0, 1, 0)) + half3(1.42, 1.33, 1.18) * lit);
+                half3 fakeN = normalize(half3(d.x * 0.55, 0.72 + (1.0 - r2) * 0.45, d.y * 0.55));
+                half lit = saturate(dot(fakeN, L) * 0.55 + 0.58);
+                // Luminous golden backlit powder glow (like Reference Images 1, 3, 6!)
+                half forwardScatter = pow(saturate(dot(viewDir, L)), 3.0) * 0.85;
+                half3 sunColor = half3(1.88, 1.68, 1.40);
+                half3 rgb = p.color.rgb * (EvaluateAlpineAmbient(half3(0, 1, 0)) + sunColor * (lit + forwardScatter));
                 rgb = ApplyAlpineAtmosphere(rgb, p.world, L);
                 return half4(rgb, alpha);
             }

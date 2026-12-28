@@ -1,0 +1,9 @@
+{
+  "source": "AWS Mapzen Terrarium Open Elevation Tiles (Grand Teton Range, WY)",
+  "license": "Open public elevation data (USGS 3DEP / SRTM via Mapzen Terrarium)",
+  "size": 512,
+  "minElevationMeters": 1954.65,
+  "maxElevationMeters": 4190.62,
+  "reliefMeters": 2235.96,
+  "spanMeters": 28000.0
+}

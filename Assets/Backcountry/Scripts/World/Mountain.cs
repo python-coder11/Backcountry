@@ -17,7 +17,7 @@ namespace Backcountry
             Root.transform.SetParent(parent, false);
 
             Material terrainMat = visuals && visuals.snowTerrain ? visuals.snowTerrain : propMaterial;
-            if (!field.IsPractice) AlpineRange.Build(parent, terrainMat);
+            if (!field.IsPractice) AlpineRange.Build(parent, terrainMat, visuals ? visuals.tetonDem : null);
 
             Transform rootT = Root.transform;
             const int chunkSize = 120;

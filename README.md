@@ -1,8 +1,8 @@
 # Backcountry
 
-An open-mountain first- and third-person alpine skiing and backcountry exploration game built in Unity 6 URP for Apple Silicon macOS (and future desktop/console platforms). **v0.3 establishes the photographic alpine visual foundation, interconnected open-world mountain slice, articulated IK skier & equipment rig, and multi-state backcountry traversal (`AlpineSkiing`, `SkiTouring`, `OnFoot`).**
+An open-mountain first- and third-person alpine skiing and backcountry exploration game built in Unity 6 URP for Apple Silicon macOS (and future desktop/console platforms). **v0.3 establishes the photographic alpine visual foundation (ACES Filmic HDR, blazing low alpine sun, real USGS Grand Teton 16-bit DEM distant range, CC0 Poly Haven 2K PBR scans, 3-layer snow-draped winter conifers), a continuous skinned humanoid freeride skier & graphic equipment rig, an interconnected open-world mountain slice, and multi-state backcountry traversal (`AlpineSkiing`, `SkiTouring`, `OnFoot`).**
 
-**Juniper Massif** spans a continuous 1.04 km × 1.72 km playable alpine vertical slice surrounded by a 15 km eroded mountain panorama. Drop down the wide groomed **Juniper Boulevard**, dive into the **West Cirque Powder Bowl**, weave through **Spruce Glades** or the narrower forested **Timberline Cut**, tackle **Bumps Alley** moguls, or strap on climbing skins (`B`) / put skis on your pack (`E`) to tour and bootpack uphill across ridgelines.
+**Juniper Massif** spans a continuous 1.04 km × 1.72 km playable alpine vertical slice framed by an 18.4 km Grand Teton DEM mountain panorama. Drop down the wide groomed **Juniper Boulevard**, dive into the **West Cirque Powder Bowl**, weave through **Spruce Glades** or the narrower forested **Timberline Cut**, tackle **Bumps Alley** moguls, or strap on climbing skins (`B`) / strap your skis diagonally to your pack (`E`) to tour and bootpack uphill across ridgelines.
 
 ![Carving through Juniper Massif in the native Mac Metal player](Documentation/JuniperRidge.png)
 
@@ -61,8 +61,8 @@ See [verification notes](Documentation/Verification.md) for individual commands 
 
 ## Project map
 
-- [Scripts](Assets/Backcountry/Scripts) contains the skiing/traversal motor (`Skiing/`), open-world massif & GPU-instanced forest (`World/`), 2-bone IK skier rig, cameras, tracks, spray & HUD (`Presentation/`), `VisualsConfig`, `GraphicsQuality`, and `SkiRun`.
-- [Art](Assets/Backcountry/Art) contains custom URP HLSL shaders (`SnowTerrain`, `ConiferFoliage`, `ConiferBark`, `AlpineRock`, `EquipmentPBR`, `SkiTracks`, `SnowSpray`, `Daybreak`, `Atmosphere.hlsl`), generated PBR textures, and Blender-authored FBX meshes (see [Models README](Assets/Backcountry/Art/Models/README.md)).
-- [Settings](Assets/Settings) contains Unity's URP HDR + Neutral Tonemapping assets. [Packages](Packages) pins package versions.
+- [Scripts](Assets/Backcountry/Scripts) contains the skiing/traversal motor (`Skiing/`), open-world massif, Grand Teton DEM range & GPU-instanced forest (`World/`), continuous skinned 2-bone IK skier controller, cameras, tracks, spray & HUD (`Presentation/`), `VisualsConfig`, `GraphicsQuality`, and `SkiRun`.
+- [Art](Assets/Backcountry/Art) contains custom URP HLSL shaders (`SnowTerrain`, `ConiferFoliage`, `ConiferSnow`, `ConiferBark`, `AlpineRock`, `EquipmentPBR`, `SkiTopsheet`, `SkiTracks`, `SnowSpray`, `Daybreak`, `Atmosphere.hlsl`), CC0 Poly Haven 2K PBR maps & procedural snow/branch textures, real 16-bit Grand Teton DEM elevation data, and Blender-authored FBX meshes (see [Models README](Assets/Backcountry/Art/Models/README.md)).
+- [Settings](Assets/Settings) contains Unity's URP HDR + ACES Filmic Tonemapping, Bloom & Split Toning assets. [Packages](Packages) pins package versions.
 - [Tests](Assets/Backcountry/Tests) and [Tools](Tools) cover simulation regressions, native player verification, and reproducible Python/Blender asset pipelines.
 - [AGENTS.md](AGENTS.md), [ROADMAP.md](ROADMAP.md), and [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md) provide full implementation context and handover history.

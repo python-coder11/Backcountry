@@ -5,7 +5,7 @@ namespace Backcountry
     sealed class ChaseCamera
     {
         readonly Camera camera;
-        float yaw, orbit, pitch, tilt, roll, lift, lookLead, distance = 5.45f;
+        float yaw, orbit, pitch, tilt, roll, lift, lookLead, distance = 4.65f;
 
         public ChaseCamera(Camera camera) => this.camera = camera;
 
@@ -39,18 +39,17 @@ namespace Backcountry
             yaw = Mathf.LerpAngle(yaw, targetHeading,
                 reset ? 1 : 1 - Mathf.Exp((firstPerson ? -14f : -7.5f) * dt));
 
-            // Look ahead at two distances so the camera smoothly anticipates convex crests & rollers!
             Vector3 forward = Quaternion.Euler(0, yaw, 0) * Vector3.forward;
             Vector3 nearAhead = p + forward * 8f;
-            Vector3 farAhead = p + forward * 20f;
+            Vector3 farAhead = p + forward * 22f;
             float hNow = field.Height(p.x, p.z);
             float gradeNear = Mathf.Atan2(hNow - field.Height(nearAhead.x, nearAhead.z), 8f) * Mathf.Rad2Deg;
-            float gradeFar = Mathf.Atan2(hNow - field.Height(farAhead.x, farAhead.z), 20f) * Mathf.Rad2Deg;
+            float gradeFar = Mathf.Atan2(hNow - field.Height(farAhead.x, farAhead.z), 22f) * Mathf.Rad2Deg;
             float targetGrade = Mathf.Lerp(gradeNear, gradeFar, 0.35f);
             tilt = Mathf.Lerp(tilt, Mathf.Clamp(targetGrade, -24f, 38f), smooth);
 
-            // Natural FOV breathing with speed (never distorted fisheye)
-            float fov = (firstPerson ? 68f : 58f) + speed * (firstPerson ? 9f : 8.5f);
+            // Dynamic athletic FOV (wider immersive freeride 1st-person like Steep Ref #1!)
+            float fov = (firstPerson ? 74f : 60f) + speed * (firstPerson ? 10f : 9.5f);
             camera.fieldOfView = Mathf.Lerp(camera.fieldOfView, fov, smooth);
 
             if (firstPerson)
@@ -58,32 +57,30 @@ namespace Backcountry
                 float strideBob = touringOrFoot
                     ? Mathf.Sin(motor.StridePhase * 2f) * 0.025f * Mathf.Clamp01(motor.Speed / 2.5f)
                     : 0f;
-                float targetLift = (motor.Mode == TraversalMode.OnFoot ? 1.64f : 1.54f)
+                float targetLift = (motor.Mode == TraversalMode.OnFoot ? 1.62f : 1.50f)
                     - .055f * Mathf.Clamp(motor.Load - 1f, -1f, 2f)
-                    - .22f * motor.Tuck - .12f * motor.Compression + strideBob;
+                    - .20f * motor.Tuck - .12f * motor.Compression + strideBob;
                 lift = Mathf.Lerp(lift, targetLift, smooth);
-                // Keep first-person horizon clean & natural while framing the rockered ski tips below!
-                roll = Mathf.Lerp(roll, touringOrFoot ? 0f : -motor.Edge * speed * 2.2f, smooth);
-                Vector3 eyeFp = p + Vector3.up * lift - forward * 0.22f;
+                roll = Mathf.Lerp(roll, touringOrFoot ? 0f : -motor.Edge * speed * 3.0f, smooth);
+                Vector3 eyeFp = p + Vector3.up * lift - forward * 0.20f;
                 camera.transform.SetPositionAndRotation(eyeFp,
-                    Quaternion.Euler(tilt * .96f + 10.5f + pitch, yaw + orbit, roll));
+                    Quaternion.Euler(tilt * .96f + 11.5f + pitch, yaw + orbit, roll));
                 return;
             }
 
-            // Third-person chase camera: athletic framing with subtle carve look-lead & terrain clearance
-            distance = Mathf.Clamp(distance - scroll * .015f, 3.0f, 10.5f);
-            float dynamicDist = distance + speed * 0.55f - motor.Tuck * 0.25f;
-            lookLead = Mathf.Lerp(lookLead, touringOrFoot ? 0f : motor.Edge * speed * 0.55f, smooth);
+            // Heroic lower freeride chase framing (closer & slightly lower like Steep Ref #5 & #7!)
+            distance = Mathf.Clamp(distance - scroll * .015f, 2.8f, 9.5f);
+            float dynamicDist = distance + speed * 0.50f - motor.Tuck * 0.25f;
+            lookLead = Mathf.Lerp(lookLead, touringOrFoot ? 0f : motor.Edge * speed * 0.65f, smooth);
 
             Vector3 right = Quaternion.Euler(0, yaw + orbit, 0) * Vector3.right;
-            Vector3 aim = p + Vector3.up * 1.12f + right * lookLead;
-            float elevation = 20.5f + (tilt - 18f) * .48f + pitch;
+            Vector3 aim = p + Vector3.up * 1.10f + right * lookLead;
+            float elevation = 16.5f + (tilt - 18f) * .48f + pitch;
             Vector3 eye = aim - Quaternion.Euler(elevation, yaw + orbit, 0) * Vector3.forward * dynamicDist;
-            // Ensure camera stays comfortably above terrain crests & snowdrifts
-            float minEyeY = field.Height(eye.x, eye.z) + 1.15f;
-            if (eye.y < minEyeY) eye.y = Mathf.Lerp(eye.y, minEyeY, 1f);
+            float minEyeY = field.Height(eye.x, eye.z) + 1.05f;
+            if (eye.y < minEyeY) eye.y = minEyeY;
             camera.transform.SetPositionAndRotation(eye,
-                Quaternion.LookRotation(aim - eye) * Quaternion.Euler(-8.5f, 0, 0));
+                Quaternion.LookRotation(aim - eye) * Quaternion.Euler(-7.0f, 0, 0));
         }
     }
 }

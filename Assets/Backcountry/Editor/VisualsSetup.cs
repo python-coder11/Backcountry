@@ -7,14 +7,14 @@ using UnityEngine.Rendering.Universal;
 namespace Backcountry.Editor
 {
     /// <summary>
-    /// Deterministic Unity Editor pipeline wiring all v0.3 PBR textures, Blender FBX meshes,
-    /// materials, VisualsConfig asset, URP HDR/tonemapping settings, and JuniperRidge scene.
-    /// Run headlessly via:
-    ///   unity -batchmode -quit -projectPath . -executeMethod Backcountry.Editor.VisualsSetup.Run
+    /// Deterministic Unity Editor pipeline wiring CC0 Poly Haven 2K PBR textures & cliff scans,
+    /// Grand Teton 16-bit DEM elevation data, 3-layer snow-pillowed conifers, continuous rigged
+    /// skinned skier + freeride equipment, ACES Filmic HDR lighting, and blazing sun-in-frame scene.
     /// </summary>
     public static class VisualsSetup
     {
         const string TexDir = "Assets/Backcountry/Art/Textures";
+        const string Cc0Dir = "Assets/Backcountry/Art/Textures/CC0";
         const string ModDir = "Assets/Backcountry/Art/Models";
         const string MatDir = "Assets/Backcountry/Art/Materials";
         const string VisualsPath = "Assets/Backcountry/Settings/BackcountryVisuals.asset";
@@ -36,51 +36,62 @@ namespace Backcountry.Editor
             Debug.Log("Backcountry v0.3 VisualsSetup completed successfully.");
         }
 
+        static void ConfigureLinearTex(string path)
+        {
+            var imp = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (imp == null) return;
+            imp.textureType = TextureImporterType.Default;
+            imp.sRGBTexture = false;
+            imp.mipmapEnabled = true;
+            imp.anisoLevel = 8;
+            imp.maxTextureSize = 2048;
+            imp.textureCompression = TextureImporterCompression.Uncompressed;
+            imp.SaveAndReimport();
+        }
+
+        static void ConfigureSrgbTex(string path, bool alphaCutout = false)
+        {
+            var imp = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (imp == null) return;
+            imp.textureType = TextureImporterType.Default;
+            imp.sRGBTexture = true;
+            imp.mipmapEnabled = true;
+            imp.anisoLevel = 8;
+            imp.maxTextureSize = 2048;
+            if (alphaCutout)
+            {
+                imp.alphaIsTransparency = true;
+                imp.mipMapsPreserveCoverage = true;
+                imp.alphaTestReferenceValue = 0.40f;
+            }
+            imp.SaveAndReimport();
+        }
+
         static void ConfigureTextures()
         {
-            string[] linearTex = {
-                "SnowMicroNormal.png", "SnowMacroNormal.png", "CorduroyNormal.png",
-                "IceNormal.png", "SnowSparkleNoise.png", "AlpineRockNormal.png",
-                "ConiferBarkNormal.png", "ConiferBranchNormal.png",
-                "ConiferBranchSnowMask.png", "WoodSignNormal.png"
+            // Linear normal & data maps (both CC0 Poly Haven 2K scans and procedural micro/corduroy/sparkle)
+            string[] linearPaths = {
+                $"{TexDir}/SnowMicroNormal.png", $"{TexDir}/SnowMacroNormal.png",
+                $"{TexDir}/CorduroyNormal.png", $"{TexDir}/IceNormal.png",
+                $"{TexDir}/SnowSparkleNoise.png", $"{TexDir}/ConiferBranchNormal.png",
+                $"{TexDir}/WoodSignNormal.png",
+                $"{Cc0Dir}/snow_02_Normal.jpg", $"{Cc0Dir}/snow_03_Normal.jpg",
+                $"{Cc0Dir}/cliff_side_Normal.jpg", $"{Cc0Dir}/rock_face_03_Normal.jpg",
+                $"{Cc0Dir}/pine_bark_Normal.jpg", $"{Cc0Dir}/fabric_pattern_05_Normal.jpg",
+                $"{Cc0Dir}/rock_face_01_Normal.jpg", $"{Cc0Dir}/boulder_01_Normal.jpg"
             };
-            foreach (var name in linearTex)
-            {
-                var imp = AssetImporter.GetAtPath($"{TexDir}/{name}") as TextureImporter;
-                if (imp == null) continue;
-                imp.textureType = TextureImporterType.Default;
-                imp.sRGBTexture = false;
-                imp.mipmapEnabled = true;
-                imp.anisoLevel = 8;
-                imp.textureCompression = TextureImporterCompression.Uncompressed;
-                imp.SaveAndReimport();
-            }
+            foreach (var p in linearPaths) ConfigureLinearTex(p);
 
-            string[] srgbTex = { "AlpineRockAlbedo.png", "ConiferBarkAlbedo.png", "WoodSignAlbedo.png" };
-            foreach (var name in srgbTex)
-            {
-                var imp = AssetImporter.GetAtPath($"{TexDir}/{name}") as TextureImporter;
-                if (imp == null) continue;
-                imp.textureType = TextureImporterType.Default;
-                imp.sRGBTexture = true;
-                imp.mipmapEnabled = true;
-                imp.anisoLevel = 8;
-                imp.SaveAndReimport();
-            }
+            string[] srgbPaths = {
+                $"{TexDir}/SkiTopsheetAlbedo.png", $"{TexDir}/WoodSignAlbedo.png",
+                $"{Cc0Dir}/snow_02_Albedo.jpg", $"{Cc0Dir}/snow_03_Albedo.jpg",
+                $"{Cc0Dir}/cliff_side_Albedo.jpg", $"{Cc0Dir}/rock_face_03_Albedo.jpg",
+                $"{Cc0Dir}/pine_bark_Albedo.jpg",
+                $"{Cc0Dir}/rock_face_01_Albedo.jpg", $"{Cc0Dir}/boulder_01_Albedo.jpg"
+            };
+            foreach (var p in srgbPaths) ConfigureSrgbTex(p, false);
 
-            // ConiferBranchAlbedo: preserve alpha coverage across mipmaps so distant conifers stay lush!
-            var branchImp = AssetImporter.GetAtPath($"{TexDir}/ConiferBranchAlbedo.png") as TextureImporter;
-            if (branchImp != null)
-            {
-                branchImp.textureType = TextureImporterType.Default;
-                branchImp.sRGBTexture = true;
-                branchImp.alphaIsTransparency = true;
-                branchImp.mipmapEnabled = true;
-                branchImp.mipMapsPreserveCoverage = true;
-                branchImp.alphaTestReferenceValue = 0.40f;
-                branchImp.anisoLevel = 8;
-                branchImp.SaveAndReimport();
-            }
+            ConfigureSrgbTex($"{TexDir}/ConiferBranchAlbedo.png", alphaCutout: true);
         }
 
         static void ConfigureModels()
@@ -91,18 +102,20 @@ namespace Backcountry.Editor
                 string path = AssetDatabase.GUIDToAssetPath(guid);
                 var imp = AssetImporter.GetAtPath(path) as ModelImporter;
                 if (imp == null) continue;
+                bool isRigged = path.EndsWith("Skier_Rigged.fbx");
                 imp.materialImportMode = ModelImporterMaterialImportMode.None;
                 imp.importNormals = ModelImporterNormals.Import;
                 imp.importTangents = ModelImporterTangents.CalculateMikk;
                 imp.importCameras = false;
                 imp.importLights = false;
                 imp.importAnimation = false;
+                imp.animationType = isRigged ? ModelImporterAnimationType.Generic : ModelImporterAnimationType.None;
                 imp.isReadable = false;
                 imp.SaveAndReimport();
             }
         }
 
-        static Texture2D LoadTex(string name) => AssetDatabase.LoadAssetAtPath<Texture2D>($"{TexDir}/{name}");
+        static Texture2D LoadTex(string path) => AssetDatabase.LoadAssetAtPath<Texture2D>(path);
 
         static Mesh LoadMesh(string relativePath)
         {
@@ -124,10 +137,7 @@ namespace Backcountry.Editor
                 mat = new Material(shader);
                 AssetDatabase.CreateAsset(mat, path);
             }
-            else
-            {
-                mat.shader = shader;
-            }
+            else mat.shader = shader;
             mat.enableInstancing = instancing;
             EditorUtility.SetDirty(mat);
             return mat;
@@ -135,42 +145,49 @@ namespace Backcountry.Editor
 
         static VisualsConfig BuildMaterialsAndConfig()
         {
+            // Real CC0 Poly Haven 2K Snow + Stratified Alpine Cliff Terrain Material!
             var snowMat = CreateOrUpdateMat("SnowTerrain", "Backcountry/SnowTerrain");
-            snowMat.SetTexture("_SnowMicroNormal", LoadTex("SnowMicroNormal.png"));
-            snowMat.SetTexture("_SnowMacroNormal", LoadTex("SnowMacroNormal.png"));
-            snowMat.SetTexture("_CorduroyNormal", LoadTex("CorduroyNormal.png"));
-            snowMat.SetTexture("_IceNormal", LoadTex("IceNormal.png"));
-            snowMat.SetTexture("_SparkleNoise", LoadTex("SnowSparkleNoise.png"));
-            snowMat.SetTexture("_RockAlbedo", LoadTex("AlpineRockAlbedo.png"));
-            snowMat.SetTexture("_RockNormal", LoadTex("AlpineRockNormal.png"));
-            snowMat.SetFloat("_SparkleStrength", 0.88f);
-            snowMat.SetFloat("_ShadowFadeStart", 185f);
-            snowMat.SetFloat("_ShadowFadeRange", 40f);
+            snowMat.SetTexture("_SnowAlbedo", LoadTex($"{Cc0Dir}/snow_02_Albedo.jpg"));
+            snowMat.SetTexture("_SnowMicroNormal", LoadTex($"{Cc0Dir}/snow_02_Normal.jpg"));
+            snowMat.SetTexture("_SnowMacroNormal", LoadTex($"{Cc0Dir}/snow_03_Normal.jpg"));
+            snowMat.SetTexture("_CorduroyNormal", LoadTex($"{TexDir}/CorduroyNormal.png"));
+            snowMat.SetTexture("_IceNormal", LoadTex($"{TexDir}/IceNormal.png"));
+            snowMat.SetTexture("_SparkleNoise", LoadTex($"{TexDir}/SnowSparkleNoise.png"));
+            snowMat.SetTexture("_RockAlbedo", LoadTex($"{Cc0Dir}/cliff_side_Albedo.jpg"));
+            snowMat.SetTexture("_RockNormal", LoadTex($"{Cc0Dir}/cliff_side_Normal.jpg"));
+            snowMat.SetFloat("_SparkleStrength", 1.45f);
+            snowMat.SetFloat("_ShadowFadeStart", 205f);
+            snowMat.SetFloat("_ShadowFadeRange", 45f);
 
             var folMat = CreateOrUpdateMat("ConiferFoliage", "Backcountry/ConiferFoliage", instancing: true);
-            folMat.SetTexture("_BaseMap", LoadTex("ConiferBranchAlbedo.png"));
-            folMat.SetTexture("_NormalMap", LoadTex("ConiferBranchNormal.png"));
-            folMat.SetTexture("_SnowMask", LoadTex("ConiferBranchSnowMask.png"));
-            folMat.SetFloat("_Cutoff", 0.38f);
-            folMat.SetFloat("_SnowAmount", 0.88f);
-            folMat.SetFloat("_WindStrength", 0.08f);
+            folMat.SetTexture("_BaseMap", LoadTex($"{TexDir}/ConiferBranchAlbedo.png"));
+            folMat.SetTexture("_NormalMap", LoadTex($"{TexDir}/ConiferBranchNormal.png"));
+            folMat.SetFloat("_Cutoff", 0.40f);
+            folMat.SetFloat("_WindStrength", 0.06f);
+
+            var coniferSnowMat = CreateOrUpdateMat("ConiferSnow", "Backcountry/ConiferSnow", instancing: true);
+            coniferSnowMat.SetTexture("_SnowNormal", LoadTex($"{Cc0Dir}/snow_02_Normal.jpg"));
+            coniferSnowMat.SetFloat("_WindStrength", 0.06f);
 
             var barkMat = CreateOrUpdateMat("ConiferBark", "Backcountry/ConiferBark", instancing: true);
-            barkMat.SetTexture("_BaseMap", LoadTex("ConiferBarkAlbedo.png"));
-            barkMat.SetTexture("_NormalMap", LoadTex("ConiferBarkNormal.png"));
+            barkMat.SetTexture("_BaseMap", LoadTex($"{Cc0Dir}/pine_bark_Albedo.jpg"));
+            barkMat.SetTexture("_NormalMap", LoadTex($"{Cc0Dir}/pine_bark_Normal.jpg"));
 
             var rockMat = CreateOrUpdateMat("AlpineRock", "Backcountry/AlpineRock", instancing: true);
-            rockMat.SetTexture("_BaseMap", LoadTex("AlpineRockAlbedo.png"));
-            rockMat.SetTexture("_NormalMap", LoadTex("AlpineRockNormal.png"));
-            rockMat.SetFloat("_SnowCap", 0.72f);
+            rockMat.SetTexture("_BaseMap", LoadTex($"{Cc0Dir}/rock_face_03_Albedo.jpg"));
+            rockMat.SetTexture("_NormalMap", LoadTex($"{Cc0Dir}/rock_face_03_Normal.jpg"));
+            rockMat.SetFloat("_SnowCap", 0.78f);
 
             var woodMat = CreateOrUpdateMat("AlpineWood", "Backcountry/AlpineRock", instancing: true);
-            woodMat.SetTexture("_BaseMap", LoadTex("WoodSignAlbedo.png"));
-            woodMat.SetTexture("_NormalMap", LoadTex("WoodSignNormal.png"));
-            woodMat.SetFloat("_SnowCap", 0.32f);
+            woodMat.SetTexture("_BaseMap", LoadTex($"{TexDir}/WoodSignAlbedo.png"));
+            woodMat.SetTexture("_NormalMap", LoadTex($"{TexDir}/WoodSignNormal.png"));
+            woodMat.SetFloat("_SnowCap", 0.36f);
 
             var equipMat = CreateOrUpdateMat("EquipmentPBR", "Backcountry/EquipmentPBR");
-            equipMat.SetTexture("_FabricNoise", LoadTex("SnowMicroNormal.png"));
+            equipMat.SetTexture("_FabricNoise", LoadTex($"{Cc0Dir}/fabric_pattern_05_Normal.jpg"));
+
+            var skiTopMat = CreateOrUpdateMat("SkiTopsheet", "Backcountry/SkiTopsheet");
+            skiTopMat.SetTexture("_BaseMap", LoadTex($"{TexDir}/SkiTopsheetAlbedo.png"));
 
             var trackMat = CreateOrUpdateMat("SkiTracks", "Backcountry/SkiTracks");
             var sprayMat = CreateOrUpdateMat("SnowSpray", "Backcountry/SnowSpray");
@@ -185,11 +202,14 @@ namespace Backcountry.Editor
             cfg.snowTerrain = snowMat;
             cfg.coniferBark = barkMat;
             cfg.coniferFoliage = folMat;
+            cfg.coniferSnow = coniferSnowMat;
             cfg.alpineRock = rockMat;
             cfg.alpineWood = woodMat;
             cfg.equipmentPbr = equipMat;
+            cfg.skiTopsheet = skiTopMat;
             cfg.skiTracks = trackMat;
             cfg.snowSpray = sprayMat;
+            cfg.tetonDem = AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Backcountry/Art/Terrain/GrandTetonDEM_512.bytes");
 
             cfg.spruceTall = new LodMeshSet {
                 lod0 = LoadMesh("SpruceTall_LOD0.fbx"),
@@ -225,19 +245,9 @@ namespace Backcountry.Editor
             };
             cfg.alpineSign = LoadMesh("AlpineSign.fbx");
 
-            cfg.skier = new SkierMeshSet {
-                pelvis = LoadMesh("Skier/Skier_Pelvis.fbx"),
-                torso = LoadMesh("Skier/Skier_Torso.fbx"),
-                head = LoadMesh("Skier/Skier_Head.fbx"),
-                thigh = LoadMesh("Skier/Skier_Thigh.fbx"),
-                shin = LoadMesh("Skier/Skier_Shin.fbx"),
-                upperArm = LoadMesh("Skier/Skier_UpperArm.fbx"),
-                forearm = LoadMesh("Skier/Skier_Forearm.fbx"),
-                glove = LoadMesh("Skier/Skier_Glove.fbx"),
-                boot = LoadMesh("Skier/Skier_Boot.fbx"),
-                ski = LoadMesh("Skier/Ski_AllMountain.fbx"),
-                pole = LoadMesh("Skier/Pole_Alpine.fbx")
-            };
+            cfg.skierRigPrefab = AssetDatabase.LoadAssetAtPath<GameObject>($"{ModDir}/Skier/Skier_Rigged.fbx");
+            cfg.freerideSki = LoadMesh("Skier/Ski_Freeride.fbx");
+            cfg.freeridePole = LoadMesh("Skier/Pole_Freeride.fbx");
 
             EditorUtility.SetDirty(cfg);
             return cfg;
@@ -250,7 +260,7 @@ namespace Backcountry.Editor
             {
                 rp.supportsHDR = true;
                 rp.msaaSampleCount = 4;
-                rp.shadowDistance = 225f;
+                rp.shadowDistance = 235f;
                 rp.shadowCascadeCount = 3;
                 rp.cascade3Split = new Vector2(0.14f, 0.42f);
                 EditorUtility.SetDirty(rp);
@@ -259,31 +269,43 @@ namespace Backcountry.Editor
             var profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>("Assets/Settings/DefaultVolumeProfile.asset");
             if (profile != null)
             {
+                // ACES Filmic HDR tonemapping for deep cinematic alpine sun/shadow dynamic range!
                 if (profile.TryGet<Tonemapping>(out var tone))
                 {
                     tone.active = true;
                     tone.mode.overrideState = true;
-                    tone.mode.value = TonemappingMode.Neutral;
+                    tone.mode.value = TonemappingMode.ACES;
                 }
+                // Luminous alpine solar halo & snow glint bloom (inspired by Ref #1, #3, #4, #8!)
                 if (profile.TryGet<Bloom>(out var bloom))
                 {
                     bloom.active = true;
                     bloom.threshold.overrideState = true;
-                    bloom.threshold.value = 1.25f;
+                    bloom.threshold.value = 1.14f;
                     bloom.intensity.overrideState = true;
-                    bloom.intensity.value = 0.11f;
+                    bloom.intensity.value = 0.28f;
                     bloom.scatter.overrideState = true;
-                    bloom.scatter.value = 0.55f;
+                    bloom.scatter.value = 0.72f;
                 }
                 if (profile.TryGet<ColorAdjustments>(out var colorAdj))
                 {
                     colorAdj.active = true;
                     colorAdj.postExposure.overrideState = true;
-                    colorAdj.postExposure.value = 0.04f;
+                    colorAdj.postExposure.value = 0.02f;
                     colorAdj.contrast.overrideState = true;
-                    colorAdj.contrast.value = 7f;
+                    colorAdj.contrast.value = 12f;
                     colorAdj.saturation.overrideState = true;
-                    colorAdj.saturation.value = 4f;
+                    colorAdj.saturation.value = 9f;
+                }
+                if (profile.TryGet<SplitToning>(out var split))
+                {
+                    split.active = true;
+                    split.shadows.overrideState = true;
+                    split.shadows.value = new Color(0.40f, 0.50f, 0.66f, 1f);
+                    split.highlights.overrideState = true;
+                    split.highlights.value = new Color(0.58f, 0.54f, 0.46f, 1f);
+                    split.balance.overrideState = true;
+                    split.balance.value = 8f;
                 }
                 EditorUtility.SetDirty(profile);
             }
@@ -304,29 +326,28 @@ namespace Backcountry.Editor
             {
                 cam.allowHDR = true;
                 cam.allowMSAA = true;
-                cam.farClipPlane = 9500f;
+                cam.farClipPlane = 14000f;
                 var urpCam = cam.GetUniversalAdditionalCameraData();
                 if (urpCam != null)
                 {
                     urpCam.renderPostProcessing = true;
-                    urpCam.antialiasing = AntialiasingMode.None; // 4x MSAA already active
+                    urpCam.antialiasing = AntialiasingMode.None;
                 }
                 EditorUtility.SetDirty(cam);
             }
 
-            // Sculptural crisp morning alpine cross-lighting (~28 deg elevation, angled across the valley)
+            // BLAZING LOW ALPINE SUN IN FRAME (~21 deg elevation, shining cleanly over the Teton glacial pass!)
             var sun = Object.FindAnyObjectByType<Light>();
             if (sun != null)
             {
-                sun.transform.rotation = Quaternion.Euler(28f, 126f, 0f);
-                sun.color = new Color(1.0f, 0.96f, 0.90f);
+                sun.transform.rotation = Quaternion.Euler(21.0f, -158f, 0f);
+                sun.color = new Color(1.0f, 0.94f, 0.84f);
                 sun.intensity = 1.25f;
-                sun.shadowBias = 0.06f;
-                sun.shadowNormalBias = 0.28f;
+                sun.shadowBias = 0.05f;
+                sun.shadowNormalBias = 0.25f;
                 EditorUtility.SetDirty(sun);
             }
 
-            // Ensure a global Post-Processing Volume exists in the scene so HDR Neutral tonemapping is active
             var profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>("Assets/Settings/DefaultVolumeProfile.asset");
             var existingVol = Object.FindAnyObjectByType<Volume>();
             if (existingVol == null && profile != null)

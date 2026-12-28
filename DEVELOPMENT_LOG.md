@@ -101,10 +101,49 @@ Pending human feedback on pressure buildup and release, speed perception, audio 
 | Chase | 900 | 59.79 | 16.68 | 17.00 | 17.39 | 21.05 | 2 / 900 |
 | First person | 900 | 59.75 | 16.68 | 17.05 | 17.56 | 20.35 | 2 / 900 |
 
-### Known limitations & next steps
+### Known limitations & next steps (initial v0.3 milestone)
 
-- Articulated skier uses modular rigid-segment Blender parts driven by 2-bone analytical IK rather than a single continuous skinned humanoid mesh; minor garment crease seams can be seen at extreme knee flexion in close-up pause orbits.
-- `OnFoot` bootpacking hides ski tracks cleanly, but dedicated recessed bootprint decals and distinct footstep/skin-glide audio synthesis are not yet implemented.
-- `SkiTouring` (`B`), `OnFoot` (`E`), mountain spawns (`1`–`6`), and graphics quality (`F5`) are currently bound via keyboard; gamepad bindings can be added to `Controls.inputactions` once controller button allocation is finalized.
-- Chase camera does not yet push forward dynamically when backing directly through low conifer boughs; sustained multi-minute thermal profiling on fanless M5 Air remains to be measured interactively.
+- Superseded in the comprehensive visual overhaul below: the initial rigid-segment skier, speckled-card conifers, and procedural background ridges were replaced with a continuous skinned skier rig, 3-layer snow-draped conifers, CC0 Poly Haven scans/textures, and real Grand Teton 16-bit DEM mountains.
+
+## 2026-12-28 · v0.3 Comprehensive visual overhaul (AAA reference-driven rebuild)
+
+### Motivation & critical audit
+
+Following review of the initial v0.3 milestone (`b6336e8`) against nine alpine reference targets (Steep, Riders Republic, and Red Dead Redemption 2 winter alpine scenes), a full ground-up replacement targeted the weakest remaining prototype elements:
+- Conifers previously read as speckled cactus-like cards up close and bright green silhouettes at distance.
+- The rigid-segment skier looked mechanical and lacked natural outerwear volume, silhouette, and smooth joint deformation.
+- Distant procedural mountain cones lacked geological authenticity, sharp granite/snow stratification, and dramatic in-frame solar atmosphere.
+- First-person ski tips and carving powder spray lacked punch and visual realism.
+
+### Ground-up asset, shader & character rebuild
+
+- **Real-world CC0 & DEM pipeline (`Tools/fetch_cc0_assets.py`)**: Downloaded CC0 Poly Haven 2K photographic PBR sets (`snow_02`, `snow_03`, `cliff_side`, `rock_face_03`, `pine_bark`, `fabric_pattern_05`), CC0 photogrammetry cliff/rock scans (`boulder_01`, `rock_07`, `rock_face_01`), and real 16-bit USGS 3DEP / Mapzen Terrarium elevation tiles of the **Grand Teton Range** (`GrandTetonDEM_512.bytes`, 2,236 m real relief).
+- **3-layer snow-draped winter conifers & scanned cliffs (`Tools/build_winter_environment.py`, `ConiferSnow.shader`, `ConiferFoliage.shader`, `InstancedForest.cs`)**: Rebuilt all four conifer archetypes (`SpruceTall`, `SpruceBroad`, `PineWindblown`, `FirSapling` × LOD0/LOD1/LOD2) with three dedicated submeshes: CC0 pine bark trunk + weathered lower deadwood twigs (`0`), deep shadowed evergreen fronds with subtle upper-tip frost (`1`), and sculpted 3D snow blankets draped over drooping boughs (`2`, shaded with `ConiferSnow.shader`). Replaced flat LOD2 cross-cards with true 6-tier drooping 3-layer meshes (294 tris) and canopy self-shadowing (`0.46`) past shadow-cascade range so distant forests stay cohesive snow-draped evergreens with zero bright-green pop. Welded and decimated real CC0 Poly Haven boulder/cliff scans (`1,600` / `418` tris) grounded cleanly into snowbanks with cool alpine slate-granite tinting.
+- **Continuous skinned humanoid freeride skier & graphic freeride equipment (`Tools/build_skinned_skier.py`, `SkierView.cs`, `SkiTopsheet.shader`)**: Replaced all 11 disconnected rigid-segment skier parts with a single continuous Subsurf-smoothed `SkinnedMeshRenderer` bound to a 19-bone Unity Armature (`Skier_Rigged.fbx`), weighted cleanly via pre-Subsurf `PartID` tags so zero cross-limb deformation bleed occurs. Sculpted an athletic V-tapered burnt-orange Gore-Tex shell jacket with dark reinforced yoke/waist creases/storm hood, a detailed matte charcoal + alpine teal backcountry pack, baggy articulated snow pants over 4-buckle ski boots, matte helmet, and curved amber iridium goggles. Built dual-material rockered freeride skis (`Ski_Freeride.fbx`) with a glossy orange-and-white alpine-chevron topsheet (`SkiTopsheetAlbedo.png`, `SkiTopsheet.shader`) and backward-trailing red freeride poles (`Pole_Freeride.fbx`). Rewrote `SkierView.cs` to drive live skeleton bones via rest-pose-invariant world-space 2-bone analytical IK, hip angulation, fall-line counter-rotation, and diagonal backpack ski-carry in `OnFoot` mode.
+- **Real Grand Teton DEM panorama, ACES Filmic HDR & blazing alpine sun (`AlpineRange.cs`, `Atmosphere.hlsl`, `SnowTerrain.shader`, `VisualsSetup.cs`, `SnowSpray.cs`)**: Replaced procedural distant cones with an 18.4 km × 18.4 km mesh (`264 × 264`) driven by real 16-bit Grand Teton DEM elevation layered with multi-octave ridged crags/couloirs and a sunlit glacial pass framing the blazing 21° alpine sun disc, golden Mie halo, and subtle 6-point starburst in the open sky. Upgraded post-processing to **ACES Filmic** tonemapping with Split Toning (cobalt shadows / warm golden highlights) and calibrated HDR solar bloom (`threshold 1.14`, `intensity 0.28`), balanced snow albedo/exposure so front-lit uphill snow retains micro-relief without clipping, and upgraded `SnowSpray` for crisp sunlit carving plumes above 3.6 m/s.
+
+### Iterative live Metal visual QA (3 overhaul rounds)
+
+- **Round 1** confirmed zero shader errors and 59.8 FPS, but visual inspection exposed: (1) `Skier_Rigged.fbx` rotated 180° around Y (putting the pack on front and crossing L/R legs), (2) inverted topsheet normals on `Ski_Freeride.fbx` making skis appear dark, (3) bright-green `LOD2` billboard pop past 185 m, (4) distant Teton peaks sitting too close/smooth/brown and blocking the 17.5° sun, and (5) blown-out front-lit snow when looking uphill.
+- **Round 2** fixed conifers across all LODs, carved the sunlit Teton glacial pass with 21° blazing sun, balanced front-lit snow exposure, and flipped topsheet normals — revealing that Blender's unbaked Armature FBX still needed a 180° Y alignment on `rigRoot` in `SkierView.cs`, Unity's FBX submesh ordering had put the ski base on Submesh 0 instead of the topsheet, distant Teton peaks were slightly too uniformly white, and low-speed powder spray obscured `scenic-01-west-bowl`.
+- **Round 3 + Final Polish** aligned `rigRoot` 180°, emitted topsheet faces first so vibrant orange-chevron graphics land cleanly on Submesh 0, fixed `Ski_Freeride.fbx` forward axis (`axis_forward="Z"`) so curved orange shovels point forward in first-person and orbit views, tucked skier elbow hints naturally to the sides, refined diagonal `OnFoot` backpack ski-carry, sharpened dark granite cliff ribs on distant Teton peaks, and ramped powder spray cleanly with speed above 3.6 m/s. Cleaned up all superseded rigid-segment skier FBX files and unused procedural textures.
+
+### Final verification & M5 Metal performance
+
+- **Edit Mode tests**: **18/18 passed** (`1.03 s`).
+- **Play Mode tests**: **4/4 passed** (`4.75 s`).
+- **Mac arm64 build & codesign**: Strict `codesign --verify --deep` passed; all **10 smoke frames** passed (`0` magenta samples) and reproduced Physics Lab preset B across all `1,200` ticks; all **8 scenic captures** passed and were visually verified at high resolution.
+- **M5 MacBook Air Metal profile** (`1280 × 720`, `High` preset, 4× MSAA, HDR ACES Filmic, Bloom, Split Toning, 3-cascade 235 m shadows):
+
+| View | Frames | Mean FPS | Median ms | P95 ms | P99 ms | Max ms | > 20 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Chase | 900 | 59.77 | 16.68 | 17.00 | 17.49 | 21.64 | 3 / 900 |
+| First person | 900 | 59.81 | 16.68 | 16.99 | 17.41 | 21.64 | 2 / 900 |
+
+### Remaining known limitations
+
+- `OnFoot` bootpacking cleanly straps skis diagonally to the pack and hides ski tracks, but dedicated recessed bootprint decals and distinct footstep/skin-glide audio synthesis are deferred to v0.4.
+- `SkiTouring` (`B`), `OnFoot` (`E`), mountain spawns (`1`–`6`), and graphics quality (`F5`) are currently keyboard-bound; gamepad bindings remain to be finalized in `Controls.inputactions`.
+- Chase camera does not yet push forward dynamically when backing through low conifer boughs; sustained multi-minute thermal profiling on fanless M5 Air remains to be measured interactively.
+- Because the workspace resides under iCloud Drive, macOS can occasionally create `* 2.*` conflict files inside `Library/BuildPlayerData/` between PlayMode tests and Player builds; deleting `Library/BuildPlayerData` or `* 2*` files in `Library/` resolves duplicate `TypeDB` errors immediately.
 

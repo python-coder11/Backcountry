@@ -56,41 +56,41 @@ Shader "Backcountry/EquipmentPBR"
                 half3 V = half3(toCam / max(dist, 1e-4));
                 half3 N = normalize(p.normal);
 
-                // Subtle micro fabric weave on matte apparel (suppressed on glossy goggles/skis)
-                half smoothness = saturate(p.color.a > 0.01 ? p.color.a : 0.35);
+                // Subtle micro Gore-Tex fabric weave on matte apparel (using real CC0 Poly Haven fabric normal!)
+                half smoothness = saturate(p.color.a > 0.01 ? p.color.a : 0.30);
                 half roughness = saturate(1.0 - smoothness);
-                if (smoothness < 0.55 && dist < 14.0)
+                if (smoothness < 0.55 && dist < 18.0)
                 {
-                    half3 fn = SAMPLE_TEXTURE2D(_FabricNoise, sampler_FabricNoise, p.uv * 16.0).xyz * 2.0 - 1.0;
-                    N = normalize(N + fn * 0.08 * (1.0 - dist / 14.0));
+                    half3 fn = SAMPLE_TEXTURE2D(_FabricNoise, sampler_FabricNoise, p.uv * 12.0).xyz * 2.0 - 1.0;
+                    N = normalize(N + fn * 0.14 * (1.0 - dist / 18.0));
                 }
 
                 Light sun = GetMainLight(TransformWorldToShadowCoord(p.world));
                 half3 L = normalize(sun.direction);
-                half shadow = lerp(sun.shadowAttenuation, 1.0, saturate((dist - 180.0) / 45.0));
+                half shadow = lerp(sun.shadowAttenuation, 1.0, saturate((dist - 195.0) / 45.0));
 
                 half3 albedo = p.color.rgb;
-                // High smoothness (>0.82) corresponds to brushed steel ski edges & iridium goggle lens
-                half metallic = smoothstep(0.80, 0.92, smoothness) * 0.65;
+                half metallic = smoothstep(0.80, 0.92, smoothness) * 0.72;
                 half3 f0 = lerp(half3(0.04, 0.04, 0.04), albedo * 1.15, metallic);
                 half3 diffAlbedo = albedo * (1.0 - metallic);
 
                 half NdotL = saturate(dot(N, L));
-                half diffuse = saturate((dot(N, L) + 0.08) / 1.08) * lerp(0.28, 1.0, shadow);
-                half spec = GGXSpecular(N, V, L, max(0.08, roughness), max(f0.r, max(f0.g, f0.b))) * NdotL * shadow;
+                half diffuse = saturate((dot(N, L) + 0.08) / 1.08) * lerp(0.22, 1.0, shadow);
+                half spec = GGXSpecular(N, V, L, max(0.06, roughness), max(f0.r, max(f0.g, f0.b))) * NdotL * shadow;
 
-                // Subtle alpine sky reflection on glossy goggles, helmet & lacquered skis
+                // Crisp alpine sky reflection on glossy iridium goggles, helmet & skis
                 half3 R = reflect(-V, N);
-                half3 envRefl = EvaluateAlpineSky(R, L) * pow(1.0 - saturate(dot(N, V)), 3.0) * smoothness * 0.38;
-                // Subtle cloth grazing rim sheen on Gore-Tex shell
-                half clothRim = pow(1.0 - saturate(dot(N, V)), 4.0) * (1.0 - smoothness) * 0.08;
+                half3 envRefl = EvaluateAlpineSky(R, L) * pow(1.0 - saturate(dot(N, V)), 2.8) * smoothness * 0.52;
+                // Microfiber Gore-Tex cloth grazing rim sheen (especially backlit by low alpine sun!)
+                half rim = pow(1.0 - saturate(dot(N, V)), 3.2);
+                half sunRim = rim * (0.35 + 0.65 * pow(saturate(dot(V, -L)), 2.0)) * (1.0 - smoothness) * shadow;
 
                 half3 ambient = EvaluateAlpineAmbient(N);
-                half3 sunColor = half3(1.44, 1.35, 1.20);
+                half3 sunColor = half3(1.88, 1.68, 1.40);
                 half3 rgb = diffAlbedo * (ambient + sunColor * diffuse)
                           + sunColor * spec * lerp(half3(1, 1, 1), albedo, metallic)
                           + envRefl * lerp(half3(0.6, 0.65, 0.72), albedo, metallic)
-                          + ambient * clothRim;
+                          + sunColor * albedo * sunRim * 0.35;
 
                 rgb = ApplyAlpineAtmosphere(rgb, p.world, L);
                 return half4(rgb, 1.0);
