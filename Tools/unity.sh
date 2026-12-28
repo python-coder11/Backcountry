@@ -22,11 +22,14 @@ test_skiing() {
 
 build_mac() {
     editor build -quit -executeMethod Backcountry.Editor.MacBuild.Run
-    file Builds/Backcountry.app/Contents/MacOS/Backcountry
+    local app=Builds/Backcountry.app
+    file "$app/Contents/MacOS/Backcountry"
+    codesign --verify --deep --verbose "$app"
 }
 
 capture_run() {
     local player=Builds/Backcountry.app/Contents/MacOS/Backcountry
+    touch Captures/.started
     "$player" -screen-fullscreen 0 -screen-width 1280 -screen-height 720 \
         -logFile "$PWD/Logs/capture.log" -backcountryCapture "$PWD/Captures" > Logs/player-startup.log
     grep -E '^Capture [0-9]|^SMOKE' Logs/capture.log
