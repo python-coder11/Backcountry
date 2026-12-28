@@ -110,6 +110,12 @@ namespace Backcountry
                     mr.sharedMaterials = visuals.freerideSki.subMeshCount > 1
                         ? new[] { topMat, equipMat }
                         : new[] { topMat };
+                    if (i == 1 && topMat && topMat.HasProperty("_PowderOffset"))
+                    {
+                        var powder = new MaterialPropertyBlock();
+                        powder.SetFloat("_PowderOffset", 37.5f);
+                        mr.SetPropertyBlock(powder, 0);
+                    }
                 }
                 skis[i] = skiGo.transform;
 
@@ -353,28 +359,37 @@ namespace Backcountry
                 skiCarryRack.SetPositionAndRotation(packBack, carryRot);
             }
 
-            // Elbows stay out and behind the grips. Lead with the inside hand and let the outside hand trail.
+            // Reach for the plant on edge change, then carry the outside hand forward through the arc.
             float stride = onFoot || touring ? Mathf.Clamp01(motor.Speed / 2.4f) : motor.PolePush;
             float tuck = tuckBlend * (1f - Mathf.Abs(lean) * 0.74f);
+            float glide = motor.Grounded && !touring && !onFoot ? speedFactor : 0f;
+            float transition = Mathf.Clamp((motor.Edge * glide - lean) * 2f, -1f, 1f);
+            float terrain = Mathf.Clamp((motor.Load - 1f) * 0.024f, -0.018f, 0.018f);
             for (int i = 0; i < 2; i++)
             {
                 float side = i == 0 ? -1f : 1f;
                 float swing = side * Mathf.Sin(motor.StridePhase) * stride;
-                // Let the forearms absorb ski chatter and yield under landing load.
-                float terrain = Mathf.Clamp((motor.Load - 1f) * 0.024f, -0.018f, 0.018f);
-                float glide = motor.Grounded && !touring && !onFoot ? speedFactor : 0f;
                 float give = glide * (terrain + 0.008f * Mathf.Sin(position.z * 0.65f + side * 1.2f));
                 float reach = side * lean;
+                float plant = Mathf.Max(0f, side * transition) * glide;
                 Vector3 wrist = upperArms[i].position + rotation * new Vector3(
-                    side * (0.16f + armSpread * 0.085f - tuck * 0.11f),
-                    -0.31f + 0.08f * tuck + 0.046f * reach + 0.045f * swing + give + loadCompression * 0.14f,
-                    0.355f + 0.065f * reach + 0.14f * swing + 0.065f * tuck - (onFoot ? 0.14f : 0f));
+                    side * (0.16f + armSpread * 0.13f - tuck * 0.11f - reach * 0.015f),
+                    -0.295f + 0.08f * tuck + 0.005f * reach + 0.045f * swing + give + loadCompression * 0.14f,
+                    0.36f + 0.012f * reach + 0.14f * swing + 0.065f * tuck + 0.075f * plant - (onFoot ? 0.14f : 0f));
                 SolveBoneTwoBoneIK(upperArms[i], forearms[i], hands[i], wrist,
                     right * (side * 0.63f) - up - fwd * 0.65f, armLenA[i], armLenB[i]);
 
                 // Match the grip offset in build_skinned_skier.py.
                 float sweep = onFoot || touring ? 22f - 28f * swing
                     : 33f + 14f * speedFactor + 24f * tuck - reach * 15f - 22f * swing + give * 180f;
+                // Sweep back just enough to keep the basket above the local snow plane.
+                if (motor.Grounded && !onFoot && !touring)
+                {
+                    float clearance = Vector3.Dot(hands[i].position - position, up);
+                    // The basket is 0.985 m below the wrist and 4 degrees forward in grip space.
+                    float minSweep = Mathf.Acos(Mathf.Clamp01((clearance - 0.055f) / 0.985f)) * Mathf.Rad2Deg + 4f;
+                    sweep = Mathf.Max(sweep - plant * 22f, minSweep);
+                }
                 Quaternion grip = rotation * Quaternion.Euler(sweep, -side * (12f + 14f * tuck), side * 11f);
                 hands[i].rotation = grip * handBindDelta[i];
                 poles[i].SetPositionAndRotation(hands[i].position + grip * new Vector3(0f, 0.055f, 0.065f), grip);

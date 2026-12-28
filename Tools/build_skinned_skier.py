@@ -80,6 +80,11 @@ def generate_shell_map():
         shade -= valley*0.17
 
     # Ripstop grid with taped seams and twin rows of topstitching.
+    # Shallow ripples between the broad folds break up uniform highlights.
+    for scale in (19, 35, 63):
+        bias = np.sin(math.tau*x*3 + 9*y) + 0.6*np.sin(math.tau*x*7 - 27*y)
+        ripple = np.sin(math.tau*scale*y + bias*scale*0.21)
+        height += (0.018/scale)*ripple*(0.65 + 0.35*np.sin(math.tau*scale*x))
     shade -= 0.065*((x*80%1 < 0.1) | (y*96%1 < 0.1))
     for d, along in [((x+0.11)%0.5-0.25,y), (y-0.859,x), (y-0.165,x)]:
         tape = np.abs(d)<0.011
@@ -121,8 +126,9 @@ C_BALACLAVA   = (0.05, 0.06, 0.07, 0.16)   # Matte merino balaclava
 C_GLOVE       = (0.07, 0.08, 0.09, 0.36)   # Black leather freeride gloves
 C_BOOT_SHELL  = (0.11, 0.13, 0.17, 0.56)   # Molded alpine touring boot shell
 C_BOOT_ACCENT = (0.86, 0.30, 0.06, 0.54)   # Boot power strap
-C_LEATHER = (0.63, 0.33, 0.13, 0.38)
-C_PALM = (0.43, 0.23, 0.10, 0.32)
+C_LEATHER = (0.56, 0.275, 0.098, 0.38)
+C_PALM = (0.33, 0.136, 0.057, 0.32)
+C_STITCH = (0.91, 0.67, 0.39, 0.33)
 C_WEBBING = (0.14, 0.16, 0.17, 0.24)
 C_METAL       = (0.78, 0.82, 0.86, 0.86)   # Buckles & binding steel
 
@@ -372,6 +378,12 @@ def build_continuous_skier_mesh(arm_obj):
     box((0,0.151,1.005),(0.071,0.02,0.044),C_WEBBING,0)
     box((0,0.163,1.005),(0.031,0.008,0.028),C_METAL,0)
 
+    # Sternum strap and buckle over the two shoulder straps.
+    cord([(-0.135,0.145,1.302),(-0.07,0.163,1.298),(0,0.171,1.298),
+          (0.07,0.163,1.298),(0.135,0.145,1.302)],0.008,C_PACK_DARK,1,1.55)
+    box((0.033,0.176,1.298),(0.051,0.014,0.034),C_WEBBING,1)
+    box((0.043,0.185,1.298),(0.012,0.005,0.023),C_ACCENT_RED,1,0.001)
+
     # Helmet shell, low rim, ear pads, vents, woven strap and keeper.
     loft([((0,y,z),w,d,I,C_BALACLAVA,0) for z,y,w,d in [
         (1.495,0.003,0.068,0.074),(1.565,0.019,0.081,0.082),
@@ -397,6 +409,14 @@ def build_continuous_skier_mesh(arm_obj):
     loft([((0,-0.01,z),0.124,0.148,I,c,0) for z,c in [
         (1.635,C_PACK_DARK),(1.638,C_PACK_DARK),(1.641,C_PACK_TEAL),(1.644,C_PACK_TEAL),
         (1.646,C_PACK_DARK),(1.670,C_PACK_DARK),(1.672,C_HELMET),(1.675,C_PACK_DARK)]],2,40)
+    for side in (-1,1):
+        # Rear exhaust slots follow the helmet curve just above the strap.
+        for i in range(3):
+            x = side*(0.025+0.015*i)
+            box((x,-0.144+0.005*i,1.706),(0.008,0.014,0.025),
+                C_PACK_DARK,2,0.003,(-0.48,0,side*0.33))
+        box((side*0.095,-0.106,1.652),(0.009,0.035,0.038),
+            C_WEBBING,2,0.004,(0,0,-side*0.60))
     box((0,-0.157,1.652),(0.027,0.015,0.059),C_GLOVE,2,0.005)
     box((0,-0.166,1.638),(0.018,0.005,0.009),C_ACCENT_RED,2,0.002)
     # Cylindrical mirrored shield with a raised nose bridge.
@@ -435,7 +455,13 @@ def build_continuous_skier_mesh(arm_obj):
         box((bx+s*0.062,0.114,0.76),(0.009,0.011,0.039),C_ACCENT_RED,pid)
         boot = pid+6
         box((bx,0.048,0.014),(0.112,0.326,0.028),C_PACK_DARK,boot,0.008)
-        box((bx,0.049,0.054),(0.114,0.303,0.093),C_HELMET,boot,0.026)
+        loft([((bx,y,z),w,h,Matrix.Rotation(-math.pi/2,3,"X"),c,0)
+              for y,z,w,h,c in [(-0.104,0.053,0.042,0.036,C_PACK_DARK),
+                               (-0.079,0.06,0.056,0.056,C_BOOT_SHELL),
+                               (0.043,0.062,0.061,0.061,C_HELMET),
+                               (0.145,0.056,0.060,0.045,C_HELMET),
+                               (0.191,0.05,0.053,0.033,C_BOOT_SHELL),
+                               (0.207,0.05,0.041,0.021,C_PACK_DARK)]],boot,20)
         loft([((bx,y,z),w,d,I,c,0) for z,y,w,d,c in [
             (0.034,0.023,0.066,0.125,C_BOOT_SHELL),(0.078,0.009,0.069,0.115,C_BOOT_SHELL),
             (0.116,-0.002,0.064,0.091,C_BOOT_SHELL),(0.149,0.001,0.072,0.078,C_HELMET),
@@ -443,6 +469,8 @@ def build_continuous_skier_mesh(arm_obj):
         for z,y in [(0.096,0.147),(0.104,0.104),(0.144,0.078),(0.176,0.086)]:
             box((bx,y,z),(0.098,0.017,0.018),C_PACK_DARK,boot)
             box((bx+s*0.036,y+0.005,z),(0.045,0.019,0.012),C_METAL,boot)
+        box((bx,-0.087,0.122),(0.046,0.022,0.122),C_GLOVE,boot,0.007,(-0.14,0,0))
+        box((bx,-0.101,0.132),(0.028,0.012,0.052),C_METAL,boot,0.004,(-0.14,0,0))
         box((bx+s*0.065,-0.005,0.106),(0.017,0.034,0.034),C_ACCENT_RED,boot,0.008)
 
     # Sleeve grading follows the two arm bones. Stack folds at the elbow and over the wrist closure.
@@ -473,7 +501,21 @@ def build_continuous_skier_mesh(arm_obj):
             rows.append((p,w,w*1.04,rot,c,b))
         sleeve=garment(rows,pid,32,0.15)
         seam(sleeve,range(1,22),4,pid,0.0024,C_JACKET_SHAD)
-        seam(sleeve,range(4,9),16,pid,0.004)
+        if side == "L":
+            # Bonded pass pocket on the left sleeve. Fit the zipper to the folds before skinning.
+            seam(sleeve,range(13,20),19,pid,0.005,C_PACK_DARK)
+            edge = [sleeve[j][19][0].co.copy() for j in range(13,20)]
+            outward = (edge[1] - sleeve[14][3][0].co).normalized()
+            cord([p+outward*0.004 for p in edge],0.0014,C_WEBBING,pid)
+            slider = edge[1]+outward*0.006
+            direction = (edge[2]-edge[1]).normalized()
+            across = direction.cross(outward).normalized()
+            cord([slider-direction*0.009,slider+direction*0.01],0.006,C_METAL,pid)
+            pull = slider + direction*0.044 + outward*0.006
+            cord([slider, pull-across*0.008, pull+across*0.008, slider],0.0025,C_PACK_DARK,pid)
+            cord([pull-across*0.008,pull+across*0.008],0.004,C_PACK_TEAL,pid)
+        else:
+            seam(sleeve,range(4,9),16,pid,0.004)
         # Bound cuff edge and a rubber pull tab on the wrist closure.
         for idx in (20,21):
             seam_points = [v.co.copy() for v,*_ in sleeve[idx]]
@@ -486,11 +528,18 @@ def build_continuous_skier_mesh(arm_obj):
             p,rot=sleeve_frame(t)
             cuff.append((p,r,r,rot,c,0))
         tab = loft(cuff,pid,32,0.022)
-        for j in [4,5]:
-            edge = [tab[j][k][0].co.copy() for k in range(12)]
-            cord(edge,0.002,C_PACK_DARK,pid)
-        for k in (2,3,4):
-            cord([tab[j][k][0].co.copy() for j in (4,5)],0.002,C_ACCENT_RED,pid)
+        # Sew a double welt into the cuff and inset a small woven pull tab.
+        for j in (4,5):
+            edge = [v.co.copy() for v,*_ in tab[j]]
+            cord(edge+edge[:2],0.0016,C_PACK_DARK,pid)
+        top = 3 if s > 0 else 19
+        for k in range(top-3,top+4):
+            a,b = [tab[j][k][0].co.copy() for j in (4,5)]
+            cord([a,b],0.003,C_GLOVE,pid)
+        for k in (top-1,top,top+1):
+            a,b = [tab[j][k][0].co.copy() for j in (4,5)]
+            offset = (a-sleeve_frame(0.905)[0]).normalized()*0.003
+            cord([a+offset,b+offset],0.0016,C_ACCENT_RED,pid)
 
         # Rigid glove in pole space. The leather fingers curl around a 34 mm grip.
         hand=pid+2
@@ -507,25 +556,45 @@ def build_continuous_skier_mesh(arm_obj):
                              (0.009,0.029,0,0.020,0.061,C_LEATHER),
                              (0.022,0.025,0,0.013,0.050,C_PALM)]:
             palm.append((local(x,y,z),w,h,Matrix.Rotation(-math.pi/2,3,"X"),c,0))
-        loft(palm,hand,24,0.036)
-        cord([local(-0.026,-0.055,-0.017),local(-0.02,-0.045,0.015),
-              local(-0.008,-0.033,0.037),local(0.015,-0.026,0.043),local(0.037,-0.012,0.042)],
-             0.0024,C_PALM,hand)
+        loft(palm,hand,28,0.059)
+        # The padded panel wraps around the heel of the hand and tapers towards the index finger.
+        panel = [local(x,y,z) for x,y,z in [(-0.027,-0.056,-0.014),(-0.023,-0.051,0.012),
+                 (-0.012,-0.039,0.037),(0.009,-0.024,0.047),(0.031,-0.016,0.046)]]
+        cord(panel,0.004,C_PALM,hand)
+        for a,b in zip(panel,panel[1:]):
+            for k in range(3):
+                lift=Vector((0,-0.0034,0.002))
+                cord([a.lerp(b,k/3)+lift,a.lerp(b,(k+0.64)/3)+lift],0.00085,C_STITCH,hand)
         for j,z in enumerate((0.042,0.014,-0.014,-0.041)):
             points=[local(x,y,z+dz) for x,y,dz in [(0.033,-0.012,-0.008),(0.036,0.014,0),
                     (0.02,0.031,0),(0,0.035,0),(-0.022,0.026,-0.003),
                     (-0.033,0.008,-0.005),(-0.029,-0.003,-0.006)]]
-            cord(points,0.016 if j<3 else 0.014,C_LEATHER,hand)
+            cord(points,0.016 if j<3 else 0.014,C_PALM,hand)
+            cord(points[:5],0.0168 if j<3 else 0.0148,C_LEATHER,hand)
             cord([local(0.044,-0.009,z-0.008),local(0.047,0.013,z),local(0.035,0.027,z)],
                  0.003,C_PALM,hand)
         cord([local(-0.011,-0.062,-0.027),local(-0.026,-0.047,0.002),local(-0.036,-0.032,0.025),
               local(-0.038,-0.004,0.031),local(-0.033,0.017,0.021)],0.022,C_LEATHER,hand)
         cord([local(-0.044,-0.043,0.006),local(-0.056,-0.023,0.026),local(-0.058,0,0.033),
               local(-0.048,0.016,0.024)],0.003,C_PALM,hand)
-        cord([local(-0.015,-0.01,0.071),local(-0.046,-0.039,0.064),local(-0.055,-0.084,0.012),
-              local(-0.04,-0.113,-0.056),local(0.014,-0.119,-0.105),
-              local(0.065,-0.071,-0.055),local(0.066,-0.034,0.042),local(0.012,0,0.071)],
-             0.0035,C_GLOVE,hand,1.85)
+        # Flat straps sweep back along the glove and tuck underneath the wrist.
+        for flank in (-1,1):
+            strap=[]
+            for x,y,z,angle in [(0.009,-0.009,0.070,0.0),(0.017,-0.023,0.068,0.24),
+                                (0.035,-0.034,0.048,0.83),(0.047,-0.045,0.021,1.25),
+                                (0.050,-0.062,-0.013,1.42),(0.046,-0.088,-0.046,1.57),
+                                (0.027,-0.105,-0.076,2.04),(0,-0.101,-0.091,2.43)]:
+                across = Vector((s*flank*math.cos(angle), -math.sin(angle), 0))
+                strap.append((local(x*flank,y,z),across))
+            rings=[]
+            for j,(point,across) in enumerate(strap):
+                tangent = (strap[min(len(strap)-1,j+1)][0]-strap[max(0,j-1)][0]).normalized()
+                normal = tangent.cross(across).normalized()
+                frame = Matrix((normal.cross(tangent),normal,tangent)).transposed()
+                rings.append((point,0.0095,0.0023,frame,C_PACK_DARK,0))
+            web = loft(rings,hand,12)
+            seam(web,range(1,7),0,hand,0.0013,C_WEBBING)
+            seam(web,range(1,7),6,hand,0.0013,C_WEBBING)
 
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.normal_update()
@@ -738,6 +807,10 @@ def build_freeride_ski():
     add_binding_part((0, 0.195, 0.042), (0.080, 0.090, 0.036), 0.008, C_BOOT_SHELL)
     add_binding_part((0, 0.185, 0.045), (0.094, 0.042, 0.018), 0.004, C_METAL)
     add_binding_part((0, -0.155, 0.056), (0.072, 0.114, 0.062), 0.010, C_PACK_DARK)
+    for side in (-1,1):
+        add_binding_part((side*0.045, 0.202, 0.053), (0.022,0.077,0.043), 0.006, C_PACK_DARK)
+        add_binding_part((side*0.043,-0.125, 0.059), (0.013,0.112,0.018), 0.005, C_METAL)
+    add_binding_part((0,-0.197,0.075), (0.070,0.044,0.053),0.008,C_BOOT_SHELL)
     add_binding_part((0, -0.175, 0.082), (0.058, 0.052, 0.020), 0.004, C_ACCENT_RED)
 
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
@@ -765,7 +838,11 @@ def build_freeride_pole():
     I = Matrix.Identity(3)
 
     pole = [
-        ((0, 0,  0.082), 0.013, 0.014, I, C_ACCENT_RED, 0.0),
+        ((0, 0,  0.083), 0.005, 0.005, I, C_METAL, 0.0),
+        ((0, 0,  0.083), 0.007, 0.007, I, C_GLOVE, 0.0),
+        ((0, 0,  0.083), 0.016, 0.016, I, C_GLOVE, 0.0),
+        ((0, 0,  0.082), 0.017, 0.017, I, C_ACCENT_RED, 0.0),
+        ((0, 0,  0.082), 0.020, 0.020, I, C_ACCENT_RED, 0.0),
         ((0, 0,  0.081), 0.022, 0.023, I, C_GLOVE, 0.0),
         ((0, 0,  0.078), 0.025, 0.025, I, C_GLOVE, 0.0),
         ((0, 0,  0.069), 0.025, 0.025, I, C_WEBBING, 0.0),
@@ -783,6 +860,9 @@ def build_freeride_pole():
         ((0, 0, -1.140), 0.003, 0.003, I, C_METAL, 0.0),
     ]
     add_organic_tube(bm, pole, col, uv, segments=24, cap_start=True, cap_end=True)
+    for z in (0.050,0.044,0.038):
+        add_organic_tube(bm,[((0,0,z+dz),r,r,I,C_WEBBING,0) for dz,r in
+                         [(0,0.017),(0.002,0.019),(0.004,0.017)]],col,uv,segments=20)
     basket = [
         ((0, 0, -1.015), 0.012, 0.012, I, C_PACK_DARK, 0.0),
         ((0, 0, -1.028), 0.054, 0.054, I, C_PACK_DARK, 0.0),

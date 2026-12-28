@@ -90,6 +90,9 @@ namespace Backcountry.Tests
             InputSystem.QueueStateEvent(pad, new GamepadState { rightTrigger = 1 });
             yield return new WaitForSeconds(3f);
             Assert.Greater(run.Motor.Speed, 4f);
+            InputSystem.QueueStateEvent(pad, new GamepadState { rightTrigger = 1, leftStick = Vector2.right });
+            yield return new WaitForSeconds(0.45f);
+            Assert.Greater(run.Motor.Edge, 0.7f);
             var rig = run.transform.Find("Skier");
             var bones = rig.GetComponentsInChildren<Transform>();
             var head = System.Array.Find(bones, t => t.name == "Head");
@@ -98,6 +101,8 @@ namespace Backcountry.Tests
             {
                 var wrist = System.Array.Find(bones, t => t.name == "Hand_" + side);
                 var pole = rig.Find("Pole_" + side);
+                var basket = pole.position - pole.up * 1.035f;
+                Assert.Greater(basket.y, run.MainSnow.Height(basket.x, basket.z));
                 Assert.That(Vector3.Distance(wrist.position, pole.position), Is.InRange(0.08f, 0.09f));
             }
         }

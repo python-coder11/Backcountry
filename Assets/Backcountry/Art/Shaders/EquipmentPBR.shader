@@ -82,9 +82,11 @@ Shader "Backcountry/EquipmentPBR"
                     else
                     {
                         // Finer, irregular leather grain on the palm and the grip.
-                        half grain = BackcountryNoise(p.uv * 155.0) - 0.5;
-                        albedo *= 1.0 + grain * strength * 0.26;
-                        roughness += grain * 0.2;
+                        half grain = BackcountryNoise(p.uv * 105.0) - 0.5;
+                        half wear = BackcountryNoise(p.uv * 12.0) - 0.5;
+                        albedo *= 1.0 + (grain * 0.32 + wear * 0.19) * strength;
+                        relief += half2(grain, wear) * 0.17;
+                        roughness += grain * 0.24 + wear * 0.12;
                     }
                     N = normalize(N + (T * relief.x + B * relief.y) * strength);
                 }
@@ -103,7 +105,8 @@ Shader "Backcountry/EquipmentPBR"
 
                 // Crisp alpine sky reflection on glossy iridium goggles, helmet & skis
                 half3 R = reflect(-V, N);
-                half3 envRefl = EvaluateAlpineSky(R, L) * pow(1.0 - saturate(dot(N, V)), 2.8) * smoothness * 0.52;
+                half3 sky = EvaluateAlpineSky(R, L);
+                half3 envRefl = sky * pow(1.0 - saturate(dot(N, V)), 2.8) * smoothness * 0.52;
                 // Microfiber Gore-Tex cloth grazing rim sheen (especially backlit by low alpine sun!)
                 half rim = pow(1.0 - saturate(dot(N, V)), 3.2);
                 half sunRim = rim * (0.35 + 0.65 * pow(saturate(dot(V, -L)), 2.0)) * (1.0 - smoothness) * shadow;
@@ -121,7 +124,9 @@ Shader "Backcountry/EquipmentPBR"
                     half elevation = saturate(R.y * 0.72 + 0.54);
                     half3 tint = lerp(half3(0.52,0.018,0.07), half3(1.0,0.49,0.055), elevation);
                     half3 snow = lerp(half3(0.16,0.18,0.3), half3(1.6,1.74,2.0), elevation);
-                    half3 mirror = lerp(snow, EvaluateAlpineSky(R,L), smoothstep(-0.02,0.04,R.y));
+                    half ridge = 0.08 + 0.18 * BackcountryFbm(R.xz * 8.0);
+                    half3 mirror = lerp(snow, sky, smoothstep(ridge - 0.035, ridge + 0.035, R.y));
+                    mirror *= 0.38 + 0.62 * smoothstep(0.0, 0.085, abs(R.y - ridge));
                     rgb = tint * mirror * 1.8 + spec * sunColor;
                 }
                 rgb = ApplyAlpineAtmosphere(rgb, p.world, L);

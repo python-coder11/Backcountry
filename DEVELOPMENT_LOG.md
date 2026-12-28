@@ -215,3 +215,11 @@ Rebuilt the model on the existing armature with a shaped storm shell and hood, s
 - `Tools/unity.sh profile` at 1280 × 720 measured 59.77 fps first person (16.99 ms p95) and 59.78 fps chase (16.97 ms p95) over 900 frames each.
 
 Clothing deforms with the skeleton. The folds and snow flecks are authored, with no real-time cloth or snow accumulation. Pole plants are posed and can intersect uneven snow. Long thermal runs, extreme free-look positions and physical controller comfort remain unverified.
+
+### Second skier pass (#3)
+
+Reworked the leather glove panels, stitching, flat wrist loops, sleeve pocket, fine folds and pole grips for close camera angles. Reshaped the boots and bindings, added the chest buckle and helmet vents, and varied the snow pattern between ski edges. The mirrored lens uses a procedural ridge. During alpine turns the hands now lead the edge change and pole sweep responds to wrist height over the local snow plane. The moving rig test checks both basket heights against sampled snow in a hard right turn.
+
+On Apple M5 Metal, `Tools/unity.sh verify` passed 18 Edit Mode tests, five Play Mode tests, the signed arm64 build, ten smoke frames and all 1,200 replay ticks. All 18 scenic checkpoints passed. Reviewed the smoke sheet, matched look-down and carve frames, and checked the skier in motion from both perspectives. The 900-frame profiles at 1280 × 720 averaged 59.74 fps in each camera. First person measured 17.05 ms p95 and chase measured 17.08 ms p95.
+
+The separate 1080p preview uses supersampled captures at 30 fps. It does not measure live performance. The pole correction approximates the slope under the skis and can still miss sharp bumps. Cloth wrinkles and powder patterns remain fixed to the gear. No sustained thermal or hands-on controller test.
