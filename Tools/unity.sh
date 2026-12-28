@@ -1,0 +1,44 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+version=$(awk '/^m_EditorVersion:/ {print $2}' ProjectSettings/ProjectVersion.txt)
+unity=${UNITY:-"/Applications/Unity/Hub/Editor/$version/Unity.app/Contents/MacOS/Unity"}
+mkdir -p Logs TestResults Builds Captures
+
+editor() {
+    local log="$PWD/Logs/$1.log"
+    shift
+    "$unity" -batchmode -projectPath "$PWD" -logFile "$log" "$@" || {
+        tail -80 "$log" >&2
+        return 1
+    }
+}
+
+test_skiing() {
+    editor test -nographics -runTests -testPlatform EditMode -testResults "$PWD/TestResults/edit.xml"
+    head -2 TestResults/edit.xml
+    grep -q '<test-run .*result="Passed"' TestResults/edit.xml
+}
+
+build_mac() {
+    editor build -quit -executeMethod Backcountry.Editor.MacBuild.Run
+    file Builds/Backcountry.app/Contents/MacOS/Backcountry
+}
+
+capture_run() {
+    local player=Builds/Backcountry.app/Contents/MacOS/Backcountry
+    "$player" -screen-fullscreen 0 -screen-width 1280 -screen-height 720 \
+        -logFile "$PWD/Logs/capture.log" -backcountryCapture "$PWD/Captures" > Logs/player-startup.log
+    grep -E '^Capture [0-9]|^SMOKE' Logs/capture.log
+    grep -q '^SMOKE PASSED' Logs/capture.log
+}
+
+case "${1:-}" in
+    import) editor import -nographics -quit ;;
+    test) test_skiing ;;
+    build) build_mac ;;
+    capture) capture_run ;;
+    review) python3 Tools/review.py ;;
+    verify) test_skiing; build_mac; capture_run; python3 Tools/review.py ;;
+    *) echo 'Usage: Tools/unity.sh import|test|build|capture|review|verify' >&2; exit 2 ;;
+esac
