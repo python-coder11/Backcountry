@@ -2,6 +2,7 @@ Shader "Backcountry/EquipmentPBR"
 {
     Properties
     {
+        _ShellDetail ("Outerwear detail", 2D) = "gray" {}
         _FabricNoise ("Micro Weave Normal", 2D) = "bump" {}
     }
     SubShader
@@ -19,12 +20,14 @@ Shader "Backcountry/EquipmentPBR"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Atmosphere.hlsl"
 
+            TEXTURE2D(_ShellDetail); SAMPLER(sampler_ShellDetail);
             TEXTURE2D(_FabricNoise); SAMPLER(sampler_FabricNoise);
 
             struct Vertex
             {
                 float4 pos : POSITION;
                 float3 normal : NORMAL;
+                float4 tangent : TANGENT;
                 float2 uv : TEXCOORD0;
                 half4 color : COLOR; // RGB = albedo, A = smoothness (0.18 matte Gore-Tex .. 0.94 iridium lens)
             };
@@ -35,6 +38,7 @@ Shader "Backcountry/EquipmentPBR"
                 float3 world : TEXCOORD0;
                 half3 normal : TEXCOORD1;
                 float2 uv : TEXCOORD2;
+                half4 tangent : TEXCOORD3;
                 half4 color : COLOR;
             };
 
@@ -45,6 +49,7 @@ Shader "Backcountry/EquipmentPBR"
                 o.pos = TransformWorldToHClip(o.world);
                 o.normal = TransformObjectToWorldNormal(v.normal);
                 o.uv = v.uv;
+                o.tangent = half4(TransformObjectToWorldDir(v.tangent.xyz), v.tangent.w * GetOddNegativeScale());
                 o.color = v.color;
                 return o;
             }
@@ -56,20 +61,38 @@ Shader "Backcountry/EquipmentPBR"
                 half3 V = half3(toCam / max(dist, 1e-4));
                 half3 N = normalize(p.normal);
 
-                // Subtle micro Gore-Tex fabric weave on matte apparel (using real CC0 Poly Haven fabric normal!)
-                half smoothness = saturate(p.color.a > 0.01 ? p.color.a : 0.30);
-                half roughness = saturate(1.0 - smoothness);
-                if (smoothness < 0.55 && dist < 18.0)
+                half smoothness = saturate(p.color.a);
+                half roughness = 1.0 - smoothness;
+                half3 albedo = p.color.rgb;
+                // Read the linear RGB weave in the garment's tangent frame, including mirrored sleeves.
+                if (smoothness < 0.41 && dist < 10.0)
                 {
-                    half3 fn = SAMPLE_TEXTURE2D(_FabricNoise, sampler_FabricNoise, p.uv * 12.0).xyz * 2.0 - 1.0;
-                    N = normalize(N + fn * 0.14 * (1.0 - dist / 18.0));
+                    half3 T = p.tangent.xyz;
+                    half3 B = cross(N,T) * p.tangent.w;
+                    half2 weave = SAMPLE_TEXTURE2D(_FabricNoise, sampler_FabricNoise, p.uv * 1.8).rg * 2.0 - 1.0;
+                    half strength = saturate(1.0 - dist * 0.1);
+                    half2 relief = weave * 0.46;
+                    if (smoothness < 0.31)
+                    {
+                        half4 shell = SAMPLE_TEXTURE2D(_ShellDetail, sampler_ShellDetail, p.uv);
+                        relief += (shell.rg * 2.0 - 1.0) * 0.82;
+                        albedo *= shell.b * 1.42;
+                        albedo = lerp(albedo, half3(0.8,0.88,1.0), shell.a * saturate(N.y));
+                    }
+                    else
+                    {
+                        // Finer, irregular leather grain on the palm and the grip.
+                        half grain = BackcountryNoise(p.uv * 155.0) - 0.5;
+                        albedo *= 1.0 + grain * strength * 0.26;
+                        roughness += grain * 0.2;
+                    }
+                    N = normalize(N + (T * relief.x + B * relief.y) * strength);
                 }
 
                 Light sun = GetMainLight(TransformWorldToShadowCoord(p.world));
                 half3 L = normalize(sun.direction);
                 half shadow = lerp(sun.shadowAttenuation, 1.0, saturate((dist - 195.0) / 45.0));
 
-                half3 albedo = p.color.rgb;
                 half metallic = smoothstep(0.80, 0.92, smoothness) * 0.72;
                 half3 f0 = lerp(half3(0.04, 0.04, 0.04), albedo * 1.15, metallic);
                 half3 diffAlbedo = albedo * (1.0 - metallic);
@@ -92,6 +115,15 @@ Shader "Backcountry/EquipmentPBR"
                           + envRefl * lerp(half3(0.6, 0.65, 0.72), albedo, metallic)
                           + sunColor * albedo * sunRim * 0.35;
 
+                // Mirrored shield reflects the sky and snow with an amber to rose coating.
+                if (smoothness > 0.90)
+                {
+                    half elevation = saturate(R.y * 0.72 + 0.54);
+                    half3 tint = lerp(half3(0.52,0.018,0.07), half3(1.0,0.49,0.055), elevation);
+                    half3 snow = lerp(half3(0.16,0.18,0.3), half3(1.6,1.74,2.0), elevation);
+                    half3 mirror = lerp(snow, EvaluateAlpineSky(R,L), smoothstep(-0.02,0.04,R.y));
+                    rgb = tint * mirror * 1.8 + spec * sunColor;
+                }
                 rgb = ApplyAlpineAtmosphere(rgb, p.world, L);
                 return half4(rgb, 1.0);
             }

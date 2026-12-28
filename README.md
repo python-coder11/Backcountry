@@ -10,6 +10,8 @@ An open-mountain **first-person-primary** alpine skiing and backcountry explorat
 
 ![Third-person carving across Juniper Massif](Documentation/JuniperRidge.png)
 
+The skier uses one pose in both views. Press **H** for a clear view, hold **W** to tuck, and steer with **A** or **D**. Drag down with the right mouse button to see the gloves and ski edges. Press **C** and scroll in for a closer look at the skier.
+
 ## Play
 
 On the development Mac, open [Backcountry.app](Builds/Backcountry.app) in Finder. The build stays local. On a fresh checkout, install Git LFS and Unity **6000.7.1f1** with Mac Build Support, then run the following from the repository root:
@@ -59,8 +61,8 @@ Press **T** to enter the test area, **]** to select Moderate, and **F2** to open
 
 Close the project in the editor before using batch mode. With a logged-in graphical Mac session:
 
-- `Tools/unity.sh verify` runs all 18 Edit Mode and 4 Play Mode tests, builds the strict arm64 Mac player, plays the 10-frame scripted smoke run + Physics Lab trace check, and assembles [Captures/review.jpg](Captures/review.jpg).
-- `Tools/unity.sh scenic` runs an automated 12-frame v0.4 visual QA tour covering the Main Menu, Mountain Selection topographic map, Settings, First-Person Summit/Carve/Look-Down/Glades, Pause Menu, West Cirque Bowl, Timberline Cut, Ski Touring, and On-Foot Bootpacking.
+- `Tools/unity.sh verify` runs all 18 Edit Mode and 5 Play Mode tests, builds the strict arm64 Mac player, plays the 10-frame scripted smoke run + Physics Lab trace check, and assembles [Captures/review.jpg](Captures/review.jpg).
+- `Tools/unity.sh scenic` runs an automated 18-frame visual QA tour covering the Main Menu, Mountain Selection topographic map, Settings, First-Person Summit/Carve/Look-Down/Glades, Pause Menu, West Cirque Bowl, Timberline Cut, Ski Touring, On-Foot Bootpacking, and a HUD-free skier sequence through a carve, jump, landing, and orbit.
 - `Tools/unity.sh profile` measures real-time Metal frame intervals on Apple Silicon (chase + first-person).
 
 See [verification notes](Documentation/Verification.md) for individual commands and review criteria.

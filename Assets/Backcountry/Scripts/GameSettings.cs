@@ -203,7 +203,7 @@ namespace Backcountry
                 if (volume.sharedProfile.TryGet<MotionBlur>(out var mb))
                 {
                     float mbIntensity = motionBlur switch {
-                        (int)MotionBlurChoice.Low => 0.18f,
+                        (int)MotionBlurChoice.Low => 0.075f,
                         (int)MotionBlurChoice.Medium => 0.34f,
                         (int)MotionBlurChoice.High => 0.52f,
                         _ => 0f

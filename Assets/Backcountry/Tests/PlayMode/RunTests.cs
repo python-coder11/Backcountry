@@ -84,6 +84,25 @@ namespace Backcountry.Tests
         }
 
         [UnityTest]
+        public IEnumerator GoggleCameraAndPoleGripsStayWithMovingRig()
+        {
+            run.ApplyPerspective(true);
+            InputSystem.QueueStateEvent(pad, new GamepadState { rightTrigger = 1 });
+            yield return new WaitForSeconds(3f);
+            Assert.Greater(run.Motor.Speed, 4f);
+            var rig = run.transform.Find("Skier");
+            var bones = rig.GetComponentsInChildren<Transform>();
+            var head = System.Array.Find(bones, t => t.name == "Head");
+            Assert.Less(Vector3.Distance(head.position, run.chase.transform.position), 0.21f);
+            foreach (var side in new[] { "L", "R" })
+            {
+                var wrist = System.Array.Find(bones, t => t.name == "Hand_" + side);
+                var pole = rig.Find("Pole_" + side);
+                Assert.That(Vector3.Distance(wrist.position, pole.position), Is.InRange(0.08f, 0.09f));
+            }
+        }
+
+        [UnityTest]
         public IEnumerator SeededTrunkStopsRun()
         {
             run.Motor.Reset(-103.6993f, -30.5595f);

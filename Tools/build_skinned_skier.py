@@ -1,17 +1,6 @@
 #!/usr/bin/env python3
-"""Blender 5.3 headless continuous-mesh rigged humanoid alpine skier & freeride equipment builder.
-
-Builds a realistic, anatomically proportioned, continuous skinned humanoid freeride skier:
-  - Athletic V-tapered Gore-Tex shell jacket (burnt-crimson/rust with charcoal reinforcement panels,
-    tailored waist, cloth creases, collar & dropped storm hood)
-  - Detailed matte charcoal + alpine teal Cordura backcountry pack with straps & hipbelt
-  - Baggy articulated charcoal snow pants with natural knee folds & gaiter cuffs over 4-buckle boots
-  - Realistic matte-black alpine freeride helmet, wide strap, curved amber-iridium frameless goggles
-  - Bound to a clean 19-bone Unity-ready Armature (exported with axis_forward="-Z", axis_up="Y"
-    so Blender +Y maps cleanly to Unity +Z forward and -X/+X map strictly to Left/Right!)
-
-Also builds high-detail UV-mapped freeride skis (with outward-recalculated normals so the vibrant
-orange-chevron topsheet graphic shines in both 1st-person and chase views) and freeride poles.
+"""Build Backcountry's skinned skier and equipment in Blender 5.3.
+Blender +Y faces the downhill line. Leave the armature unbaked for SkierView.
 """
 import math
 from pathlib import Path
@@ -20,6 +9,7 @@ import bmesh
 import bpy
 import numpy as np
 from mathutils import Euler, Matrix, Vector
+from mathutils.bvhtree import BVHTree
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT_DIR = ROOT / "Assets/Backcountry/Art/Models/Skier"
@@ -31,54 +21,34 @@ PREVIEW_PATH.parent.mkdir(parents=True, exist_ok=True)
 
 
 def generate_ski_topsheet_texture():
-    """Create a vibrant, crisp modern freeride ski topsheet graphic (512x1024)."""
-    w, h = 512, 1024
-    ys, xs = np.meshgrid(np.linspace(0, 1, h, dtype=np.float32),
-                         np.linspace(0, 1, w, dtype=np.float32), indexing="ij")
+    """Alpine contour print, layered ridges and a small split summit mark."""
+    w, h = 256, 2048
+    y, x = np.mgrid[0:1:h*1j, -0.5:0.5:w*1j]
     rgba = np.ones((h, w, 4), dtype=np.float32)
-
-    # Matte charcoal-graphite midsection
-    rgba[:, :, 0] = 0.09
-    rgba[:, :, 1] = 0.11
-    rgba[:, :, 2] = 0.14
-
-    stripe = ((np.arange(h) // 4) % 2 == 0).astype(np.float32)[:, None] * 0.022
-    rgba[:, :, :3] += stripe[:, :, None]
-
-    # Deep alpine teal tail section with bold orange tail tip
-    tail_m = ys < 0.30
-    rgba[tail_m, 0] = 0.06
-    rgba[tail_m, 1] = 0.28
-    rgba[tail_m, 2] = 0.34
-    tail_tip = ys < 0.09
-    rgba[tail_tip, :3] = (0.95, 0.38, 0.06)
-
-    # Bold luminous amber-orange freeride nose shovel (ys > 0.66 — iconic in 1st-person like Ref #1 & #5!)
-    tip_m = ys > 0.66
-    t_tip = np.clip((ys - 0.66) / 0.34, 0.0, 1.0)
-    rgba[:, :, 0] = np.where(tip_m, 0.96, rgba[:, :, 0])
-    rgba[:, :, 1] = np.where(tip_m, 0.36 + 0.36 * t_tip, rgba[:, :, 1])
-    rgba[:, :, 2] = np.where(tip_m, 0.05, rgba[:, :, 2])
-
-    # Crisp diagonal racing stripes across mid-shovel
-    diag = ys - 0.14 * xs
-    s1 = (diag > 0.59) & (diag < 0.65)
-    s2 = (diag > 0.65) & (diag < 0.68)
-    rgba[s1, :3] = (0.06, 0.08, 0.10)
-    rgba[s2, :3] = (0.96, 0.97, 0.99)
-
-    # Sharp mountain-peak chevron emblem on shovel
-    cx = np.abs(xs - 0.5)
-    peak_outer = (ys > 0.76) & (ys < 0.91 - cx * 0.52)
-    peak_inner = (ys > 0.785) & (ys < 0.885 - cx * 0.52)
-    peak_core  = (ys > 0.785) & (ys < 0.845 - cx * 0.52)
-    rgba[peak_outer, :3] = (0.06, 0.08, 0.10)
-    rgba[peak_inner, :3] = (0.96, 0.97, 0.99)
-    rgba[peak_core,  :3] = (0.94, 0.38, 0.06)
-
-    # Bright brushed-steel edge borders
-    edge_m = (xs < 0.055) | (xs > 0.945)
-    rgba[edge_m, :3] = (0.78, 0.82, 0.86)
+    rgb = rgba[:, :, :3]
+    ink, ice, ember = (0.055, 0.105, 0.16), (0.87, 0.94, 0.89), (0.98, 0.29, 0.08)
+    rgb[:] = ink
+    rgb[y > 0.70] = (0.13, 0.35, 0.42)
+    rgb[y > 0.78] = (0.38, 0.65, 0.68)
+    rgb[y > 0.835] = ice
+    rgb[y > 0.906] = ember
+    for i, (base, color) in enumerate([(0.85, ice), (0.826, (0.38, 0.65, 0.68)),
+                                        (0.80, (0.13, 0.35, 0.42)), (0.761, ink)]):
+        ridge = base + 0.023*np.cos(x*6 + 4*i) + 0.009*np.sin(x*17 + i) + 0.004*np.cos(x*49)
+        rgb[(y > 0.67) & (y < ridge)] = color
+    contours = np.sin(x*4.7 + y*65) + np.cos(92*y) + 0.45*np.sin(x*9 - y*32)
+    rgb[(contours*4 % 1 < 0.12) & (y < 0.90)] += 0.12
+    rgb[y < 0.095] = ember
+    rgb[(y > 0.1) & (y < 0.106)] = ice
+    for base in (0.935, 0.139):
+        peak = y - base + abs(x)*0.092
+        rgb[(peak > 0) & (peak < 0.010) & (abs(x) < 0.255)] = ice
+    rgb[y > 0.985] = ink
+    rgb[np.abs(x) > 0.475] = ink
+    rng = np.random.default_rng(38)
+    rgb += rng.normal(0, 0.021, (h, w, 1))
+    rgb[rng.random((h, w)) < (0.08 * (abs(x)*2)**12)] = ice
+    np.clip(rgb, 0, 1, out=rgb)
 
     img = bpy.data.images.new("SkiTopsheetGen", width=w, height=h, alpha=False)
     img.pixels.foreach_set(rgba.ravel())
@@ -90,25 +60,70 @@ def generate_ski_topsheet_texture():
     print(f"Wrote {path.name}")
 
 
+def generate_shell_map():
+    """Linear RG tangent relief, B fabric shade and A snow flecks on the outerwear UVs."""
+    size = 1024
+    y, x = np.mgrid[0:size, 0:size].astype(np.float32)/size
+    rng = np.random.default_rng(86)
+    height = np.zeros_like(x)
+    shade = np.ones_like(x)
+    # Short, oblique creases gather around the elbows, knees and closures.
+    for _ in range(105):
+        u = rng.uniform()
+        v = rng.choice([0.24,0.49,0.77,0.91])+rng.normal(0,0.062)
+        span = rng.uniform(0.035,0.145)
+        width = rng.uniform(0.002,0.012)
+        dx = (x-u+0.5)%1-0.5
+        dy = y-v+dx*rng.uniform(-0.6,0.6)+dx*dx*rng.uniform(-1.9,1.9)
+        valley = np.exp(-((dx/span)**2+(dy/width)**2))
+        height -= valley*width*0.6
+        shade -= valley*0.17
+
+    # Ripstop grid with taped seams and twin rows of topstitching.
+    shade -= 0.065*((x*80%1 < 0.1) | (y*96%1 < 0.1))
+    for d, along in [((x+0.11)%0.5-0.25,y), (y-0.859,x), (y-0.165,x)]:
+        tape = np.abs(d)<0.011
+        stitch = (np.abs(np.abs(d)-0.007)<0.0013) & (along*95%1 < 0.67)
+        height += tape*0.0009 + stitch*0.0007
+        shade -= tape*0.23
+        shade += stitch*0.36
+    dy, dx = np.gradient(height*size)
+    snow = rng.random(x.shape) > 0.993
+    snow = snow & (np.sin(45*x+20*y)+np.cos(62*y)>0.34)
+    flakes = snow*0.75 + (np.roll(snow,1,axis=0).astype(float)+np.roll(snow,1,axis=1))*0.38
+    rgba = np.stack((0.5-dx*0.5,0.5-dy*0.5,shade*0.73,flakes),axis=-1).astype(np.float32)
+    img = bpy.data.images.new("ShellDetail",width=size,height=size,alpha=True)
+    img.colorspace_settings.name = 'Non-Color'
+    img.alpha_mode = 'CHANNEL_PACKED'
+    img.pixels.foreach_set(np.clip(rgba,0,1).ravel())
+    img.filepath_raw = str(TEX_DIR / "ShellDetail.png")
+    img.file_format = "PNG"
+    img.save()
+    bpy.data.images.remove(img)
+
+
 def clear_scene():
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
 
-# Realistic technical alpine freeride outerwear palette (Ref #3, #5, #6, #7!)
-C_JACKET_MAIN = (0.70, 0.17, 0.06, 0.22)   # Vibrant burnt-orange/rust Gore-Tex shell (Ref #3 & #5!)
-C_JACKET_SHAD = (0.52, 0.11, 0.04, 0.20)   # Darker storm-flap / seam panels
-C_JACKET_DARK = (0.07, 0.09, 0.11, 0.22)   # Matte charcoal reinforced shoulders, collar & cuffs
-C_PANTS_DARK  = (0.08, 0.10, 0.12, 0.22)   # Deep graphite-charcoal insulated snow pants
-C_PANTS_KNEE  = (0.11, 0.13, 0.15, 0.25)   # Articulated reinforced knee & scuff cuffs
-C_PACK_TEAL   = (0.06, 0.36, 0.42, 0.30)   # Distinct alpine teal Cordura pack body (Ref #5!)
+# Vertex RGB encodes colour. Alpha sets smoothness and selects material detail in EquipmentPBR.
+C_JACKET_MAIN = (0.82, 0.105, 0.035, 0.22)
+C_JACKET_SHAD = (0.42, 0.055, 0.025, 0.20)   # Darker storm-flap / seam panels
+C_JACKET_DARK = (0.055, 0.102, 0.14, 0.22)   # Matte charcoal reinforced shoulders, collar & cuffs
+C_PANTS_DARK  = (0.105, 0.151, 0.175, 0.22)   # Deep graphite-charcoal insulated snow pants
+C_PANTS_KNEE  = (0.07, 0.115, 0.155, 0.25)   # Articulated reinforced knee & scuff cuffs
+C_PACK_TEAL   = (0.09, 0.42, 0.44, 0.30)
 C_PACK_DARK   = (0.05, 0.06, 0.08, 0.26)   # Matte black pack panels, lid & harness straps
 C_ACCENT_RED  = (0.90, 0.26, 0.06, 0.44)   # Avalanche pull-tab / pack accent strap
-C_HELMET      = (0.07, 0.08, 0.10, 0.44)   # Matte-satin black freeride helmet
+C_HELMET      = (0.81, 0.84, 0.78, 0.44)
 C_GOGGLE_LENS = (0.92, 0.48, 0.09, 0.94)   # Reflective curved amber-gold iridium goggle lens
 C_BALACLAVA   = (0.05, 0.06, 0.07, 0.16)   # Matte merino balaclava
 C_GLOVE       = (0.07, 0.08, 0.09, 0.36)   # Black leather freeride gloves
 C_BOOT_SHELL  = (0.11, 0.13, 0.17, 0.56)   # Molded alpine touring boot shell
 C_BOOT_ACCENT = (0.86, 0.30, 0.06, 0.54)   # Boot power strap
+C_LEATHER = (0.63, 0.33, 0.13, 0.38)
+C_PALM = (0.43, 0.23, 0.10, 0.32)
+C_WEBBING = (0.14, 0.16, 0.17, 0.24)
 C_METAL       = (0.78, 0.82, 0.86, 0.86)   # Buckles & binding steel
 
 
@@ -244,216 +259,304 @@ def build_armature():
 
 
 def build_continuous_skier_mesh(arm_obj):
-    """Sculpt an athletic, tailored-yet-relaxed technical Gore-Tex freeride skier with real outerwear
-    structure: V-tapered broad shoulders, cinched waist with subtle creases, flared powder-skirt hem,
-    dropped storm hood, detailed teal/black backcountry pack, baggy articulated snow pants,
-    realistic helmet + frameless iridium goggles, and strong insulated jacket sleeves.
-    """
+    """Build garments in bind pose and weight them to the shared skeleton."""
     bm = bmesh.new()
     col = bm.loops.layers.color.new("Color")
     uv = bm.loops.layers.uv.new("UVMap")
     part_layer = bm.verts.layers.int.new("PartID")
     I = Matrix.Identity(3)
 
-    # 1. ATHLETIC V-TAPERED GORE-TEX FREERIDE JACKET (PartID 0 -> Hips/Spine/Chest/Neck)
-    # Real jacket silhouette: slight flare at powder-skirt hem, cinched athletic waist, broad shoulders!
-    jacket_rings = [
-        ((0, -0.004, 0.875), 0.214, 0.156, I, C_JACKET_DARK, 0.10), # Dark reinforced storm-skirt hem draping cleanly over pants
-        ((0, -0.002, 0.935), 0.204, 0.148, I, C_JACKET_MAIN, 0.12), # Hip drape
-        ((0,  0.002, 1.015), 0.180, 0.130, I, C_JACKET_SHAD, 0.14), # Subtle waist cinch crease!
-        ((0,  0.006, 1.110), 0.186, 0.136, I, C_JACKET_MAIN, 0.14), # Mid torso
-        ((0,  0.010, 1.220), 0.210, 0.146, I, C_JACKET_MAIN, 0.16), # Expanding lats/ribcage
-        ((0,  0.012, 1.335), 0.232, 0.150, I, C_JACKET_MAIN, 0.18), # Broad athletic upper chest
-        ((0,  0.006, 1.420), 0.238, 0.138, I, C_JACKET_DARK, 0.18), # Charcoal Gore-Tex shoulder yoke
-        ((0,  0.002, 1.475), 0.172, 0.114, I, C_JACKET_DARK, 0.14), # Trapezius slope
-        ((0,  0.004, 1.525), 0.106, 0.106, I, C_JACKET_DARK, 0.06), # High insulated storm collar
-        ((0,  0.008, 1.590), 0.100, 0.102, I, C_JACKET_DARK, 0.04), # Tall wind-collar base
-    ]
-    add_organic_tube(bm, jacket_rings, col, uv, part_layer, 0, segments=26,
-                     cap_start=True, cap_end=True, cloth_fold=0.042, crease_z=0.35)
+    def box(center, size, color, part, bevel=0.003, rot=(0, 0, 0)):
+        add_beveled_box(bm, center, size, rot, bevel, color, col, uv, part_layer, part)
 
-    # Front waterproof center storm-zipper & chest vents for crisp technical detail
-    add_beveled_box(bm, (0, 0.142, 1.19), (0.022, 0.016, 0.56), (0.04, 0, 0), 0.005, C_JACKET_DARK, col, uv, part_layer, 0)
-    for s in (-1.0, 1.0):
-        add_beveled_box(bm, (s * 0.105, 0.132, 1.29), (0.012, 0.012, 0.14), (0, 0.14 * s, 0), 0.003, C_JACKET_DARK, col, uv, part_layer, 0)
+    def loft(rings, part, segments=24, fold=0):
+        return add_organic_tube(bm, rings, col, uv, part_layer, part, segments,
+                                cap_start=True, cap_end=True, cloth_fold=fold, crease_z=0.2)
 
-    # Dark snow-pants seat/pelvis block tucked cleanly under the flared jacket hem
-    pelvis_pants = [
-        ((0, -0.006, 0.785), 0.194, 0.132, I, C_PANTS_DARK, 0.10),
-        ((0, -0.004, 0.865), 0.204, 0.140, I, C_PANTS_DARK, 0.10),
-        ((0, -0.002, 0.935), 0.194, 0.134, I, C_PANTS_DARK, 0.10),
-    ]
-    add_organic_tube(bm, pelvis_pants, col, uv, part_layer, 0, segments=20, cap_start=True, cap_end=True)
+    def cord(points, radius, color, part, width=1):
+        pts = list(map(Vector, points))
+        rings = []
+        for i, p in enumerate(pts):
+            t = pts[min(i + 1, len(pts)-1)] - pts[max(0, i-1)]
+            rings.append((p, radius*width, radius, t.to_track_quat("Z", "Y").to_matrix(), color, 0))
+        loft(rings, part, 8)
 
-    # Dropped Gore-Tex storm hood resting naturally at back of neck (PartID 1 -> Chest)
-    hood_rings = [
-        ((0, -0.092, 1.44), 0.118, 0.048, Matrix.Rotation(0.24, 3, "X"), C_JACKET_MAIN, 0.0),
-        ((0, -0.125, 1.50), 0.134, 0.058, Matrix.Rotation(0.10, 3, "X"), C_JACKET_MAIN, 0.0),
-        ((0, -0.102, 1.56), 0.108, 0.046, Matrix.Rotation(-0.16, 3, "X"), C_JACKET_DARK, 0.0),
-    ]
-    add_organic_tube(bm, hood_rings, col, uv, part_layer, 1, segments=16, cap_start=True, cap_end=True, cloth_fold=0.05)
+    def garment(rows, part, segments, depth):
+        # Sew the folds into the pattern. Pair a compressed valley with a ridge on the bias.
+        rings = [(Vector(p), w, h, rot, color, 0.02) for p, w, h, rot, color, _ in rows]
+        surface = loft(rings, part, segments)
+        for i, ((p, w, h, rot, color, bunch), ring) in enumerate(zip(rows, surface)):
+            for j, (v, *_) in enumerate(ring):
+                a = math.tau*j/segments
+                skew = math.sin(2*a+i*0.61) + 0.48*math.cos(3*a-i*0.55)
+                r = 1 + depth*(0.46*math.sin(5*a+0.5*i) + 0.27*math.cos(8*a-i*0.32)
+                               + bunch*(0.63*math.cos(3*a+i) + 0.4*math.sin(i*2.2)))
+                v.co = Vector(p) + rot @ Vector((math.cos(a)*w*r, math.sin(a)*h*r,
+                                                  0.012*skew*bunch))
+        return surface
 
-    # 2. HIGH-DETAIL FREERIDE BACKCOUNTRY PACK (PartID 1 -> Chest/Spine, clearly visible behind skier!)
-    pack_rings = [
-        ((0, -0.160, 1.01), 0.128, 0.058, I, C_PACK_DARK, 0.14),
-        ((0, -0.195, 1.12), 0.150, 0.078, I, C_PACK_DARK, 0.16),
-        ((0, -0.205, 1.26), 0.152, 0.084, I, C_PACK_TEAL, 0.16),  # Iconic teal Cordura pack body (Ref #5!)
-        ((0, -0.186, 1.38), 0.134, 0.070, I, C_PACK_TEAL, 0.14),
-        ((0, -0.155, 1.45), 0.098, 0.044, I, C_PACK_DARK, 0.10),  # Top lid cap
-    ]
-    add_organic_tube(bm, pack_rings, col, uv, part_layer, 1, segments=20, cap_start=True, cap_end=True, cloth_fold=0.025)
-    # Molded back-panel pocket, diagonal ski-carry strap & red avalanche pull-loop!
-    add_beveled_box(bm, (0, -0.268, 1.23), (0.160, 0.044, 0.25), (0, 0, 0), 0.016, C_PACK_DARK, col, uv, part_layer, 1)
-    add_beveled_box(bm, (0, -0.292, 1.24), (0.020, 0.014, 0.19), (0, 0.28, 0), 0.004, C_ACCENT_RED, col, uv, part_layer, 1)
-    add_beveled_box(bm, (0, -0.292, 1.35), (0.145, 0.016, 0.024), (0, 0, 0), 0.005, C_PACK_DARK, col, uv, part_layer, 1)
-    add_beveled_box(bm, (0, -0.292, 1.12), (0.145, 0.016, 0.024), (0, 0, 0), 0.005, C_PACK_DARK, col, uv, part_layer, 1)
-    # Contoured pack shoulder harness + waist hipbelt wrapping around jacket
-    for s in (-1.0, 1.0):
-        strap_rings = [
-            ((s * 0.128, -0.145, 1.40), 0.026, 0.014, I, C_PACK_DARK, 0.0),
-            ((s * 0.138,  0.010, 1.46), 0.026, 0.014, I, C_PACK_DARK, 0.0),
-            ((s * 0.142,  0.148, 1.33), 0.025, 0.013, I, C_PACK_DARK, 0.0),
-            ((s * 0.130,  0.136, 1.06), 0.022, 0.012, I, C_PACK_DARK, 0.0),
-        ]
-        add_organic_tube(bm, strap_rings, col, uv, part_layer, 1, segments=8, cap_start=True, cap_end=True)
-    # Waist hipbelt wings hugging lower jacket
-    hipbelt = [
-        ((0, -0.002, 0.995), 0.189, 0.136, I, C_PACK_DARK, 0.12),
-        ((0, -0.002, 1.032), 0.189, 0.136, I, C_PACK_DARK, 0.12),
-    ]
-    add_organic_tube(bm, hipbelt, col, uv, part_layer, 1, segments=22)
+    def seam(surface, indices, column, part, radius=0.003, color=C_PACK_DARK):
+        cord([surface[k][column][0].co.copy() for k in indices], radius, color, part)
 
-    # 3. HEAD: BALACLAVA + PROPORTIONAL FREERIDE HELMET + FRAMELESS IRIDIUM GOGGLES (PartID 2)
-    neck_face = [
-        ((0,  0.004, 1.50), 0.072, 0.076, I, C_BALACLAVA, 0.0),
-        ((0,  0.008, 1.56), 0.078, 0.086, I, C_BALACLAVA, 0.0),
-        ((0,  0.012, 1.63), 0.084, 0.095, I, C_BALACLAVA, 0.0),
-        ((0,  0.008, 1.69), 0.086, 0.096, I, C_BALACLAVA, 0.0),
-    ]
-    add_organic_tube(bm, neck_face, col, uv, part_layer, 2, segments=18, cap_start=True, cap_end=True)
+    # Long storm shell. The skirt flares over the seat and bunches above the pack belt.
+    shell = garment([((0, y, z), w, d, I, c, fold) for z, y, w, d, c, fold in [
+        (0.823,-0.012,0.208,0.158,C_JACKET_SHAD,0.6),
+        (0.831,-0.012,0.222,0.164,C_JACKET_SHAD,0.6),
+        (0.838,-0.012,0.222,0.164,C_JACKET_MAIN,0.6),
+        (0.896,-0.009,0.219,0.161,C_JACKET_MAIN,1),
+        (0.943,-0.006,0.220,0.155,C_JACKET_MAIN,1),
+        (0.967,-0.005,0.202,0.142,C_JACKET_SHAD,0.6),
+        (0.993, 0.004,0.187,0.138,C_JACKET_MAIN,0.1),
+        (1.032, 0.004,0.182,0.134,C_JACKET_MAIN,0.2),
+        (1.049, 0.004,0.211,0.151,C_JACKET_MAIN,0.8),
+        (1.076, 0.007,0.209,0.158,C_JACKET_MAIN,1),
+        (1.095, 0.008,0.190,0.132,C_JACKET_SHAD,1),
+        (1.117, 0.010,0.203,0.146,C_JACKET_MAIN,1),
+        (1.196, 0.010,0.207,0.148,C_JACKET_MAIN,0.8),
+        (1.282, 0.009,0.219,0.149,C_JACKET_MAIN,0.5),
+        (1.332, 0.010,0.226,0.149,C_JACKET_MAIN,0.6),
+        (1.356, 0.010,0.226,0.147,C_JACKET_MAIN,0.6),
+        (1.361, 0.010,0.226,0.147,C_JACKET_DARK,0.6),
+        (1.422, 0.005,0.225,0.132,C_JACKET_DARK,0.3),
+        (1.476, 0.002,0.163,0.113,C_JACKET_DARK,0.4),
+        (1.495, 0.006,0.109,0.110,C_JACKET_DARK,0.2),
+    ]], 0, 40, 0.077)
+    # Shorter front hem clears the thighs in deep flexion.
+    for i,ring in enumerate(shell[:5]):
+        for v,*_ in ring:
+            v.co.z += max(0, v.co.y)*0.68*(1-i/5)
+    seam(shell, range(1,19), 10, 0, 0.005)
+    for side in (-1,1):
+        seam(shell, range(11,16), 10+side*3, 0, 0.005)
+        seam(shell, range(2,6), 10+side*6, 0, 0.004)
+        box((side*0.093,0.142,1.326),(0.009,0.009,0.04), C_METAL, 0)
+    loft([((0,-0.014,z), w,d,I,C_PANTS_DARK,0) for z,w,d in [
+        (0.756,0.119,0.079),(0.797,0.187,0.129),(0.862,0.202,0.146),(0.933,0.18,0.13)]],0)
+    # Accordion collar with a contrasting rolled hood.
+    loft([((0,0.013,z),w,d,I,c,0) for z,w,d,c in [
+        (1.435,0.15,0.128,C_JACKET_DARK),(1.50,0.122,0.121,C_JACKET_MAIN),
+        (1.537,0.137,0.135,C_JACKET_MAIN),(1.559,0.124,0.135,C_JACKET_SHAD),
+        (1.59,0.123,0.131,C_JACKET_MAIN),(1.594,0.117,0.125,C_PACK_DARK)]],1,32,0.055)
+    loft([((0,y,z),w,d,Matrix.Rotation(a,3,"X"),c,0) for y,z,w,d,a,c in [
+        (-0.114,1.359,0.102,0.066,0.46,C_JACKET_SHAD),
+        (-0.140,1.424,0.161,0.071,0.45,C_JACKET_MAIN),
+        (-0.119,1.454,0.160,0.062,0.39,C_JACKET_SHAD),
+        (-0.112,1.472,0.183,0.079,0.37,C_JACKET_MAIN),
+        (-0.094,1.515,0.162,0.074,0.34,C_JACKET_MAIN),
+        (-0.082,1.525,0.142,0.067,0.32,C_JACKET_DARK)]],1,32,0.10)
 
-    helmet = [
-        ((0, -0.016, 1.600), 0.104, 0.114, Matrix.Rotation(-0.10, 3, "X"), C_HELMET, 0.04),
-        ((0, -0.008, 1.655), 0.118, 0.128, Matrix.Rotation(-0.04, 3, "X"), C_HELMET, 0.05),
-        ((0,  0.000, 1.715), 0.118, 0.130, I, C_HELMET, 0.05),
-        ((0, -0.004, 1.762), 0.094, 0.106, I, C_HELMET, 0.04),
-        ((0, -0.006, 1.792), 0.052, 0.058, I, C_HELMET, 0.02),
-    ]
-    add_organic_tube(bm, helmet, col, uv, part_layer, 2, segments=24, cap_start=True, cap_end=True)
+    # Compressed touring pack, shovel pocket, twin compression loops and webbing.
+    pack = garment([((0,y,z),w,d,I,c,0.45) for z,y,w,d,c in [
+        (0.985,-0.178,0.092,0.052,C_PACK_DARK),(1.021,-0.196,0.148,0.085,C_PACK_DARK),
+        (1.083,-0.203,0.157,0.095,C_PACK_DARK),(1.092,-0.203,0.157,0.095,C_PACK_TEAL),
+        (1.231,-0.202,0.149,0.093,C_PACK_TEAL),(1.323,-0.194,0.144,0.081,C_PACK_TEAL),
+        (1.373,-0.172,0.140,0.084,C_PACK_TEAL),(1.393,-0.161,0.132,0.076,C_PACK_DARK),
+        (1.409,-0.156,0.131,0.076,C_PACK_TEAL),(1.447,-0.147,0.089,0.048,C_PACK_TEAL)]],1,32,0.05)
+    loft([((0,y,z),w,d,I,c,0) for z,y,w,d,c in [
+        (1.038,-0.254,0.085,0.032,C_PACK_DARK),(1.089,-0.27,0.114,0.047,C_JACKET_DARK),
+        (1.236,-0.269,0.106,0.053,C_JACKET_DARK),(1.304,-0.25,0.091,0.047,C_JACKET_DARK),
+        (1.333,-0.231,0.065,0.03,C_PACK_DARK)]],1,24,0.04)
+    for side in (-1,1):
+        seam(pack,range(1,9),24+side*5,1,0.005)
+        cord([(side*0.11,-0.158,1.378),(side*0.135,-0.066,1.482),(side*0.133,0.035,1.489),
+              (side*0.138,0.156,1.38),(side*0.122,0.162,1.24),(side*0.153,0.115,1.092),
+              (side*0.175,0.055,1.019)],0.018,C_PACK_DARK,1,1.6)
+        for z in (1.123,1.278):
+            cord([(side*0.144,-0.162,z),(side*0.159,-0.21,z),(side*0.127,-0.276,z),
+                  (side*0.079,-0.306,z),(side*0.046,-0.309,z)],0.006,C_PACK_DARK,1,2)
+            box((side*0.077,-0.304,z),(0.036,0.021,0.029),C_WEBBING,1,0.004)
+            box((side*0.077,-0.315,z),(0.014,0.004,0.018),C_METAL,1,0.001)
+        box((side*0.028,-0.324,1.227),(0.013,0.008,0.076),C_HELMET,1,0.002,(0,side*0.64,0))
+    cord([(0,-0.322,1.162),(0,-0.326,1.096),(0.024,-0.322,1.087),(0.02,-0.314,1.16)],0.006,C_ACCENT_RED,1)
+    loft([((0,0,z),0.198,0.149,I,C_PACK_DARK,0) for z in (0.979,0.985,1.023,1.029)],0)
+    box((0,0.151,1.005),(0.071,0.02,0.044),C_WEBBING,0)
+    box((0,0.163,1.005),(0.031,0.008,0.028),C_METAL,0)
 
-    # Wide elastic goggle strap around helmet + rear clip
-    goggle_strap = [
-        ((0, -0.004, 1.654), 0.122, 0.134, I, C_PACK_TEAL, 0.04),
-        ((0, -0.004, 1.690), 0.122, 0.134, I, C_PACK_TEAL, 0.04),
-    ]
-    add_organic_tube(bm, goggle_strap, col, uv, part_layer, 2, segments=24)
-    add_beveled_box(bm, (0, -0.132, 1.672), (0.028, 0.018, 0.044), (0, 0, 0), 0.004, C_ACCENT_RED, col, uv, part_layer, 2)
+    # Helmet shell, low rim, ear pads, vents, woven strap and keeper.
+    loft([((0,y,z),w,d,I,C_BALACLAVA,0) for z,y,w,d in [
+        (1.495,0.003,0.068,0.074),(1.565,0.019,0.081,0.082),
+        (1.615,0.022,0.091,0.104),(1.682,0.012,0.091,0.10)]],2)
+    loft([((0,y,z),w,d,Matrix.Rotation(a,3,'X'),c,0) for z,y,w,d,a,c in [
+        (1.632,-0.014,0.101,0.123,0.49,C_PACK_DARK),
+        (1.645,-0.008,0.115,0.142,0.48,C_PACK_DARK),
+        (1.651,-0.008,0.118,0.147,0.48,C_HELMET),
+        (1.671,-0.007,0.122,0.147,0.40,C_HELMET),
+        (1.719,-0.009,0.120,0.131,0.19,C_HELMET),
+        (1.762,-0.013,0.102,0.115,0.10,C_HELMET),
+        (1.795,-0.017,0.067,0.079,0.04,C_HELMET),
+        (1.804,-0.021,0.034,0.039,0,C_HELMET)]],2,40)
+    for side in (-1,1):
+        for z in (1.669,1.682):
+            box((side*0.124,-0.013,z),(0.008,0.045,0.005),C_WEBBING,2,0.002)
+        box((side*0.098,-0.006,1.609),(0.039,0.102,0.119),C_PACK_DARK,2,0.018)
+        for x,z in [(0.034,1.799),(0.064,1.785)]:
+            box((side*x,-0.024,z),(0.012,0.073,0.010),C_GLOVE,2,0.004,(0,side*0.52,0))
+        for j in range(3):
+            box((side*(0.108-j*0.004),-0.058-j*0.011,1.717),
+                (0.011,0.007,0.031),C_PACK_DARK,2,0.003,(0.47,side*0.34,0))
+    loft([((0,-0.01,z),0.124,0.148,I,c,0) for z,c in [
+        (1.635,C_PACK_DARK),(1.638,C_PACK_DARK),(1.641,C_PACK_TEAL),(1.644,C_PACK_TEAL),
+        (1.646,C_PACK_DARK),(1.670,C_PACK_DARK),(1.672,C_HELMET),(1.675,C_PACK_DARK)]],2,40)
+    box((0,-0.157,1.652),(0.027,0.015,0.059),C_GLOVE,2,0.005)
+    box((0,-0.166,1.638),(0.018,0.005,0.009),C_ACCENT_RED,2,0.002)
+    # Cylindrical mirrored shield with a raised nose bridge.
+    for rim in (True,False):
+        rings=[]
+        for j in range(-12,13):
+            a=j/12
+            arc=a*1.28
+            radius=0.136 if rim else 0.142
+            nose=0.012*math.exp(-a*a*48)
+            z=1.656+nose+0.008*abs(a)
+            half_height=(0.055 if rim else 0.048)-nose-0.021*a**6
+            rings.append(((radius*math.sin(arc),0.017+radius*math.cos(arc),z),0.011,half_height,
+                          Euler((math.pi/2,0,math.pi/2-arc)).to_matrix(),
+                          C_PACK_DARK if rim else C_GOGGLE_LENS,0))
+        loft(rings,2,16)
 
-    # Curved reflective amber-iridium goggle lens on FRONT (+Y) of face!
-    goggle_lens = [
-        ((0, 0.114, 1.642), 0.084, 0.024, I, C_GOGGLE_LENS, 0.12),
-        ((0, 0.122, 1.670), 0.090, 0.027, I, C_GOGGLE_LENS, 0.14),
-        ((0, 0.114, 1.698), 0.082, 0.023, I, C_GOGGLE_LENS, 0.12),
-    ]
-    add_organic_tube(bm, goggle_lens, col, uv, part_layer, 2, segments=18, cap_start=True, cap_end=True)
+    # Pre-curved trousers, knee darts, outer thigh pockets and reinforced gaiters.
+    for side, s, pid in (("L",-1,3),("R",1,4)):
+        bx = s*0.115
+        leg = garment([((bx,y,z),w,d,I,c,b) for z,y,w,d,c,b in [
+            (0.93,0,0.098,0.105,C_PANTS_DARK,0.2),(0.843,0,0.115,0.123,C_PANTS_DARK,0.5),
+            (0.764,0,0.111,0.119,C_PANTS_DARK,0.5),(0.689,0.009,0.106,0.113,C_PANTS_DARK,0.7),
+            (0.654,0.008,0.102,0.103,C_PANTS_DARK,1),(0.62,0.009,0.11,0.112,C_PANTS_DARK,0.9),
+            (0.601,0.01,0.093,0.099,C_PANTS_KNEE,0.8),(0.57,0.016,0.099,0.111,C_PANTS_KNEE,0.6),
+            (0.519,0.023,0.102,0.116,C_PANTS_KNEE,0.6),(0.471,0.018,0.095,0.102,C_PANTS_KNEE,0.8),
+            (0.448,0.014,0.091,0.092,C_PANTS_KNEE,1),(0.423,0.008,0.098,0.105,C_PANTS_DARK,1),
+            (0.38,0.0,0.091,0.092,C_PANTS_DARK,0.7),(0.325,0.0,0.098,0.10,C_PANTS_DARK,1),
+            (0.289,0.004,0.096,0.095,C_PANTS_DARK,1),(0.268,0.006,0.083,0.089,C_PANTS_DARK,1),
+            (0.245,0.003,0.106,0.103,C_PANTS_DARK,1),(0.214,0.003,0.095,0.097,C_PANTS_KNEE,0.9),
+            (0.187,0.003,0.101,0.101,C_PANTS_KNEE,0.6),(0.179,0.003,0.10,0.098,C_PACK_DARK,0.6)]],pid,32,0.095)
+        seam(leg,range(2,19),8-6*s,pid,0.003)
+        seam(leg,range(6,11),8+4*s,pid,0.0025,C_WEBBING)
+        box((bx+s*0.082,0.056,0.726),(0.039,0.122,0.164),C_PANTS_KNEE,pid,0.017,(0,0,s*0.52))
+        box((bx+s*0.091,0.067,0.778),(0.018,0.118,0.012),C_PACK_DARK,pid,0.004,(0,0,s*0.52))
+        box((bx+s*0.062,0.114,0.76),(0.009,0.011,0.039),C_ACCENT_RED,pid)
+        boot = pid+6
+        box((bx,0.048,0.014),(0.112,0.326,0.028),C_PACK_DARK,boot,0.008)
+        box((bx,0.049,0.054),(0.114,0.303,0.093),C_HELMET,boot,0.026)
+        loft([((bx,y,z),w,d,I,c,0) for z,y,w,d,c in [
+            (0.034,0.023,0.066,0.125,C_BOOT_SHELL),(0.078,0.009,0.069,0.115,C_BOOT_SHELL),
+            (0.116,-0.002,0.064,0.091,C_BOOT_SHELL),(0.149,0.001,0.072,0.078,C_HELMET),
+            (0.213,0.022,0.068,0.073,C_BOOT_ACCENT)]],boot)
+        for z,y in [(0.096,0.147),(0.104,0.104),(0.144,0.078),(0.176,0.086)]:
+            box((bx,y,z),(0.098,0.017,0.018),C_PACK_DARK,boot)
+            box((bx+s*0.036,y+0.005,z),(0.045,0.019,0.012),C_METAL,boot)
+        box((bx+s*0.065,-0.005,0.106),(0.017,0.034,0.034),C_ACCENT_RED,boot,0.008)
 
-    # 4. BAGGY ARTICULATED SNOW PANTS + 4-BUCKLE SKI BOOTS (PartID 3=L, 4=R)
-    for side, s, pid in (("L", -1.0, 3), ("R", 1.0, 4)):
-        hip_c  = Vector((s * 0.105, -0.005, 0.93))
-        knee_c = Vector((s * 0.115,  0.016, 0.51))
-        ank_c  = Vector((s * 0.115, -0.008, 0.13))
-        leg_pts = [
-            (hip_c + Vector((0, 0, 0.03)),      0.116, 0.118, C_PANTS_DARK),
-            (hip_c.lerp(knee_c, 0.18),          0.114, 0.118, C_PANTS_DARK),
-            (hip_c.lerp(knee_c, 0.50),          0.106, 0.112, C_PANTS_DARK),
-            (hip_c.lerp(knee_c, 0.80),          0.100, 0.106, C_PANTS_DARK),
-            (knee_c,                            0.104, 0.112, C_PANTS_KNEE),  # Articulated baggy knee!
-            (knee_c.lerp(ank_c, 0.25),          0.098, 0.104, C_PANTS_DARK),
-            (knee_c.lerp(ank_c, 0.62),          0.096, 0.102, C_PANTS_DARK),
-            (knee_c.lerp(ank_c, 0.86),          0.104, 0.112, C_PANTS_KNEE),  # Flared boot cuff drape
-            (ank_c + Vector((0, 0.015, -0.01)), 0.102, 0.110, C_PANTS_KNEE),
-        ]
-        leg_rings = [(p, rx, ry, I, c, 0.06) for p, rx, ry, c in leg_pts]
-        add_organic_tube(bm, leg_rings, col, uv, part_layer, pid, segments=18,
-                         cap_start=True, cap_end=True, cloth_fold=0.052, crease_z=0.40)
+    # Sleeve grading follows the two arm bones. Stack folds at the elbow and over the wrist closure.
+    for side, s, pid in (("L",-1,5),("R",1,6)):
+        shoulder, elbow, wrist = [arm_obj.data.bones[name+"_"+side].head_local.copy()
+                                  for name in ("UpperArm","Forearm","Hand")]
+        def sleeve_frame(t):
+            blend = min(1,max(0,(t-0.35)/0.3))
+            tangent = (elbow-shoulder).lerp(wrist-elbow,blend)
+            center = shoulder.lerp(elbow,t*2) if t<0.5 else elbow.lerp(wrist,2*t-1)
+            return center, tangent.to_track_quat("Z","Y").to_matrix()
+        rows=[]
+        for t,w,c,b in [
+            (-0.14,0.053,C_JACKET_DARK,0),(-0.075,0.089,C_JACKET_DARK,0.2),
+            (0.028,0.102,C_JACKET_DARK,0.35),(0.13,0.096,C_JACKET_DARK,0.45),
+            (0.145,0.095,C_JACKET_MAIN,0.45),(0.21,0.086,C_JACKET_MAIN,0.55),
+            (0.295,0.084,C_JACKET_MAIN,0.85),(0.345,0.091,C_JACKET_MAIN,0.9),
+            (0.38,0.077,C_JACKET_SHAD,1),(0.417,0.089,C_JACKET_MAIN,1),
+            (0.46,0.076,C_JACKET_MAIN,0.9),(0.49,0.081,C_JACKET_SHAD,1),
+            (0.52,0.087,C_JACKET_MAIN,1),(0.56,0.073,C_JACKET_MAIN,0.99),
+            (0.595,0.082,C_JACKET_MAIN,1),(0.65,0.079,C_JACKET_MAIN,0.8),
+            (0.71,0.073,C_JACKET_MAIN,0.7),(0.76,0.078,C_JACKET_MAIN,0.95),
+            (0.795,0.061,C_JACKET_SHAD,0.78),(0.82,0.073,C_JACKET_MAIN,0.87),
+            (0.85,0.071,C_JACKET_MAIN,0.6),(0.866,0.063,C_JACKET_DARK,0.4),
+            (0.908,0.058,C_JACKET_DARK,0.15),(0.943,0.052,C_PACK_DARK,0.1),
+            (0.986,0.047,C_GLOVE,0)]:
+            p,rot=sleeve_frame(t)
+            rows.append((p,w,w*1.04,rot,c,b))
+        sleeve=garment(rows,pid,32,0.15)
+        seam(sleeve,range(1,22),4,pid,0.0024,C_JACKET_SHAD)
+        seam(sleeve,range(4,9),16,pid,0.004)
+        # Bound cuff edge and a rubber pull tab on the wrist closure.
+        for idx in (20,21):
+            seam_points = [v.co.copy() for v,*_ in sleeve[idx]]
+            cord(seam_points+seam_points[:2],0.0025,C_JACKET_SHAD,pid)
+        # Gusseted gauntlet and adjustable cinch.
+        cuff=[]
+        for t,r,c in [(0.849,0.068,C_GLOVE),(0.853,0.073,C_WEBBING),(0.864,0.072,C_GLOVE),
+                      (0.90,0.063,C_GLOVE),(0.905,0.063,C_WEBBING),(0.934,0.061,C_WEBBING),
+                      (0.94,0.059,C_GLOVE),(0.986,0.053,C_GLOVE),(1.025,0.041,C_GLOVE)]:
+            p,rot=sleeve_frame(t)
+            cuff.append((p,r,r,rot,c,0))
+        tab = loft(cuff,pid,32,0.022)
+        for j in [4,5]:
+            edge = [tab[j][k][0].co.copy() for k in range(12)]
+            cord(edge,0.002,C_PACK_DARK,pid)
+        for k in (2,3,4):
+            cord([tab[j][k][0].co.copy() for j in (4,5)],0.002,C_ACCENT_RED,pid)
 
-        bx = s * 0.115
-        add_beveled_box(bm, (bx, 0.048, 0.056), (0.106, 0.312, 0.096), (0, 0, 0), 0.022, C_BOOT_SHELL, col, uv, part_layer, pid)
-        add_beveled_box(bm, (bx, 0.048, 0.015), (0.112, 0.326, 0.028), (0, 0, 0), 0.006, C_PACK_DARK, col, uv, part_layer, pid)
-        boot_cuff = [
-            ((bx, -0.015, 0.075), 0.060, 0.070, I, C_BOOT_SHELL, 0.0),
-            ((bx,  0.005, 0.165), 0.064, 0.074, I, C_BOOT_SHELL, 0.0),
-            ((bx,  0.020, 0.220), 0.068, 0.076, I, C_BOOT_ACCENT, 0.0),
-        ]
-        add_organic_tube(bm, boot_cuff, col, uv, part_layer, pid, segments=14, cap_start=True, cap_end=True)
-        for bz, by in ((0.088, 0.118), (0.145, 0.068)):
-            add_beveled_box(bm, (bx, by, bz), (0.096, 0.024, 0.016), (0, 0, 0), 0.004, C_METAL, col, uv, part_layer, pid)
-
-    # 5. STRONG INSULATED RAGLAN JACKET SLEEVES + DETAILED FIRST-PERSON FREERIDE GLOVES (PartID 5=L, 6=R)
-    for side, s, pid in (("L", -1.0, 5), ("R", 1.0, 6)):
-        p_sh = Vector((s * 0.155,  0.002, 1.390))
-        p_ua = Vector((s * 0.275, -0.008, 1.292))
-        p_el = Vector((s * 0.365, -0.018, 1.180))
-        p_fa = Vector((s * 0.435,  0.005, 1.075))
-        p_wr = Vector((s * 0.500,  0.030, 0.970))
-        p_hd = Vector((s * 0.555,  0.055, 0.895))
-
-        pts = [
-            (p_sh, 0.106, 0.112, C_JACKET_DARK),
-            (p_sh.lerp(p_ua, 0.55), 0.094, 0.098, C_JACKET_MAIN),
-            (p_ua, 0.086, 0.088, C_JACKET_MAIN),
-            (p_el, 0.082, 0.084, C_JACKET_SHAD),  # Elbow articulation fold
-            (p_fa, 0.075, 0.077, C_JACKET_MAIN),
-            (p_wr + (p_fa - p_wr).normalized() * 0.055, 0.071, 0.073, C_JACKET_DARK), # Gore-Tex gauntlet cuff
-            (p_wr + (p_fa - p_wr).normalized() * 0.025, 0.064, 0.066, C_ACCENT_RED),  # Crisp wrist velcro strap accent!
-            (p_wr, 0.059, 0.061, C_GLOVE),
-            (p_wr.lerp(p_hd, 0.55), 0.055, 0.062, C_GLOVE),
-            (p_hd, 0.039, 0.046, C_GLOVE),
-        ]
-
-        arm_rings = []
-        for idx, (pt, rx, ry, cc) in enumerate(pts):
-            if idx == 0:
-                tangent = (pts[1][0] - pt).normalized()
-            elif idx == len(pts) - 1:
-                tangent = (pt - pts[idx - 1][0]).normalized()
-            else:
-                tangent = (pts[idx + 1][0] - pts[idx - 1][0]).normalized()
-            rot = tangent.to_track_quat("Z", "Y").to_matrix()
-            arm_rings.append((pt, rx, ry, rot, cc, 0.05))
-
-        add_organic_tube(bm, arm_rings, col, uv, part_layer, pid, segments=16,
-                         cap_start=True, cap_end=True, cloth_fold=0.048, crease_z=0.35)
-
-        # Articulated freeride glove thumb curling naturally around pole grip for 1st-person close-up detail!
-        thumb_a = p_wr.lerp(p_hd, 0.35) + Vector((-s * 0.032, 0.025, -0.010))
-        thumb_b = thumb_a + Vector((-s * 0.028, 0.035, -0.028))
-        t_rot = (thumb_b - thumb_a).normalized().to_track_quat("Z", "Y").to_matrix()
-        add_organic_tube(bm, [
-            (thumb_a, 0.018, 0.018, t_rot, C_GLOVE, 0.0),
-            (thumb_b, 0.013, 0.014, t_rot, C_GLOVE, 0.0),
-        ], col, uv, part_layer, pid, segments=10, cap_start=True, cap_end=True)
+        # Rigid glove in pole space. The leather fingers curl around a 34 mm grip.
+        hand=pid+2
+        grip=wrist+Vector((0,0.065,0.055))
+        def local(x,y,z):
+            return grip+Vector((s*x,y,z))
+        palm=[]
+        for y,x,z,w,h,c in [(-0.097,0,-0.071,0.03,0.043,C_GLOVE),
+                             (-0.073,0,-0.057,0.045,0.056,C_GLOVE),
+                             (-0.058,0.003,-0.043,0.046,0.059,C_GLOVE),
+                             (-0.053,0.004,-0.037,0.045,0.059,C_LEATHER),
+                             (-0.034,0.012,-0.020,0.042,0.063,C_LEATHER),
+                             (-0.012,0.024,-0.007,0.030,0.065,C_LEATHER),
+                             (0.009,0.029,0,0.020,0.061,C_LEATHER),
+                             (0.022,0.025,0,0.013,0.050,C_PALM)]:
+            palm.append((local(x,y,z),w,h,Matrix.Rotation(-math.pi/2,3,"X"),c,0))
+        loft(palm,hand,24,0.036)
+        cord([local(-0.026,-0.055,-0.017),local(-0.02,-0.045,0.015),
+              local(-0.008,-0.033,0.037),local(0.015,-0.026,0.043),local(0.037,-0.012,0.042)],
+             0.0024,C_PALM,hand)
+        for j,z in enumerate((0.042,0.014,-0.014,-0.041)):
+            points=[local(x,y,z+dz) for x,y,dz in [(0.033,-0.012,-0.008),(0.036,0.014,0),
+                    (0.02,0.031,0),(0,0.035,0),(-0.022,0.026,-0.003),
+                    (-0.033,0.008,-0.005),(-0.029,-0.003,-0.006)]]
+            cord(points,0.016 if j<3 else 0.014,C_LEATHER,hand)
+            cord([local(0.044,-0.009,z-0.008),local(0.047,0.013,z),local(0.035,0.027,z)],
+                 0.003,C_PALM,hand)
+        cord([local(-0.011,-0.062,-0.027),local(-0.026,-0.047,0.002),local(-0.036,-0.032,0.025),
+              local(-0.038,-0.004,0.031),local(-0.033,0.017,0.021)],0.022,C_LEATHER,hand)
+        cord([local(-0.044,-0.043,0.006),local(-0.056,-0.023,0.026),local(-0.058,0,0.033),
+              local(-0.048,0.016,0.024)],0.003,C_PALM,hand)
+        cord([local(-0.015,-0.01,0.071),local(-0.046,-0.039,0.064),local(-0.055,-0.084,0.012),
+              local(-0.04,-0.113,-0.056),local(0.014,-0.119,-0.105),
+              local(0.065,-0.071,-0.055),local(0.066,-0.034,0.042),local(0.012,0,0.071)],
+             0.0035,C_GLOVE,hand,1.85)
 
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.normal_update()
+    # Bake short-range contact shade into the cloth under webbing, seams and folded panels.
+    tree = BVHTree.FromBMesh(bm)
+    rays = []
+    for i in range(40):
+        z = (i+0.5)/20 - 1
+        r = math.sqrt(1-z*z)
+        rays.append(Vector((r*math.cos(i*2.4),r*math.sin(i*2.4),z)))
+    for v in bm.verts:
+        origin = v.co + v.normal*0.002
+        shade = 0
+        for ray in rays:
+            weight = v.normal.dot(ray)
+            if weight <= 0:
+                continue
+            distance = tree.ray_cast(origin, ray, 0.095)[3]
+            if distance is not None:
+                shade += weight*(1-distance/0.095)
+        for loop in v.link_loops:
+            r,g,b,a = loop[col]
+            factor = max(0.42,1-shade*0.084)
+            loop[col] = (r*factor,g*factor,b*factor,a)
 
-    # Split cleanly into TWO SkinnedMeshRenderers on the SAME 19-bone Armature:
-    #  - Skier_HeadCollar (helmet, goggles, balaclava, dropped storm hood & high collar z > 1.43) -> ShadowsOnly in 1st-person!
-    #  - Skier_Body       (continuous torso, sleeves, gloves, pack, snow pants & boots — ZERO severed limb caps!) -> VISIBLE in 1st-person!
     def build_sub_mesh(obj_name, is_head_collar: bool):
         bm_sub = bm.copy()
         pid_l = bm_sub.verts.layers.int["PartID"]
         def face_is_head_or_collar(f):
-            # Head/helmet/goggles (pid==2), dropped storm hood (pid==1 & z > 1.41), or high jacket collar (pid==0 & z > 1.43)
-            for v in f.verts:
-                pid = v[pid_l]
-                if pid == 2:
-                    return True
-                if pid == 1 and v.co.z > 1.41:
-                    return True
-                if pid == 0 and v.co.z > 1.43:
-                    return True
-            return False
+            # Keep torso, pack and head in the shadow pass during first-person free-look.
+            return any(v[pid_l] in (0,1,2) for v in f.verts)
         to_del = [f for f in bm_sub.faces if (face_is_head_or_collar(f) != is_head_collar)]
         bmesh.ops.delete(bm_sub, geom=to_del, context="FACES")
         orphan_verts = [v for v in bm_sub.verts if not v.link_faces]
@@ -491,24 +594,28 @@ def build_continuous_skier_mesh(arm_obj):
         for v in obj.data.vertices:
             p = v.co
             pid = pid_attr[v.index].value
+            if pid in (7,8,9,10):
+                bone = {7:"Hand_L",8:"Hand_R",9:"Foot_L",10:"Foot_R"}[pid]
+                obj.vertex_groups[bone].add([v.index],1.0,"REPLACE")
+                continue
             if pid == 2:
                 candidates = ["Head", "Neck"] if p.z > 1.55 else ["Neck", "Chest", "Head"]
                 sharpness = 26.0
             elif pid == 1:
                 candidates = ["Chest", "Spine"]
                 sharpness = 22.0
-            elif pid == 5:
-                candidates = ["Shoulder_L", "UpperArm_L", "Forearm_L", "Hand_L"]
-                sharpness = 24.0
-            elif pid == 6:
-                candidates = ["Shoulder_R", "UpperArm_R", "Forearm_R", "Hand_R"]
-                sharpness = 24.0
-            elif pid == 3:
-                candidates = ["Foot_L"] if p.z < 0.14 else (["Thigh_L", "Shin_L", "Foot_L", "Hips"] if p.z > 0.80 else ["Thigh_L", "Shin_L", "Foot_L"])
-                sharpness = 24.0
-            elif pid == 4:
-                candidates = ["Foot_R"] if p.z < 0.14 else (["Thigh_R", "Shin_R", "Foot_R", "Hips"] if p.z > 0.80 else ["Thigh_R", "Shin_R", "Foot_R"])
-                sharpness = 24.0
+            elif pid in (5,6):
+                side = "L" if pid == 5 else "R"
+                candidates = ["UpperArm_"+side, "Forearm_"+side]
+                if p.z > 1.34:
+                    candidates.append("Shoulder_"+side)
+                sharpness = 72.0
+            elif pid in (3,4):
+                side = "L" if pid == 3 else "R"
+                candidates = ["Thigh_"+side, "Shin_"+side]
+                if p.z > 0.81:
+                    candidates.append("Hips")
+                sharpness = 59.0
             else:
                 candidates = ["Hips", "Spine", "Chest", "Neck"]
                 sharpness = 20.0
@@ -556,37 +663,41 @@ def build_freeride_ski():
     uv = bm.loops.layers.uv.new("UVMap")
 
     stations = [
-        (-0.84, 0.022, 0.005, 0.052),
-        (-0.79, 0.056, 0.007, 0.024),
-        (-0.70, 0.064, 0.009, 0.006),
-        (-0.48, 0.060, 0.012, 0.001),
+        (-0.84, 0.036, 0.005, 0.032),
+        (-0.83, 0.049, 0.006, 0.027),
+        (-0.80, 0.059, 0.007, 0.017),
+        (-0.70, 0.063, 0.009, 0.006),
+        (-0.48, 0.058, 0.012, 0.001),
         (-0.22, 0.054, 0.015, 0.003),
         ( 0.00, 0.052, 0.017, 0.005),
-        ( 0.28, 0.056, 0.014, 0.003),
-        ( 0.56, 0.066, 0.011, 0.004),
-        ( 0.74, 0.070, 0.009, 0.024),
-        ( 0.87, 0.064, 0.007, 0.068),
-        ( 0.96, 0.040, 0.006, 0.120),
-        ( 1.00, 0.015, 0.005, 0.155),
+        ( 0.28, 0.054, 0.014, 0.003),
+        ( 0.56, 0.061, 0.011, 0.002),
+        ( 0.74, 0.066, 0.009, 0.009),
+        ( 0.84, 0.068, 0.008, 0.023),
+        ( 0.91, 0.065, 0.007, 0.043),
+        ( 0.96, 0.055, 0.006, 0.066),
+        ( 0.98, 0.044, 0.006, 0.079),
+        ( 0.995, 0.026, 0.005, 0.092),
+        ( 1.00, 0.010, 0.005, 0.096),
     ]
 
     rings = []
-    for idx, (y, hw, th, rz) in enumerate(stations):
-        v_coord = idx / (len(stations) - 1)
+    for y, hw, th, rz in stations:
+        v_coord = (y + 0.84) / 1.84
         pts = [
             (-hw,        y, rz),
             ( hw,        y, rz),
-            ( hw * 0.96, y, rz + th * 0.48),
-            ( hw * 0.84, y, rz + th),
-            (-hw * 0.84, y, rz + th),
-            (-hw * 0.96, y, rz + th * 0.48),
+            ( hw * 0.98, y, rz + th * 0.48),
+            ( hw * 0.94, y, rz + th),
+            (-hw * 0.94, y, rz + th),
+            (-hw * 0.98, y, rz + th * 0.48),
         ]
         rings.append(([bm.verts.new(p) for p in pts], v_coord))
 
     C_TOPSHEET = (1.0, 1.0, 1.0, 0.76)
     C_BASE = (0.04, 0.04, 0.05, 0.58)
     # Create ALL topsheet faces (s == 3, material_index = 0) FIRST so Unity's FBX importer
-    # ALWAYS assigns the vibrant orange-chevron graphic topsheet to Submesh 0!
+    # assigns the graphic topsheet to submesh 0.
     for i in range(len(rings) - 1):
         r0, v0 = rings[i]
         r1, v1 = rings[i + 1]
@@ -605,7 +716,7 @@ def build_freeride_ski():
             ns = (s + 1) % 6
             f = bm.faces.new((r0[ns], r0[s], r1[s], r1[ns]))
             f.material_index = 1
-            c = C_BASE if s == 0 else (C_METAL if s in (1, 5) else C_ACCENT_RED)
+            c = C_BASE if s == 0 else (C_METAL if s in (1, 5) else C_PACK_DARK)
             for lp in f.loops:
                 lp[col] = c
                 lp[uv].uv = (0.5, 0.5)
@@ -654,14 +765,24 @@ def build_freeride_pole():
     I = Matrix.Identity(3)
 
     pole = [
-        ((0, 0,  0.075), 0.020, 0.022, I, C_PACK_DARK, 0.0),
+        ((0, 0,  0.082), 0.013, 0.014, I, C_ACCENT_RED, 0.0),
+        ((0, 0,  0.081), 0.022, 0.023, I, C_GLOVE, 0.0),
+        ((0, 0,  0.078), 0.025, 0.025, I, C_GLOVE, 0.0),
+        ((0, 0,  0.069), 0.025, 0.025, I, C_WEBBING, 0.0),
+        ((0, 0,  0.066), 0.024, 0.024, I, C_ACCENT_RED, 0.0),
+        ((0, 0,  0.064), 0.023, 0.024, I, C_ACCENT_RED, 0.0),
+        ((0, 0,  0.058), 0.016, 0.018, I, C_PACK_DARK, 0.0),
         ((0, 0, -0.075), 0.016, 0.018, I, C_PACK_DARK, 0.0),
-        ((0, 0, -0.095), 0.010, 0.010, I, C_ACCENT_RED, 0.0),
+        ((0, 0, -0.082), 0.023, 0.024, I, C_PACK_DARK, 0.0),
+        ((0, 0, -0.095), 0.016, 0.017, I, C_GLOVE, 0.0),
+        ((0, 0, -0.238), 0.014, 0.014, I, C_GLOVE, 0.0),
+        ((0, 0, -0.242), 0.014, 0.014, I, C_ACCENT_RED, 0.0),
+        ((0, 0, -0.248), 0.009, 0.009, I, C_ACCENT_RED, 0.0),
         ((0, 0, -0.620), 0.008, 0.008, I, C_ACCENT_RED, 0.0),
         ((0, 0, -1.040), 0.006, 0.006, I, C_PACK_DARK, 0.0),
         ((0, 0, -1.140), 0.003, 0.003, I, C_METAL, 0.0),
     ]
-    add_organic_tube(bm, pole, col, uv, segments=10, cap_start=True, cap_end=True)
+    add_organic_tube(bm, pole, col, uv, segments=24, cap_start=True, cap_end=True)
     basket = [
         ((0, 0, -1.015), 0.012, 0.012, I, C_PACK_DARK, 0.0),
         ((0, 0, -1.028), 0.054, 0.054, I, C_PACK_DARK, 0.0),
@@ -818,6 +939,7 @@ def render_posed_qa(arm_obj, body_obj, ski_obj, pole_obj):
 
 def main():
     generate_ski_topsheet_texture()
+    generate_shell_map()
     clear_scene()
     arm = build_armature()
     body, head = build_continuous_skier_mesh(arm)

@@ -4,20 +4,11 @@ using UnityEngine.Rendering.Universal;
 
 namespace Backcountry
 {
-    /// <summary>
-    /// First-person-primary alpine skiing camera & heroic third-person chase camera,
-    /// plus a live cinematic mountain camera for the Main Menu.
-    /// Features physically grounded eye-level placement, spring-damped terrain absorption,
-    /// subtle carving bank, independent free-look, configurable dynamic FOV, and restrained
-    /// speed vignette / motion-blur scaling.
-    /// </summary>
     sealed class ChaseCamera
     {
         readonly Camera camera;
-        float yaw, orbit, pitch, tilt, roll, lift, lookLead, distance = 4.65f;
-        float springOffset, springVel;
-        Vector3 smoothEyePos;
-        bool hasSmoothEye;
+        float yaw, orbit, pitch, tilt, roll, lookLead, distance = 4.65f;
+        Vector3 eyeOffset;
 
         public float CurrentHeading => Mathf.Repeat(yaw + orbit, 360f);
 
@@ -38,7 +29,6 @@ namespace Backcountry
             Vector3 target = new Vector3(14f + sway * 10f, field.Height(14f, 160f) + 28f, 160f);
             camera.fieldOfView = Mathf.Lerp(camera.fieldOfView, 52f, Time.unscaledDeltaTime * 3f);
             camera.transform.SetPositionAndRotation(eye, Quaternion.LookRotation((target - eye).normalized, Vector3.up));
-            hasSmoothEye = false;
         }
 
         public void Follow(Vector3 p, SkiMotor motor, ISnow field, SkierView skier, bool firstPerson,
@@ -48,8 +38,7 @@ namespace Backcountry
             if (reset)
             {
                 yaw = motor.Heading;
-                orbit = pitch = roll = lookLead = springOffset = springVel = 0f;
-                hasSmoothEye = false;
+                orbit = pitch = roll = lookLead = 0f;
             }
             float smooth = reset ? 1f : 1f - Mathf.Exp(-7.5f * dt);
             float camMotion = settings != null ? settings.cameraMovement : 0.85f;
@@ -62,7 +51,7 @@ namespace Backcountry
                 float invY = settings != null && settings.invertLookY ? -1f : 1f;
                 orbit += look.x * lookSens;
                 if (firstPerson) orbit = Mathf.Clamp(orbit, -110f, 110f);
-                pitch = Mathf.Clamp(pitch - look.y * lookSens * invY, firstPerson ? -38f : -32f, firstPerson ? 42f : 38f);
+                pitch = Mathf.Clamp(pitch - look.y * lookSens * invY, firstPerson ? -38f : -32f, 38f);
             }
             else
             {
@@ -103,38 +92,18 @@ namespace Backcountry
 
             if (firstPerson)
             {
-                // Spring-damped vertical terrain absorption (authentic human knee/neck stabilization over moguls & landings!)
-                float strideBob = touringOrFoot
-                    ? Mathf.Sin(motor.StridePhase * 2f) * 0.028f * Mathf.Clamp01(motor.Speed / 2.5f) * camMotion
+                // Filter the head relative to the skis. Filtering world position leaves the camera
+                // behind the shoulders by almost a metre at downhill speeds.
+                float bob = touringOrFoot
+                    ? Mathf.Sin(motor.StridePhase * 2f) * 0.022f * Mathf.Clamp01(motor.Speed / 2.5f) * camMotion
                     : 0f;
-                float targetImpulse = (-0.065f * Mathf.Clamp(motor.Load - 1f, -0.8f, 2.2f) - 0.16f * motor.Compression) * camMotion;
-                if (reset) { springOffset = targetImpulse; springVel = 0f; }
-                else
-                {
-                    float force = (targetImpulse - springOffset) * 52f - springVel * 12f;
-                    springVel += force * Mathf.Min(dt, 0.05f);
-                    springOffset = Mathf.Clamp(springOffset + springVel * Mathf.Min(dt, 0.05f), -0.26f, 0.14f);
-                }
-
-                float targetLift = (motor.Mode == TraversalMode.OnFoot ? 1.62f : 1.50f) - 0.16f * motor.Tuck + strideBob;
-                lift = Mathf.Lerp(lift, targetLift, smooth);
-
-                // Anchored cleanly to the skier's actual goggle eye position (forward of shoulders & collar!)
-                // with spring-damped terrain absorption, staying strictly inside [1.2, 1.8]m of motor.Position!
-                Vector3 baseEye = skier != null
-                    ? skier.FirstPersonEyePos + Vector3.up * springOffset
-                    : p + Vector3.up * (lift + springOffset) + forward * 0.18f;
-
-                if (!hasSmoothEye || reset) { smoothEyePos = baseEye; hasSmoothEye = true; }
-                else smoothEyePos = Vector3.Lerp(smoothEyePos, baseEye, 1f - Mathf.Exp(-26f * dt));
-
-                // Natural carving bank leaning smoothly into turns (scaled by Camera Movement setting)
-                float targetRoll = touringOrFoot ? 0f : -motor.Edge * (0.25f + 0.75f * speed) * 4.8f * camMotion;
-                roll = Mathf.Lerp(roll, targetRoll, smooth);
-
-                // Pitch frames vibrant orange-chevron ski tips, subtle peripheral gloves/poles & Grand Teton skyline!
-                float fpPitch = tilt * 0.92f + 18.2f + pitch - motor.Tuck * 1.8f;
-                camera.transform.SetPositionAndRotation(smoothEyePos, Quaternion.Euler(fpPitch, yaw + orbit, roll));
+                Vector3 offset = skier.FirstPersonEyePos - p;
+                eyeOffset = Vector3.Lerp(eyeOffset, offset, reset ? 1f : 1f - Mathf.Exp(-23f * dt));
+                Vector3 eyePoint = p + offset + Vector3.ClampMagnitude(eyeOffset - offset, 0.055f) + Vector3.up * bob;
+                float bank = touringOrFoot ? 0f : -motor.Edge * Mathf.Clamp01(motor.Speed / 7f) * 7f * camMotion;
+                roll = Mathf.Lerp(roll, bank, smooth);
+                float fpPitch = tilt * 0.86f + 22f + pitch + motor.Tuck * 1.4f;
+                camera.transform.SetPositionAndRotation(eyePoint, Quaternion.Euler(fpPitch, yaw + orbit, roll));
                 return;
             }
 

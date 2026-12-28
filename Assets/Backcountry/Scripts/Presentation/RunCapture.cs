@@ -31,6 +31,8 @@ namespace Backcountry
             Folder = folder;
             Directory.CreateDirectory(folder);
             Application.runInBackground = true;
+            // Keep the virtual replay devices enabled if the player loses focus during capture.
+            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
             var args = Environment.GetCommandLineArgs();
             if (Array.IndexOf(args, "-backcountryProfile") >= 0)
                 times = new double[1800];
@@ -99,7 +101,17 @@ namespace Backcountry
                 case 300: keys.Set(Key.E, true); break;
                 case 324: Check("scenic-06-bootpack", run.Motor.Mode == TraversalMode.OnFoot); break;
 
-                case 334:
+                // Unobstructed skier inspection through a carve, jump and orbit.
+                case 330: run.EnterFreeSki(0); run.ApplyPerspective(true); keys.Set(Key.H, true); break;
+                case 488: Check("skier-carve", run.FirstPerson && run.Motor.Speed > 10f); break;
+                case 504: Check("skier-air", !run.Motor.Grounded); break;
+                case 536: Check("skier-landing", run.Motor.Grounded && run.State == SkiRun.Phase.Skiing); break;
+                case 544: run.ApplyPerspective(false); break;
+                case 563: Check("skier-chase", !run.FirstPerson && run.State == SkiRun.Phase.Skiing); break;
+                case 577: Check("skier-side", run.State == SkiRun.Phase.Skiing); break;
+                case 588: Check("skier-front", !run.FirstPerson && run.State == SkiRun.Phase.Skiing); break;
+
+                case 598:
                     Debug.Log(failed ? "SCENIC FAILED" : "SCENIC PASSED");
                     Application.Quit(failed ? 1 : 0);
                     break;
@@ -116,6 +128,17 @@ namespace Backcountry
             if (step >= 252 && step < 264) keys.Set(Key.W, true);
             if (step >= 278 && step < 296) keys.Set(Key.W, true);
             if (step >= 304 && step < 324) keys.Set(Key.W, true);
+
+            if (step >= 338 && step < 565) keys.Set(Key.W, true);
+            if (step >= 479 && step < 490) keys.Set(Key.A, true);
+            if (step == 495) keys.Set(Key.Space, true);
+            if ((step >= 516 && step < 532) || (step >= 549 && step < 564)) keys.Set(Key.D, true);
+            if (step >= 545)
+            {
+                mouse = mouse.WithButton(MouseButton.Right);
+                if (step < 553) mouse.scroll = new Vector2(0, 16);
+                if (step >= 565 && step < 584) mouse.delta = new Vector2(33, 4);
+            }
 
             InputSystem.QueueStateEvent(Keys, keys);
             InputSystem.QueueStateEvent(Pointer, mouse);

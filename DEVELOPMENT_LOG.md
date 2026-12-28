@@ -202,3 +202,16 @@ Following review of the initial v0.3 milestone (`b6336e8`) against nine alpine r
 - Multi-mountain selection currently presents the complete **Juniper Massif** vertical slice with an extensible UI layout ready for future DEM-loaded mountain ranges.
 - Sustained multi-minute thermal endurance and subjective physical gamepad/trackpad playtesting remain to be evaluated interactively.
 
+## 2026-12-28 · Skier and goggle camera (#3)
+
+Based on the local v0.4 build at `f591ff9`. The previous look-down capture exposed the ends of the sleeves because world-space camera damping lagged behind the skier. The camera now follows the interpolated skis immediately and filters only the head offset, with 55 mm maximum lag. Both perspectives share the same shoulder, wrist, pelvis and leg pose. The head, torso and pack cast shadows in first person. The limbs and equipment remain visible. The Low motion blur setting is lighter.
+
+Rebuilt the model on the existing armature with a shaped storm shell and hood, segmented trousers, harness and pack, helmet, curved shield, boot hardware, leather gloves, wrist loops, poles and rounded rockered skis. The Blender generator bakes short-range contact shading and writes a packed fabric map and mountain topsheet. The equipment shader combines the existing Poly Haven weave with ripstop, crease relief, stitching and snow flecks. No new external assets or runtime dependencies. No change to the skiing model.
+
+### Verification
+
+- Unity 6000.7.1f1 on Apple M5 Metal. `Tools/unity.sh verify` passed 18 Edit Mode and 5 Play Mode tests, arm64 build, signature check, ten smoke frames and the 1,200-tick Physics Lab comparison. A new test checks moving head clearance and both grip offsets.
+- `Tools/unity.sh scenic` passed all 18 checkpoints. Inspected the look-down frame, skimmed the replay sheet, and checked the HUD-free carve, jump, landing and orbit in the native player captures. One earlier replay lost virtual input in the background. The standalone capture now keeps its virtual devices enabled on focus loss.
+- `Tools/unity.sh profile` at 1280 × 720 measured 59.77 fps first person (16.99 ms p95) and 59.78 fps chase (16.97 ms p95) over 900 frames each.
+
+Clothing deforms with the skeleton. The folds and snow flecks are authored, with no real-time cloth or snow accumulation. Pole plants are posed and can intersect uneven snow. Long thermal runs, extreme free-look positions and physical controller comfort remain unverified.

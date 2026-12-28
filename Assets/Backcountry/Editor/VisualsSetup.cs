@@ -74,7 +74,7 @@ namespace Backcountry.Editor
                 $"{TexDir}/SnowMicroNormal.png", $"{TexDir}/SnowMacroNormal.png",
                 $"{TexDir}/CorduroyNormal.png", $"{TexDir}/IceNormal.png",
                 $"{TexDir}/SnowSparkleNoise.png", $"{TexDir}/ConiferBranchNormal.png",
-                $"{TexDir}/WoodSignNormal.png",
+                $"{TexDir}/WoodSignNormal.png", $"{TexDir}/ShellDetail.png",
                 $"{Cc0Dir}/snow_02_Normal.jpg", $"{Cc0Dir}/snow_03_Normal.jpg",
                 $"{Cc0Dir}/cliff_side_Normal.jpg", $"{Cc0Dir}/rock_face_03_Normal.jpg",
                 $"{Cc0Dir}/pine_bark_Normal.jpg", $"{Cc0Dir}/fabric_pattern_05_Normal.jpg",
@@ -184,6 +184,7 @@ namespace Backcountry.Editor
             woodMat.SetFloat("_SnowCap", 0.36f);
 
             var equipMat = CreateOrUpdateMat("EquipmentPBR", "Backcountry/EquipmentPBR");
+            equipMat.SetTexture("_ShellDetail", LoadTex($"{TexDir}/ShellDetail.png"));
             equipMat.SetTexture("_FabricNoise", LoadTex($"{Cc0Dir}/fabric_pattern_05_Normal.jpg"));
 
             var skiTopMat = CreateOrUpdateMat("SkiTopsheet", "Backcountry/SkiTopsheet");
