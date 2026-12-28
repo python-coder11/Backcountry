@@ -8,6 +8,7 @@ namespace Backcountry
         public SkiTuning tuning;
         public Camera chase;
         public Material alpine;
+        public VisualsConfig visuals;
         public InputActionAsset bindings;
         [Range(.2f, 2)] public float steeringSensitivity = 1;
         [Range(.01f, 1)] public float mouseSensitivity = .21f;
@@ -19,8 +20,16 @@ namespace Backcountry
         public bool Diagnostics { get; private set; }
         public bool FirstPerson { get; private set; }
         public int StartIndex { get; private set; } = -1;
-        public string CourseName => StartIndex < 0 ? "Juniper Ridge" : Practice.Starts[StartIndex].name;
+        public int MountainSpawnIndex { get; private set; }
+        public string CourseName => StartIndex < 0
+            ? (Motor != null && mountain != null && !mountain.Snow.IsPractice
+                ? (State == Phase.Ready && MountainSpawnIndex == 0
+                    ? "Juniper Ridge"
+                    : TerrainBlueprint.ZoneDisplayName(mountain.Snow.ZoneDataAt(Motor.Position.x, Motor.Position.z).zone))
+                : "Juniper Ridge")
+            : Practice.Starts[StartIndex].name;
         public PhysicsLab Lab { get; private set; }
+        public GraphicsQuality Quality { get; private set; }
         public Trial? Replay { get; private set; }
         int replayTick;
         Snowfield labSnow;
@@ -44,11 +53,14 @@ namespace Backcountry
         void Awake()
         {
             Application.targetFrameRate = 60;
-            ridge = new Mountain(transform,new Snowfield(),alpine);
-            skier = new SkierView(transform,alpine);
-            tracks = new SkiTracks(transform,alpine);
+            Quality = new GraphicsQuality(visuals);
+            ridge = new Mountain(transform, new Snowfield(), alpine, visuals);
+            skier = new SkierView(transform, alpine, visuals);
+            Material trackMat = visuals && visuals.skiTracks ? visuals.skiTracks : alpine;
+            Material sprayMat = visuals && visuals.snowSpray ? visuals.snowSpray : alpine;
+            tracks = new SkiTracks(transform, trackMat);
             view = new ChaseCamera(chase);
-            spray = new SnowSpray(transform,alpine);
+            spray = new SnowSpray(transform, sprayMat);
             if (!chase.TryGetComponent<AudioListener>(out _)) chase.gameObject.AddComponent<AudioListener>();
             sound = gameObject.AddComponent<SkiSound>();
             hud = new RunHud();
@@ -72,11 +84,18 @@ namespace Backcountry
             Lab.StartRecording(trial.ToString());
         }
 
+        public void SelectMountainSpawn(int index)
+        {
+            StartIndex = -1;
+            MountainSpawnIndex = Mathf.Clamp(index, 0, TerrainBlueprint.Spawns.Length - 1);
+            Restart();
+        }
+
         public void Restart()
         {
             Replay = null;
             Lab.StopRecording();
-            if (StartIndex >= 0) practice ??= new Mountain(transform,LabSnow,alpine);
+            if (StartIndex >= 0) practice ??= new Mountain(transform, LabSnow, alpine, visuals);
             var selected = StartIndex < 0 ? ridge : practice;
             if (mountain != selected)
             {
@@ -85,8 +104,20 @@ namespace Backcountry
                 mountain.Root.SetActive(true);
                 Motor = new SkiMotor(mountain.Snow, Lab.Live);
             }
-            int z = StartIndex < 0 ? 0 : Practice.Starts[StartIndex].z;
-            Motor.Reset(Snowfield.Trail(z),z);
+            // Enable full 360-degree open-world exploration on Juniper Massif during interactive play;
+            // keep exact v0.2 corridor parity on Practice / automated capture smoke tests.
+            Motor.FreeExplore = StartIndex < 0 && capture == null;
+
+            if (StartIndex < 0)
+            {
+                var sp = TerrainBlueprint.Spawns[MountainSpawnIndex];
+                Motor.Reset(sp.x, sp.z, sp.heading);
+            }
+            else
+            {
+                int z = Practice.Starts[StartIndex].z;
+                Motor.Reset(Snowfield.Trail(z), z);
+            }
             tracks.Clear();
             spray.Clear();
             previous = Motor.Position;
@@ -113,6 +144,36 @@ namespace Backcountry
                 snap = true;
             }
             if (actions["Diagnostics"].WasPressedThisFrame()) Diagnostics = !Diagnostics;
+
+            // Open-world traversal mode toggles (B = Ski Touring skins, E = On-Foot bootpacking),
+            // Graphics Quality cycle (F5), and Mountain Spawn quick keys (1-6) on Juniper Massif.
+            var kb = Keys;
+            if (kb != null && !Replay.HasValue)
+            {
+                if (kb.f5Key.wasPressedThisFrame) Quality?.Cycle();
+                if (StartIndex < 0 && State != Phase.Paused)
+                {
+                    if (kb.bKey.wasPressedThisFrame)
+                    {
+                        Motor.FreeExplore = true;
+                        Motor.SetMode(Motor.Mode == TraversalMode.SkiTouring ? TraversalMode.AlpineSkiing : TraversalMode.SkiTouring);
+                        if (State == Phase.Ready) State = Phase.Skiing;
+                    }
+                    else if (kb.eKey.wasPressedThisFrame)
+                    {
+                        Motor.FreeExplore = true;
+                        Motor.SetMode(Motor.Mode == TraversalMode.OnFoot ? TraversalMode.AlpineSkiing : TraversalMode.OnFoot);
+                        if (State == Phase.Ready) State = Phase.Skiing;
+                    }
+                    else if (kb.digit1Key.wasPressedThisFrame) { SelectMountainSpawn(0); return; }
+                    else if (kb.digit2Key.wasPressedThisFrame) { SelectMountainSpawn(1); return; }
+                    else if (kb.digit3Key.wasPressedThisFrame) { SelectMountainSpawn(2); return; }
+                    else if (kb.digit4Key.wasPressedThisFrame) { SelectMountainSpawn(3); return; }
+                    else if (kb.digit5Key.wasPressedThisFrame) { SelectMountainSpawn(4); return; }
+                    else if (kb.digit6Key.wasPressedThisFrame) { SelectMountainSpawn(5); return; }
+                }
+            }
+
             bool next = actions["Next"].WasPressedThisFrame();
             bool back = actions["Previous"].WasPressedThisFrame();
             if (actions["Course"].WasPressedThisFrame() || next || back)
@@ -148,7 +209,8 @@ namespace Backcountry
 
         void Drive(SkiInput input)
         {
-            if (State == Phase.Ready && input.Tuck > .1f) State = Phase.Skiing;
+            if (State == Phase.Ready && (input.Tuck > .1f || Mathf.Abs(input.Turn) > .3f && Motor.Mode != TraversalMode.AlpineSkiing))
+                State = Phase.Skiing;
             if (State != Phase.Skiing) return;
             Controls = input;
             if (input.Jump) jumpWindow = .1f;
@@ -171,17 +233,34 @@ namespace Backcountry
             previousRotation = Motor.Rotation;
             var input = Controls;
             input.Jump = jumpWindow > 0 && Motor.Grounded;
-            jumpWindow = input.Jump ? 0 : Mathf.Max(0,jumpWindow-Time.fixedDeltaTime);
+            jumpWindow = input.Jump ? 0 : Mathf.Max(0, jumpWindow - Time.fixedDeltaTime);
             if (Replay.HasValue) Controls = input = SkiTrial.Input(Replay.Value, replayTick++);
-            Motor.Step(input,Time.fixedDeltaTime);
+            Motor.Step(input, Time.fixedDeltaTime);
             Lab.Sample(Motor, input);
             Vector3 p = Motor.Position;
-            if (!Replay.HasValue && p.z >= Snowfield.Finish) State = Phase.Finish;
-            else if (Mathf.Abs(p.x) >= Snowfield.HalfWidth - 8 || mountain.HitTree(previous,p))
+
+            bool openWorldFree = StartIndex < 0 && capture == null && !Replay.HasValue;
+            if (!openWorldFree)
             {
-                Motor.Stop();
-                State = Phase.Collision;
+                if (!Replay.HasValue && p.z >= Snowfield.Finish) State = Phase.Finish;
+                else if (Mathf.Abs(p.x) >= Snowfield.HalfWidth - 8 || mountain.HitTree(previous, p))
+                {
+                    Motor.Stop();
+                    State = Phase.Collision;
+                }
             }
+            else
+            {
+                // Continuous open-world exploration across the entire massif; only outer world rim or high-speed trunk impact stops you.
+                bool outOfWorld = p.x < mountain.Snow.MinX + 14 || p.x > mountain.Snow.MaxX - 14
+                    || p.z < mountain.Snow.MinZ + 14 || p.z > mountain.Snow.MaxZ - 14;
+                if (outOfWorld || mountain.HitTree(previous, p))
+                {
+                    Motor.Stop();
+                    State = Phase.Collision;
+                }
+            }
+
             if (Replay.HasValue && State == Phase.Skiing && replayTick >= SkiTrial.Ticks)
             {
                 Replay = null;
@@ -197,19 +276,21 @@ namespace Backcountry
 
         void LateUpdate()
         {
-            float t = State == Phase.Skiing ? (Time.time-Time.fixedTime)/Time.fixedDeltaTime : 1;
-            Vector3 p = Vector3.Lerp(previous,Motor.Position,t);
-            Quaternion rot = Quaternion.Slerp(previousRotation,Motor.Rotation,t);
+            float t = State == Phase.Skiing ? (Time.time - Time.fixedTime) / Time.fixedDeltaTime : 1;
+            Vector3 p = Vector3.Lerp(previous, Motor.Position, t);
+            Quaternion rot = Quaternion.Slerp(previousRotation, Motor.Rotation, t);
             sound.Drive(Motor, State == Phase.Skiing);
-            if (State == Phase.Skiing) spray.Update(Motor,p,Time.deltaTime);
-            tracks.Trace(p,rot,Motor,mountain.Snow);
-            skier.Pose(p,rot,Motor,snap ? 1 : Time.deltaTime);
+            if (State == Phase.Skiing) spray.Update(Motor, p, Time.deltaTime);
+            tracks.Trace(p, rot, Motor, mountain.Snow);
+            skier.Pose(p, rot, Motor, mountain.Snow, snap ? 1 : Time.deltaTime);
             bool drag = actions["Drag"].IsPressed();
             Vector2 stick = actions["Look"].ReadValue<Vector2>();
             Vector2 delta = stick * (stickDegreesPerSecond * Time.deltaTime);
             if (drag) delta += actions["Pointer"].ReadValue<Vector2>() * mouseSensitivity;
-            view.Follow(p,Motor,mountain.Snow,FirstPerson,Time.deltaTime,snap,
-                delta,drag || stick != Vector2.zero,actions["Zoom"].ReadValue<float>());
+            view.Follow(p, Motor, mountain.Snow, FirstPerson, Time.deltaTime, snap,
+                delta, drag || stick != Vector2.zero, actions["Zoom"].ReadValue<float>());
+            // Submit GPU-instanced multi-LOD conifer forest, granite outcrops & wooden signs for active mountain
+            mountain?.RenderForest(chase, Quality != null ? Quality.LodBias : 1f);
             snap = false;
         }
 
@@ -218,10 +299,18 @@ namespace Backcountry
         void OnDestroy()
         {
             spray?.Dispose();
+            skier?.Dispose();
             Lab?.Dispose();
             actions?.Dispose();
             foreach (var filter in GetComponentsInChildren<MeshFilter>(true))
-                Destroy(filter.sharedMesh);
+            {
+                // Preserve artist-authored FBX meshes referenced by VisualsConfig!
+                if (filter.sharedMesh != null && filter.sharedMesh.name.StartsWith("Snow ")
+                    || (filter.sharedMesh != null && (filter.sharedMesh.name.StartsWith("Piste ")
+                        || filter.sharedMesh.name.StartsWith("Range ")
+                        || filter.sharedMesh.name == "Tracks")))
+                    Destroy(filter.sharedMesh);
+            }
         }
     }
 }

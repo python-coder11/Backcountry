@@ -49,14 +49,22 @@ profile_run() {
     grep -q '^PROFILE COMPLETE' Logs/profile.log
 }
 
+scenic_run() {
+    Builds/Backcountry.app/Contents/MacOS/Backcountry -screen-fullscreen 0 -screen-width 1280 -screen-height 720 \
+        -logFile "$PWD/Logs/scenic.log" -backcountryCapture "$PWD/Captures" -backcountryScenic > Logs/scenic-startup.log
+    grep -E '^Capture |^SCENIC' Logs/scenic.log
+    grep -q '^SCENIC PASSED' Logs/scenic.log
+}
+
 case "${1:-}" in
     import) editor import -nographics -quit ;;
     test) test_skiing ;;
     play) test_play ;;
     build) build_mac ;;
     capture) capture_run ;;
+    scenic) scenic_run ;;
     profile) profile_run ;;
     review) python3 Tools/review.py ;;
     verify) test_skiing; test_play; build_mac; capture_run; python3 Tools/review.py ;;
-    *) echo 'Usage: Tools/unity.sh import|test|play|build|capture|profile|review|verify' >&2; exit 2 ;;
+    *) echo 'Usage: Tools/unity.sh import|test|play|build|capture|scenic|profile|review|verify' >&2; exit 2 ;;
 esac

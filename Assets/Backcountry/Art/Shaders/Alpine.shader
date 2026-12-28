@@ -14,8 +14,11 @@ Shader "Backcountry/Alpine"
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Atmosphere.hlsl"
+
             struct Vertex { float4 pos:POSITION; float3 normal:NORMAL; half4 tint:COLOR; };
             struct Pixel { float4 pos:SV_POSITION; float3 world:TEXCOORD0; half3 normal:TEXCOORD1; half4 tint:COLOR; };
+
             Pixel Vert(Vertex v)
             {
                 Pixel o;
@@ -25,23 +28,29 @@ Shader "Backcountry/Alpine"
                 o.tint = v.tint;
                 return o;
             }
+
             half4 Frag(Pixel p) : SV_Target
             {
-                float dist = distance(p.world, _WorldSpaceCameraPos);
+                float3 toCam = _WorldSpaceCameraPos - p.world;
+                float dist = length(toCam);
+                half3 V = half3(toCam / max(dist, 1e-4));
+
                 Light sun = GetMainLight(TransformWorldToShadowCoord(p.world));
-                half3 n = normalize(p.normal);
-                half light = saturate(dot(n,sun.direction)) * lerp(sun.shadowAttenuation,1,saturate((dist-85)/26));
-                half3 ambient = lerp(half3(.13,.19,.28), half3(.36,.51,.73), saturate(n.y));
+                half3 L = normalize(sun.direction);
+                half3 N = normalize(p.normal);
+                half shadow = lerp(sun.shadowAttenuation, 1.0, saturate((dist - 180.0) / 45.0));
+
                 half3 albedo = p.tint.rgb;
-                // Vertex alpha indicates groomed snow. Fade corduroy before the pixel footprint aliases.
-                if (p.tint.a < .99 && dist < 26)
-                {
-                    float groove = (p.world.x - 13*sin(.011*p.world.z) - 5*sin(.027*p.world.z))*51;
-                    albedo *= 1 + .046*cos(groove)*(1-p.tint.a)*saturate(1-fwidth(groove)*.32)*saturate(1-dist/26);
-                }
-                half3 rgb = albedo*(ambient + half3(.89,.76,.56)*light);
-                half haze = 1-exp(-dist*.00029);
-                return half4(lerp(rgb,half3(.47,.66,.9),haze),1);
+                half ndotl = saturate(dot(N, L));
+                half diffuse = saturate((dot(N, L) + 0.10) / 1.10) * lerp(0.30, 1.0, shadow);
+                half spec = GGXSpecular(N, V, L, 0.42, 0.04) * ndotl * shadow;
+
+                half3 ambient = EvaluateAlpineAmbient(N);
+                half3 sunColor = half3(1.42, 1.33, 1.18);
+                half3 rgb = albedo * (ambient + sunColor * diffuse) + sunColor * spec * 0.75;
+
+                rgb = ApplyAlpineAtmosphere(rgb, p.world, L);
+                return half4(rgb, 1.0);
             }
             ENDHLSL
         }
@@ -59,7 +68,7 @@ Shader "Backcountry/Alpine"
             float4 Vert(float4 position:POSITION, float3 normal:NORMAL) : SV_POSITION
             {
                 float3 world = TransformObjectToWorld(position.xyz);
-                return TransformWorldToHClip(ApplyShadowBias(world,TransformObjectToWorldNormal(normal),_LightDirection));
+                return TransformWorldToHClip(ApplyShadowBias(world, TransformObjectToWorldNormal(normal), _LightDirection));
             }
             half4 Frag() : SV_Target { return 0; }
             ENDHLSL

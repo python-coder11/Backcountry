@@ -66,3 +66,45 @@ The camera now blends ski heading and travel and reacts to terrain load. Ski sta
 An empty Unity test run after module import prompted a nonzero pass-count check. Duplicate player type registrations persisted after rebuilding the Bee cache. A clean import with the isolated generated Library backed up resolved them. Unity 6000.7.1f1 verify passed 16 Edit Mode and 4 Play Mode cases, arm64 signing verification, ten Metal images and the deterministic replay comparison. The 1280 × 720 Apple M5 timing run covered 900 frames per view. Chase averaged 59.81 FPS (P95 17.02 ms, max 19.33), first person 59.84 FPS (P95 16.93 ms, max 18.44). This short run excludes exports and sustained thermal load.
 
 Pending human feedback on pressure buildup and release, speed perception, audio balance, first-person comfort and physical gamepad response. Capture confirms playback state only. The candidate remains in v0.2.
+
+## 2026-12-28 · v0.3 Mountain terrain, visual foundation, articulated skier & open-world traversal
+
+### Handover & branch setup
+
+- Audited both `Backcountry` (`main`, v0.1) and `Backcountry-1` (`agent/1-skiing`, v0.2 PR #2) plus baseline captures (`01-summit.png`, `02-carve.png`, `05-orbit.png`, `07-ice.png`, `09-powder.png`, `review.jpg`).
+- Created isolated worktree `../Backcountry-v03` on branch `v0.3-mountain-visuals` from `157f896` (`agent/1-skiing`), preserving both `main` and `agent/1-skiing` untouched. Verified 16/16 baseline Edit Mode tests passed before starting v0.3 work.
+- Verified local toolchain: Unity 6000.7.1f1 (`arm64`), Blender 5.3.1 (`arm64` with NumPy 2.3.4), Python 3 with Pillow 9.4.0 and NumPy 1.24.1. Live Unity/Blender MCP bridges were not running (optional per `AGENTS.md`); headless Blender Python + Unity batch mode + native Metal player captures drove genuine visual QA.
+
+### Architectural & visual implementation
+
+- **PBR texture pipeline (`Tools/generate_textures.py`)**: Generated 14 original seamless textures (512–1024 px) for snow micro-grain, wind-carved macro sastrugi, groomer corduroy, scraped ice, crystal micro-glint noise, fractured alpine granite albedo/normal, conifer bark, weathered timber, and a 1024 px botanical spruce/fir bough RGBA cutout + normal + snow-cushion mask with alpha-bleed dilation and mipmap coverage preservation.
+- **Blender 5.3.1 asset pipeline (`Tools/build_blender_assets.py`, `Tools/build_skier_assets.py`)**: Authored 4 multi-LOD winter conifer archetypes (`SpruceTall`, `SpruceBroad`, `PineWindblown`, `FirSapling` × 3 LODs with curved snow-draped boughs and baked conical volume normals), 3 fractured alpine granite boulders/outcrops (× 2 LODs), a wooden alpine signpost, and an 11-part articulated alpine skier & modular ski equipment set (parabolic rockered skis, hybrid touring bindings, 4-buckle ski boots, carbon poles with powder baskets, helmet, iridium goggles, hardshell jacket, backcountry pack). All meshes and PBR materials are wired via `VisualsConfig` (`Assets/Backcountry/Settings/BackcountryVisuals.asset`) and `Backcountry.Editor.VisualsSetup`.
+- **URP lighting, sky & PBR shader suite (`Assets/Backcountry/Art/Shaders/`)**: Enabled HDR, Neutral filmic tonemapping, subtle high-threshold bloom, and 3-cascade 225 m shadows in `PC_RPAsset` / `DefaultVolumeProfile`. Built `Atmosphere.hlsl` (Rayleigh/Mie alpine sky, elevation-aware aerial haze, hemisphere snow bounce, GGX specular), `Daybreak.shader`, `SnowTerrain.shader` (dual-scale anti-tiling normals, trail-spline corduroy, snow micro-sparkle, subsurface wrap glow, ice sheen, triplanar alpine granite on steep slopes), GPU-instanced `ConiferFoliage.shader` (wind sway + snow accumulation + needle translucency), `ConiferBark.shader`, `AlpineRock.shader` (top-snow accumulation), `EquipmentPBR.shader`, `SkiTracks.shader` (soft-edged recessed snow trench + sunlit berm), and `SnowSpray.shader` (billowing sunlit snow mist).
+- **Open-world alpine massif & GPU-instanced forest (`TerrainBlueprint.cs`, `Snowfield.cs`, `AlpineRange.cs`, `InstancedForest.cs`, `Mountain.cs`)**: Expanded Juniper Massif to a continuous 1,040 m × 1,720 m eroded alpine mountain with distinct interconnected ski zones (**Juniper Boulevard**, **West Cirque Powder Bowl**, **Timberline Cut** narrow forest trail, **Spruce Glades**, **Bumps Alley** mogul field, **North Summit Knoll**, **East Backcountry Ridge**, and **Alpine Valley**), 6 convenient spawns (`1`–`6`), a 16-bit DEM heightfield importer (`TerrainBlueprint.FromDemHeightmap`), seamless welded 360° distant mountain ranges (`AlpineRange`), and a frustum-culled `Graphics.RenderMeshInstanced` forest/rock renderer preserving the regression trunk collider at `(-103.6993, -30.5595)`.
+- **Expanded multi-state traversal (`SkiMotor.cs`, `SkiRun.cs`)**: Added `TraversalMode` (`AlpineSkiing`, `SkiTouring`, `OnFoot`) and `FreeExplore` open-world mode supporting 360° fall-line skiing, flat pole-pushing, low-speed pivoting/sidestepping, tighter brake-blended skid turns, high-authority jump turns, uphill ski touring (`B`), and on-foot bootpacking (`E`) while preserving deterministic v0.2 corridor parity in `Practice`, `SkiTrial`, and `RunCapture`.
+- **2-bone analytical IK skier rig, camera & quality settings (`SkierView.cs`, `ChaseCamera.cs`, `GraphicsQuality.cs`, `RunHud.cs`)**: Replaced cylindrical tube primitives with independent terrain-following skis, 2-bone analytical leg & arm IK locking boots into bindings, hip angulation, torso counter-rotation, aero tuck, touring stride, and diagonal backpack ski-carry in `OnFoot` mode. Added runtime `Low`/`Medium`/`High` quality presets (`F5`) and refined minimal alpine HUD.
+
+### Iterative visual QA & verification
+
+- **Blender asset QA**: Visual inspection of generated textures caught Voronoi cobblestone polygons in the first granite pass (replaced with domain-warped stratified gneiss/fissures) and vertically sparse upper conifer crowns (rebuilt with denser snow-draped whorls and filler skirts). Skier preview caught untinted beveled boot/binding faces and shoulder-yoke z-fighting (resolved via unified ring coloring and face-diff coloring).
+- **Live Metal gameplay QA (3 iterative rounds)**:
+  - *Round 1* caught a 180° FBX forward-axis inversion on the skier/equipment, an overly steep smooth west cliff wall, pale horizon sky, and hidden first-person ski tips.
+  - *Round 2* verified forward-facing skier/backpack/goggles/skis, craggy snow-and-granite ridges, Timberline Cut, Spruce Glades, Bumps Alley, uphill Ski Touring, and On-Foot bootpacking with skis mounted on the pack; spotted gloves occluding first-person tuck view, a subtle vertical seam at `angle=0` on `AlpineRange`, and faint ski tracks.
+  - *Round 3* resolved first-person glove/pole occlusion (cleanly framing rockered ski tips), welded the 360° distant range seam normals, and sharpened recessed carved ski tracks.
+- **Automated test & capture results (Round 3)**:
+  - `Tools/unity.sh verify`: **18/18 Edit Mode** tests passed (including new open-world traversal and massif/DEM tests), **4/4 Play Mode** tests passed, strict arm64 Mac build & `codesign --verify --deep` passed, all 10 smoke frames passed (0 magenta samples) and matched Physics Lab preset B across all 1,200 ticks.
+  - `Tools/unity.sh scenic`: **8/8 scenic zone & traversal captures** passed and visually inspected.
+  - `Tools/unity.sh profile` (Apple Silicon M5 Metal, 1280 × 720, `High` preset, 4× MSAA, HDR, 3-cascade 225 m shadows):
+
+| View | Frames | Mean FPS | Median ms | P95 ms | P99 ms | Max ms | > 20 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Chase | 900 | 59.79 | 16.68 | 17.00 | 17.39 | 21.05 | 2 / 900 |
+| First person | 900 | 59.75 | 16.68 | 17.05 | 17.56 | 20.35 | 2 / 900 |
+
+### Known limitations & next steps
+
+- Articulated skier uses modular rigid-segment Blender parts driven by 2-bone analytical IK rather than a single continuous skinned humanoid mesh; minor garment crease seams can be seen at extreme knee flexion in close-up pause orbits.
+- `OnFoot` bootpacking hides ski tracks cleanly, but dedicated recessed bootprint decals and distinct footstep/skin-glide audio synthesis are not yet implemented.
+- `SkiTouring` (`B`), `OnFoot` (`E`), mountain spawns (`1`–`6`), and graphics quality (`F5`) are currently bound via keyboard; gamepad bindings can be added to `Controls.inputactions` once controller button allocation is finalized.
+- Chase camera does not yet push forward dynamically when backing directly through low conifer boughs; sustained multi-minute thermal profiling on fanless M5 Air remains to be measured interactively.
+

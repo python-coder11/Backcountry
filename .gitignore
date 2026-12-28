@@ -31,5 +31,6 @@
 *.blend[0-9]*
 .DS_Store
 ._*
+__pycache__/
 sysinfo.txt
 crashlytics-build.properties

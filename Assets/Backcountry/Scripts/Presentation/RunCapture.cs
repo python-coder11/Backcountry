@@ -31,13 +31,81 @@ namespace Backcountry
             Folder = folder;
             Directory.CreateDirectory(folder);
             Application.runInBackground = true;
-            if (Array.IndexOf(Environment.GetCommandLineArgs(),"-backcountryProfile") >= 0)
+            var args = Environment.GetCommandLineArgs();
+            if (Array.IndexOf(args, "-backcountryProfile") >= 0)
                 times = new double[1800];
-            else Time.captureFramerate = 30;
+            else
+            {
+                scenicMode = Array.IndexOf(args, "-backcountryScenic") >= 0;
+                Time.captureFramerate = 30;
+            }
         }
 
+        readonly bool scenicMode;
         readonly double[] times;
         double previousTime;
+
+        void ScenicTour()
+        {
+            // Autonomous visual QA tour across all v0.3 alpine zones, traversal modes & perspectives!
+            int step = frame - 20;
+            if (step < 0) return;
+            var keys = new KeyboardState();
+            var mouse = new MouseState();
+
+            switch (step)
+            {
+                case 5: keys.Set(Key.Digit2, true); break; // West Cirque Powder Bowl
+                case 15: keys.Set(Key.W, true); break;
+                case 30: Check("scenic-01-west-bowl", true); break;
+
+                case 36: keys.Set(Key.Digit3, true); break; // Timberline Cut narrow forest trail
+                case 55: Check("scenic-02-timberline", true); break;
+
+                case 61: keys.Set(Key.Digit4, true); break; // Spruce Glades tree skiing
+                case 80: Check("scenic-03-glades", true); break;
+
+                case 86: keys.Set(Key.Digit5, true); break; // Bumps Alley mogul field
+                case 105: Check("scenic-04-moguls", true); break;
+
+                case 111: keys.Set(Key.Digit6, true); break; // Valley Base looking uphill -> Ski Touring!
+                case 118: keys.Set(Key.B, true); break;      // Engage climbing skins
+                case 145: Check("scenic-05-touring", run.Motor.Mode == TraversalMode.SkiTouring); break;
+
+                case 150: keys.Set(Key.E, true); break;      // Switch to On-Foot Bootpacking (skis on backpack!)
+                case 178: Check("scenic-06-bootpack", run.Motor.Mode == TraversalMode.OnFoot); break;
+
+                case 184: keys.Set(Key.Digit1, true); break; // Summit -> First-person skiing view
+                case 192: keys.Set(Key.C, true); break;
+                case 240: Check("scenic-07-firstperson", run.FirstPerson); break;
+
+                case 246: keys.Set(Key.C, true); break;      // Back to 3rd person close-up orbit of skier & gear
+                case 252: keys.Set(Key.Escape, true); break;
+                case 276: Check("scenic-08-closeup", true); break;
+
+                case 285:
+                    Debug.Log(failed ? "SCENIC FAILED" : "SCENIC PASSED");
+                    Application.Quit(failed ? 1 : 0);
+                    break;
+            }
+
+            if (step >= 12 && step < 30) { keys.Set(Key.W, true); keys.Set(Key.D, step > 20); }
+            if (step >= 42 && step < 55) keys.Set(Key.W, true);
+            if (step >= 68 && step < 80) keys.Set(Key.W, true);
+            if (step >= 92 && step < 105) { keys.Set(Key.W, true); keys.Set(Key.A, step > 98); }
+            if (step >= 122 && step < 145) keys.Set(Key.W, true);
+            if (step >= 154 && step < 178) keys.Set(Key.W, true);
+            if (step >= 198 && step < 240) { keys.Set(Key.W, true); keys.Set(Key.D, step > 224); }
+            if (step >= 256 && step < 274)
+            {
+                mouse = mouse.WithButton(MouseButton.Right);
+                mouse.delta = new Vector2(22f, -2f);
+                mouse.scroll = step == 256 ? new Vector2(0, 140) : Vector2.zero;
+            }
+
+            InputSystem.QueueStateEvent(Keys, keys);
+            InputSystem.QueueStateEvent(Pointer, mouse);
+        }
 
         void Profile()
         {
@@ -82,6 +150,11 @@ namespace Backcountry
             if (times != null)
             {
                 Profile();
+                return;
+            }
+            if (scenicMode)
+            {
+                ScenicTour();
                 return;
             }
             if (frame < 60) return;

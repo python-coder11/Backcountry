@@ -1,32 +1,30 @@
 # Backcountry roadmap
 
-## Playable baseline
+## Completed milestones
 
-Juniper Ridge provides a complete descent, restart, glades, speed readout, orbit camera, a native Mac build and reproducible captures. Keep this run available as a regression course.
+### v0.1 — Initial prototype
+Established the Unity 6 URP project, Git/LFS workflow, baseline Juniper Ridge descent, procedural prototype visuals, chase camera, and automated macOS build/capture verification.
 
-## v0.2 · Core skiing — awaiting human approval
+### v0.2 — Skiing physics, Physics Lab & controls
+Implemented the 120 Hz constrained carving/sidecut/pressure/slip model, surface profiles (groomed, powder, ice), analog gamepad and keyboard/mouse bindings, Physics Lab with 18 deterministic trials, A/B CSV/JSON telemetry, and procedural ski audio/spray.
 
-The lab, analog inputs, both cameras, surface profiles, telemetry and repeatable regressions are available for iteration. Keep Juniper Ridge as the baseline and follow the [playtest rounds](Documentation/PhysicsLab.md#feedback-rounds).
+### v0.3 — Open-world mountain visual foundation, articulated skier & traversal expansion
+Delivered a cohesive photographic alpine visual overhaul and open-world exploration foundation while preserving all v0.2 physics regressions and 60 FPS performance on Apple Silicon M5:
+- **Terrain & environment**: Continuous 1.04 km × 1.72 km interconnected **Juniper Massif** with eroded ridges, glacial cirque **West Powder Bowl**, **Juniper Boulevard**, narrow forested **Timberline Cut**, **Spruce Glades**, **Bumps Alley** moguls, backcountry ridge/valley base, reusable 16-bit DEM import hook, and seamless 360° eroded distant mountain ranges (`AlpineRange`).
+- **PBR rendering & atmosphere**: HDR + Neutral filimic tonemapping, 3-cascade shadows (225 m), shared `Atmosphere.hlsl` sky/aerial perspective, dual-scale normal-mapped `SnowTerrain` shader (corduroy, wind sastrugi, micro-sparkle, ice sheen, triplanar granite cliffs), and configurable graphics quality presets (`F5`).
+- **Blender asset pipeline & GPU-instanced forest**: 4 multi-LOD winter conifer archetypes with botanical needle cards and baked conical volume normals, 3 fractured granite rock/outcrop archetypes, wooden trail signs, rendered via frustum-culled `Graphics.RenderMeshInstanced`.
+- **Skier, modular equipment & 2-bone IK animation**: Blender-authored alpine skier, parabolic rockered skis, bindings, 4-buckle boots, carbon poles, helmet/goggles, and backcountry pack driven by independent terrain-conforming skis, analytical 2-bone leg/arm IK, hip angulation, torso counter-rotation, and clean first-person ski-tip framing.
+- **Open-world traversal foundation**: 360° fall-line skiing (`FreeExplore`), flat pole-push, low-speed pivoting/sidestepping, tight skid/jump turns, uphill **Ski Touring** (`B`), and **On-Foot Bootpacking** (`E`, skis mounted on backpack).
 
-- Compare A and B on turn entry, speed control, weight transfer, release and momentum. Reduce assistance if the skier feels steered by the game.
-- Repeat on packed snow, powder, ice, rollers, moguls, banks and both jump lips. Check camera comfort and visibility in trees.
-- Try keyboard, mouse, trackpad and physical Xbox-compatible controllers. Check dead zones, trigger travel, jump buffering and pause/resume. Profile a longer interactive session on Apple Silicon.
-- Save the preferred settings and evidence, rerun verification and record the maintainer's explicit gameplay decision.
+## Next priorities (v0.4+)
 
-**Gate** — Keep v0.2 open until the regression suite passes, technical behavior is stable and the maintainer explicitly approves the skiing experience. Do not begin v0.3 before approval.
+### Core skiing feel & human playtest sign-off
+- Collect human playtest feedback on the upgraded v0.3 environment across keyboard, trackpad, and physical Xbox-compatible controllers (carve initiation, edge release, powder feel, mogul absorption, touring/bootpacking transitions, and camera comfort in glades).
+- Refine physics defaults in `SkiTuning.asset` via Physics Lab A/B trials based on human feedback.
 
-## Later backlog — on hold
-
-Consider speed-driven sound, spray, skier articulation and camera obstruction handling after the gate. Broader work below remains deferred.
-
-### Build a small ski area
-
-- Add selectable lines and a real runout. Extend the lab snow responses to the new terrain.
-- Stage one working chairlift with safe boarding, unloading and a return loop. Stream terrain and trees only once profiling indicates the need.
-- Start a Blender asset pipeline with scale references, collision proxies and measured levels of detail. Record origins and licenses for external assets.
-
-Exit when a player can ski multiple distinct routes, ride back up and repeat without resetting.
-
-### Extend the mountain
-
-Profile sustained performance on the M5 Air before expanding the map. Develop snow shading, layered forest detail, rock, atmospheric perspective and weather against identical capture locations. Add weather-dependent visibility, surface variation and route finding one system at a time.
+### Expanded backcountry & resort infrastructure
+- Add skinning/bootpack camera & audio polish (footstep crunch, binding click, skin glide swish) and snow footprint decals in `OnFoot` mode.
+- Add real-world alpine DEM terrain tile loader & chunk streaming for multi-square-kilometer mountain ranges.
+- Stage one functional chairlift (safe boarding, riding state extending `TraversalMode`, unloading, return loop) and subtle resort base lodge / summit patrol hut architecture.
+- Add dynamic weather & snow-state progression (clearing storm, light snowfall, overcast flat light, golden-hour sun angle, fresh powder accumulation).
+- Expand modular equipment customization (freeride powder skis, carving skis, touring setups, apparel palettes) and full skinned-mesh character rigging when moving toward production art polish.

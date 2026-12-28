@@ -294,5 +294,56 @@ namespace Backcountry.Tests
                 }
             }
         }
+
+        [Test]
+        public void OpenWorldTraversalSupportsUphillTouringBootpackingAndFlats()
+        {
+            // 1. Pole-assisted movement across completely flat terrain
+            var flat = new Snowfield(new float[40, 40], -40, -40);
+            skier = new SkiMotor(flat, tuning) { FreeExplore = true };
+            skier.Reset(0, 0, 0);
+            Ride(240, new SkiInput { Tuck = 1 });
+            Assert.Greater(skier.Position.z, 5f, "Pole pushing should move skier across flat terrain");
+
+            // 2. Full 360-degree low-speed pivot beyond +-90 degrees
+            skier.Reset(0, 0, 0);
+            Ride(240, new SkiInput { Turn = 1 });
+            Assert.Greater(Mathf.Abs(skier.Heading), 100f, "FreeExplore should allow 360-degree pivoting");
+
+            // 3. Uphill SkiTouring climbs against a 20-degree slope without sliding backward
+            skier = new SkiMotor(slope, tuning) { FreeExplore = true };
+            skier.Reset(0, 20, 180f); // Face straight uphill (-Z)
+            Assert.IsTrue(skier.SetMode(TraversalMode.SkiTouring));
+            float startY = skier.Position.y;
+            Ride(360, new SkiInput { Tuck = 1 });
+            Assert.Greater(skier.Position.y, startY + 1.5f, "SkiTouring should climb uphill");
+            Assert.Less(skier.Position.z, 15f, "SkiTouring should advance along -Z uphill");
+
+            // 4. OnFoot bootpacking climbs uphill and allows stepping back into skis
+            skier.Reset(0, 20, 180f);
+            Assert.IsTrue(skier.SetMode(TraversalMode.OnFoot));
+            float footStartY = skier.Position.y;
+            Ride(360, new SkiInput { Tuck = 1 });
+            Assert.Greater(skier.Position.y, footStartY + 2.5f, "OnFoot bootpacking should climb steeper slopes");
+            Assert.IsTrue(skier.SetMode(TraversalMode.AlpineSkiing));
+            Assert.AreEqual(TraversalMode.AlpineSkiing, skier.Mode);
+        }
+
+        [Test]
+        public void AlpineMassifExposesDistinctSkiZonesAndDemImport()
+        {
+            var massif = new Snowfield(false);
+            Assert.AreEqual(MountainZone.GroomedMain, massif.ZoneDataAt(Snowfield.Trail(300f), 300f).zone);
+            Assert.AreEqual(MountainZone.PowderBowl, massif.ZoneDataAt(-130f, 380f).zone);
+            Assert.AreEqual(MountainZone.ForestTrail, massif.ZoneDataAt(TerrainBlueprint.ForestTrailX(520f), 520f).zone);
+            Assert.AreEqual(MountainZone.MogulField, massif.ZoneDataAt(-76f, 920f).zone);
+
+            // Verify 16-bit DEM heightfield importer works cleanly
+            var dem = new ushort[16, 16];
+            dem[8, 8] = 65535;
+            var heights = TerrainBlueprint.FromDemHeightmap(dem, 1000f, 2000f);
+            Assert.AreEqual(1000f, heights[0, 0], 0.01f);
+            Assert.AreEqual(2000f, heights[8, 8], 0.01f);
+        }
     }
 }
