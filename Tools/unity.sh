@@ -27,6 +27,8 @@ test_play() {
 }
 
 build_mac() {
+    # Guard against iCloud Drive duplicate conflict copies inside Library/BuildPlayerData causing TypeDB errors
+    rm -rf Library/BuildPlayerData
     editor build -quit -executeMethod Backcountry.Editor.MacBuild.Run
     local app=Builds/Backcountry.app
     file "$app/Contents/MacOS/Backcountry"

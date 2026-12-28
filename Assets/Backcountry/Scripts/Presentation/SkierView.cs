@@ -6,15 +6,15 @@ namespace Backcountry
 {
     /// <summary>
     /// Physically responsive continuous-skinned humanoid skier & freeride equipment controller.
-    /// Instantiates the Blender-rigged Skier_Rigged.fbx (SkinnedMeshRenderer + Armature) and drives
-    /// live skeleton bones via rest-pose-invariant 2-bone analytical IK, independent terrain-following
-    /// freeride skis, athletic low freeride stance, hip angulation, fall-line torso counter-rotation,
-    /// backward-trailing freeride poles, ski touring stride, and diagonal backpack ski-carry on foot.
+    /// Drives the split-mesh Blender-rigged Skier_Rigged.fbx (Skier_Body + Skier_Head sharing a
+    /// 19-bone Unity Armature) so in First-Person mode only the helmet/head switches to ShadowsOnly
+    /// while your physical jacket sleeves, freeride gloves, poles, legs, boots, and graphic skis
+    /// remain 100% visible, connected, and responsive to carving, tucking, pole plants, and jumps!
     /// </summary>
     sealed class SkierView
     {
         readonly Transform root, rigRoot, skiCarryRack;
-        readonly SkinnedMeshRenderer bodyRenderer;
+        readonly SkinnedMeshRenderer bodyRenderer, headRenderer;
         readonly Transform hips, spine, chest, neck, head;
         readonly Transform[] thighs = new Transform[2];
         readonly Transform[] shins = new Transform[2];
@@ -35,7 +35,9 @@ namespace Backcountry
         readonly bool hasRig;
 
         float lean, crouch, brakeBlend, tuckBlend, loadCompression, armSpread;
-        bool skisOnPack;
+        bool skisOnPack, firstPersonMode;
+
+        public Vector3 FirstPersonEyePos { get; private set; }
 
         public SkierView(Transform parent, Material fallbackMaterial, VisualsConfig visuals)
         {
@@ -50,16 +52,18 @@ namespace Backcountry
                 var inst = Object.Instantiate(visuals.skierRigPrefab, root);
                 inst.name = "SkierRig";
                 inst.transform.localPosition = Vector3.zero;
-                // Blender Armature FBX faces -Z in Unity by default -> rotate 180 deg around Y so
-                // goggles/toes face +Z forward, backpack/hood face -Z chase camera, and L/R match -X/+X!
+                // Blender Armature FBX faces -Z in Unity -> rotate 180 deg around Y so goggles/toes
+                // face +Z forward, pack/hood face -Z chase camera, and L/R match -X/+X!
                 inst.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
                 rigRoot = inst.transform;
 
-                bodyRenderer = inst.GetComponentInChildren<SkinnedMeshRenderer>(true);
-                if (bodyRenderer != null)
+                var smrs = inst.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+                foreach (var smr in smrs)
                 {
-                    bodyRenderer.sharedMaterial = equipMat;
-                    bodyRenderer.updateWhenOffscreen = true;
+                    smr.sharedMaterial = equipMat;
+                    smr.updateWhenOffscreen = true;
+                    if (smr.name.Contains("Head")) headRenderer = smr;
+                    else bodyRenderer = smr;
                 }
 
                 hips = FindBone(rigRoot, "Hips");
@@ -90,17 +94,14 @@ namespace Backcountry
                         legLenB[i] = Vector3.Distance(shins[i].position, feet[i].position);
                         armLenA[i] = Vector3.Distance(upperArms[i].position, forearms[i].position);
                         armLenB[i] = Vector3.Distance(forearms[i].position, hands[i].position);
-                        // Capture foot rest rotation relative to root (identity at startup)
                         footBindDelta[i] = Quaternion.Inverse(root.rotation) * feet[i].rotation;
                     }
                 }
             }
 
-            // Diagonal backpack ski-carry rack updated deterministically in world space relative to Chest during OnFoot!
             skiCarryRack = new GameObject("SkiCarryRack").transform;
             skiCarryRack.SetParent(root, false);
 
-            // Modular freeride skis (submesh 0 = SkiTopsheet graphic, submesh 1 = EquipmentPBR bindings/edges)
             for (int i = 0; i < 2; i++)
             {
                 var skiGo = new GameObject(i == 0 ? "Ski_L" : "Ski_R");
@@ -175,7 +176,6 @@ namespace Backcountry
             float sinA = Mathf.Sqrt(Mathf.Max(0f, 1f - cosA * cosA));
             Vector3 midPos = rootPos + (dir * cosA + fwdPlane * sinA) * lenA;
 
-            // Twist-free world-space shortest-arc bone alignment (works identically on any Blender bone roll!)
             Vector3 curDirA = (lower.position - upper.position).normalized;
             Vector3 wantDirA = (midPos - upper.position).normalized;
             upper.rotation = Quaternion.FromToRotation(curDirA, wantDirA) * upper.rotation;
@@ -187,9 +187,22 @@ namespace Backcountry
 
         public void SetFirstPerson(bool active)
         {
-            var mode = active ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.On;
-            if (bodyRenderer != null) bodyRenderer.shadowCastingMode = mode;
-            for (int i = 0; i < poleRenderers.Count; i++) poleRenderers[i].shadowCastingMode = mode;
+            firstPersonMode = active;
+            // In First-Person: ONLY hide helmet/head mesh (still casts shadows!) while keeping the
+            // skier's real physical jacket sleeves, gloves, poles, legs, boots & skis visible!
+            if (headRenderer != null)
+            {
+                headRenderer.shadowCastingMode = active ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.On;
+                if (bodyRenderer != null) bodyRenderer.shadowCastingMode = ShadowCastingMode.On;
+                for (int i = 0; i < poleRenderers.Count; i++) poleRenderers[i].shadowCastingMode = ShadowCastingMode.On;
+            }
+            else
+            {
+                // Fallback if a single-mesh rig is ever loaded
+                var mode = active ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.On;
+                if (bodyRenderer != null) bodyRenderer.shadowCastingMode = mode;
+                for (int i = 0; i < poleRenderers.Count; i++) poleRenderers[i].shadowCastingMode = mode;
+            }
         }
 
         void SetSkisCarried(bool carried)
@@ -222,20 +235,19 @@ namespace Backcountry
 
             float speedFactor = Mathf.Clamp01(motor.Speed / 7f);
             lean = Mathf.Lerp(lean, onFoot || touring ? 0f : motor.Edge * speedFactor, exp);
-            float targetCrouch = onFoot ? 0.05f : touring ? 0.16f : (motor.Grounded ? motor.Tuck : 0.65f);
+            float targetCrouch = onFoot ? 0.05f : touring ? 0.16f : (motor.Grounded ? motor.Tuck : 0.68f);
             crouch = Mathf.MoveTowards(crouch, targetCrouch, dt * 4.5f);
             brakeBlend = Mathf.Lerp(brakeBlend, motor.Brake, exp);
             tuckBlend = Mathf.Lerp(tuckBlend, onFoot || touring ? 0f : motor.Tuck, exp);
-            float targetLoadComp = Mathf.Clamp((motor.Load - 1f) * 0.14f, -0.04f, 0.22f) + motor.Compression * 0.28f;
+            float targetLoadComp = Mathf.Clamp((motor.Load - 1f) * 0.14f, -0.04f, 0.24f) + motor.Compression * 0.30f;
             loadCompression = Mathf.Lerp(loadCompression, targetLoadComp, exp);
-            armSpread = Mathf.Lerp(armSpread, motor.Grounded ? Mathf.Abs(lean) * 0.45f + brakeBlend * 0.35f : 0.90f, exp);
+            armSpread = Mathf.Lerp(armSpread, motor.Grounded ? Mathf.Abs(lean) * 0.45f + brakeBlend * 0.35f : 0.88f, exp);
 
             Vector3 up = rotation * Vector3.up;
             Vector3 fwd = rotation * Vector3.forward;
             Vector3 right = rotation * Vector3.right;
 
-            // 1. Position both freeride skis independently conforming to snow surface & normal!
-            // Natural athletic hip-width stance (~0.26m center-to-center, NOT wide duck stance!)
+            // 1. Independently conform both freeride skis to local snow height & slope normal
             float stanceHalf = onFoot ? 0.125f : Mathf.Lerp(0.135f, 0.165f, Mathf.Abs(lean) * 0.55f + brakeBlend * 0.45f);
             Vector3[] ankleTargets = new Vector3[2];
             Quaternion[] footRots = new Quaternion[2];
@@ -264,7 +276,6 @@ namespace Backcountry
                 }
                 else
                 {
-                    // Classic alpine turn lead: inside ski advances slightly ahead of loaded outside ski
                     foreOff = 0.18f * (0.5f - share);
                     liftOff = 0.032f * Mathf.Abs(lean) * Mathf.Clamp01(1f - share * 1.25f);
                 }
@@ -300,15 +311,17 @@ namespace Backcountry
                     ? Mathf.Max(0f, -Mathf.Sin(motor.StridePhase + (i == 0 ? 0f : Mathf.PI))) * 18f * Mathf.Clamp01(motor.Speed / 2f)
                     : 0f;
                 footRots[i] = finalSkiRot * Quaternion.Euler(heelLift, 0f, 0f);
-                // Ankle bone sits cleanly at z=0.11m above sole in our Blender rig -> +0.125m above ski surface!
                 ankleTargets[i] = skiCenter + (finalSkiRot * Vector3.up) * (onFoot ? 0.11f : 0.132f) - (finalSkiRot * Vector3.forward) * 0.01f;
-                // Knees drive forward & slightly into the turn (classic athletic shin-into-boot-tongue press!)
                 kneeHints[i] = skiCenter + (finalSkiRot * Vector3.up) * 0.52f + (finalSkiRot * Vector3.forward) * 0.65f + right * (lean * 0.25f);
             }
 
-            if (!hasRig) return;
+            if (!hasRig)
+            {
+                FirstPersonEyePos = position + Vector3.up * 1.54f;
+                return;
+            }
 
-            // 2. Reset skeleton to clean rest bind-pose before applying physics-driven pose
+            // 2. Reset skeleton to clean bind pose before physics-driven IK
             ResetBoneToRest(hips);
             ResetBoneToRest(spine);
             ResetBoneToRest(chest);
@@ -320,18 +333,16 @@ namespace Backcountry
                 ResetBoneToRest(shoulders[i]); ResetBoneToRest(upperArms[i]); ResetBoneToRest(forearms[i]); ResetBoneToRest(hands[i]);
             }
 
-            // 3. Athletic Low Freeride Pelvis & Spine (inspired by Ref #1, #5, #6, #7!)
+            // 3. Athletic low freeride pelvis & counter-angulated spine
             float avgAnkleY = 0.5f * (ankleTargets[0].y + ankleTargets[1].y);
-            // Low coiled athletic ski stance (hips drop lower during fast carves, aero tuck, and mogul landings!)
             float hipLift = onFoot ? 0.80f : Mathf.Lerp(0.68f, 0.54f, crouch) - Mathf.Abs(lean) * 0.06f - loadCompression * 0.34f;
-            float hipLatShift = lean * 0.24f; // Classic alpine hip angulation INSIDE the carve!
+            float hipLatShift = lean * 0.24f;
             float hipForeShift = Mathf.Lerp(-0.07f, -0.02f, crouch) - brakeBlend * 0.06f;
 
             Vector3 hipsWorld = position + right * hipLatShift + fwd * hipForeShift;
             hipsWorld.y = avgAnkleY + Mathf.Clamp(hipLift, 0.48f, 0.82f);
             hips.position = hipsWorld;
 
-            // Pelvis leans into the turn; Spine & Chest counter-angulate upright and face down the fall-line!
             float pelvisPitch = onFoot ? 3f : Mathf.Lerp(10f, 24f, crouch) - brakeBlend * 4f;
             float pelvisRoll = -lean * 22f;
             float pelvisYaw = -lean * 12f;
@@ -339,32 +350,32 @@ namespace Backcountry
 
             float spinePitch = onFoot ? 2f : touring ? 10f : Mathf.Lerp(10f, 26f, crouch);
             float chestPitch = onFoot ? 2f : touring ? 8f : Mathf.Lerp(10f, 24f, crouch);
-            // Disciplined alpine upper-body counter-angulation & counter-rotation!
             ApplyWorldDelta(spine, rotation * Quaternion.Euler(spinePitch, -lean * 8f, lean * 9f) * Quaternion.Inverse(rotation));
             ApplyWorldDelta(chest, rotation * Quaternion.Euler(chestPitch, -lean * 10f, lean * 9f) * Quaternion.Inverse(rotation));
 
-            // Head stays level & locked down the slope ahead even during deep carves & aero tucks!
             float totalTorsoPitch = pelvisPitch + spinePitch + chestPitch;
             ApplyWorldDelta(head, rotation * Quaternion.Euler(-totalTorsoPitch * 0.72f, lean * 14f, lean * 8f) * Quaternion.Inverse(rotation));
 
-            // 4. Solve 2-Bone Analytical Leg IK directly on the live skeleton bones!
+            // Physical goggle eye-level anchor cleanly above/forward of collar so vibrant orange-chevron ski tips
+            // ride heroically in the lower-center frame while staying completely clear of the torso/collar!
+            FirstPersonEyePos = head.position + up * 0.14f + fwd * 0.06f;
+
+            // 4. Solve 2-Bone Analytical Leg IK
             for (int i = 0; i < 2; i++)
             {
                 Vector3 poleDir = (kneeHints[i] - thighs[i].position).normalized;
                 SolveBoneTwoBoneIK(thighs[i], shins[i], feet[i], ankleTargets[i], poleDir, legLenA[i], legLenB[i]);
-                // Lock ski boot cleanly flat onto the freeride ski binding!
                 feet[i].rotation = footRots[i] * footBindDelta[i];
             }
 
             if (onFoot)
             {
-                // Sleek diagonal backcountry ski-carry strapped across the pack with orange topsheet facing out!
                 Vector3 packBack = chest.position - fwd * 0.27f + up * 0.12f;
                 Quaternion carryRot = rotation * Quaternion.Euler(0f, 0f, -18f) * Quaternion.Euler(-82f, 0f, 0f);
                 skiCarryRack.SetPositionAndRotation(packBack, carryRot);
             }
 
-            // 5. Solve 2-Bone Analytical Arm IK + Iconic Backward-Trailing Freeride Poles (Ref #1, #5, #6, #7!)
+            // 5. Solve 2-Bone Analytical Arm IK + Freeride Poles (ergonomic peripheral framing in First-Person!)
             Vector3 chestPos = chest.position;
             Quaternion chestFrame = rotation * Quaternion.Euler(totalTorsoPitch * 0.65f, -lean * 12f, -lean * 4f);
             float poleCycle = motor.StridePhase;
@@ -375,39 +386,51 @@ namespace Backcountry
                 float side = i == 0 ? -1f : 1f;
                 float pushWave = Mathf.Sin(poleCycle + (i == 0 ? Mathf.PI : 0f));
 
-                Vector3 handOffsetLocal;
-                if (tuckBlend > 0.15f && !onFoot && !touring)
+                Vector3 handTarget;
+                if (firstPersonMode)
                 {
-                    // Aero downhill tuck: hands tucked forward near chin/chest, elbows tight!
-                    Vector3 ready = new Vector3(side * (0.28f + armSpread * 0.09f), -0.14f, 0.30f);
-                    Vector3 tuck = new Vector3(side * 0.14f, 0.04f, 0.34f);
-                    handOffsetLocal = Vector3.Lerp(ready, tuck, tuckBlend);
+                    // Natural waist-level peripheral freeride hand & pole framing: gloves & ski poles stay
+                    // discreetly in the bottom-left/bottom-right corners, never crowding the center view!
+                    float swingZ = pushWave * 0.16f * activeStride;
+                    float swingY = Mathf.Max(0f, pushWave) * 0.06f * activeStride;
+                    float turnPlant = Mathf.Clamp(lean * side, 0f, 1f) * 0.10f;
+                    Vector3 fpLocal = new Vector3(
+                        side * (0.50f + armSpread * 0.06f),
+                        -0.52f + swingY + turnPlant * 0.26f - tuckBlend * 0.03f,
+                        0.48f + swingZ + turnPlant + tuckBlend * 0.05f);
+                    handTarget = FirstPersonEyePos + rotation * fpLocal;
                 }
                 else
                 {
-                    // Natural athletic freeride arms: relaxed elbows tucked naturally near ribs, hands forward!
-                    float swingZ = pushWave * 0.22f * activeStride;
-                    float swingY = Mathf.Max(0f, pushWave) * 0.07f * activeStride;
-                    handOffsetLocal = new Vector3(
-                        side * (0.28f + armSpread * 0.10f - (onFoot ? 0.05f : 0f)),
-                        -0.15f + swingY - (onFoot ? 0.08f : 0f),
-                        0.28f + swingZ - (onFoot ? 0.12f : 0f));
+                    Vector3 handOffsetLocal;
+                    if (tuckBlend > 0.15f && !onFoot && !touring)
+                    {
+                        Vector3 ready = new Vector3(side * (0.28f + armSpread * 0.09f), -0.14f, 0.30f);
+                        Vector3 tuck = new Vector3(side * 0.14f, 0.04f, 0.34f);
+                        handOffsetLocal = Vector3.Lerp(ready, tuck, tuckBlend);
+                    }
+                    else
+                    {
+                        float swingZ = pushWave * 0.22f * activeStride;
+                        float swingY = Mathf.Max(0f, pushWave) * 0.07f * activeStride;
+                        handOffsetLocal = new Vector3(
+                            side * (0.28f + armSpread * 0.10f - (onFoot ? 0.05f : 0f)),
+                            -0.15f + swingY - (onFoot ? 0.08f : 0f),
+                            0.28f + swingZ - (onFoot ? 0.12f : 0f));
+                    }
+                    handTarget = chestPos + chestFrame * handOffsetLocal;
                 }
 
-                Vector3 handTarget = chestPos + chestFrame * handOffsetLocal;
-                Vector3 elbowHint = chestPos + chestFrame * new Vector3(side * (0.27f + armSpread * 0.06f), -0.26f, -0.20f);
+                Vector3 elbowHint = chestPos + chestFrame * new Vector3(side * (0.34f + armSpread * 0.06f), -0.30f, -0.18f);
                 SolveBoneTwoBoneIK(upperArms[i], forearms[i], hands[i], handTarget,
                     (elbowHint - upperArms[i].position).normalized, armLenA[i], armLenB[i]);
 
-                // Mount freeride ski pole directly in the gloved hand trailing DIAGONALLY BACKWARD & OUTWARD!
-                // (Pole_Freeride mesh extends along local -Y; tilting +X pitches the tip BACKWARD toward -Z!)
                 float poleSweepBack = onFoot || touring
                     ? 24f - pushWave * 28f * activeStride
-                    : Mathf.Lerp(46f, 84f, tuckBlend) + speedFactor * 14f - pushWave * 22f * activeStride;
-                float poleFlairOut = side * Mathf.Lerp(18f, 6f, tuckBlend);
-                Vector3 handGripPos = hands[i].position;
+                    : Mathf.Lerp(firstPersonMode ? 14f : 46f, firstPersonMode ? 48f : 78f, tuckBlend) + speedFactor * 10f - pushWave * 22f * activeStride;
+                float poleFlairOut = side * Mathf.Lerp(18f, 8f, tuckBlend);
                 Quaternion poleRot = rotation * Quaternion.Euler(poleSweepBack, -lean * 10f, poleFlairOut);
-                poles[i].SetPositionAndRotation(handGripPos, poleRot);
+                poles[i].SetPositionAndRotation(hands[i].position, poleRot);
             }
         }
 

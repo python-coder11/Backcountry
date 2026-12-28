@@ -58,8 +58,8 @@ Material:
     m_Ints: []
     m_Floats:
     - _ShadowFadeRange: 45
-    - _ShadowFadeStart: 185
-    - _SparkleStrength: 0.88
+    - _ShadowFadeStart: 200
+    - _SparkleStrength: 1.55
     m_Colors: []
   m_BuildTextureStacks: []
   m_AllowLocking: 1

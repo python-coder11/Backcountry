@@ -3,13 +3,19 @@ using static Backcountry.SkiRun;
 
 namespace Backcountry
 {
+    /// <summary>
+    /// Minimal alpine gameplay HUD (compass tape, elevation, location, traversal mode, speed,
+    /// contextual prompts & Hide-HUD toggle) cleanly separated from Developer Diagnostics (F3)
+    /// and Physics Lab (F2, preserving exact automated test layout coordinates).
+    /// </summary>
     sealed class RunHud
     {
-        static readonly Color Ink = new(.024f, .052f, .082f, .82f);
-        static readonly Color InkDeep = new(.018f, .042f, .068f, .94f);
+        static readonly Color Ink = new(.024f, .048f, .078f, .72f);
+        static readonly Color InkDeep = new(.018f, .040f, .066f, .92f);
         static readonly Color Ice = new(.64f, .92f, .96f);
-        static readonly Color Amber = new(.96f, .54f, .18f);
+        static readonly Color Amber = new(.95f, .50f, .16f);
         static readonly Color Muted = new(.72f, .79f, .86f);
+        static readonly Color Hairline = new(.64f, .92f, .96f, .22f);
         GUIStyle label;
 
         static void Box(float x, float y, float w, float h, Color color)
@@ -34,7 +40,46 @@ namespace Backcountry
         readonly string[] pages = { "Turns", "Glide", "Air", "Packed", "Powder", "Ice" };
         readonly int trialCount = System.Enum.GetValues(typeof(Trial)).Length;
         readonly string[] metrics = { "6 s", "End", "Brake", "Slip", "Air", "Hit" };
+        static readonly (float deg, string tag)[] Cardinals = {
+            (0f, "N"), (45f, "NE"), (90f, "E"), (135f, "SE"),
+            (180f, "S"), (225f, "SW"), (270f, "W"), (315f, "NW")
+        };
         float frameTime;
+
+        void DrawCompass(float w, float headingDeg)
+        {
+            const float cw = 320f, ch = 36f;
+            float cx = (w - cw) * 0.5f, cy = 22f;
+            Box(cx, cy, cw, ch, Ink);
+            Box(cx, cy + ch, cw, 1, Hairline);
+            // Center carrot marker
+            Box(cx + cw * 0.5f - 1f, cy, 2f, 8f, Amber);
+
+            float pxPerDeg = 2.6f;
+            float centerX = cx + cw * 0.5f;
+            for (int d = -60; d <= 60; d += 15)
+            {
+                float tickDeg = Mathf.Round((headingDeg + d) / 15f) * 15f;
+                float delta = Mathf.DeltaAngle(headingDeg, tickDeg);
+                float tx = centerX + delta * pxPerDeg;
+                if (tx < cx + 10f || tx > cx + cw - 10f) continue;
+
+                float norm = Mathf.Repeat(tickDeg, 360f);
+                string card = null;
+                for (int i = 0; i < Cardinals.Length; i++)
+                    if (Mathf.Abs(Mathf.DeltaAngle(norm, Cardinals[i].deg)) < 1f) { card = Cardinals[i].tag; break; }
+
+                if (card != null)
+                {
+                    bool major = card.Length == 1;
+                    Text(tx - 16f, cy + 8f, 32f, 22f, card, major ? 13 : 11, major ? Color.white : Ice, TextAnchor.MiddleCenter, bold: major);
+                }
+                else
+                {
+                    Box(tx, cy + 20f, 1f, 7f, new Color(0.68f, 0.78f, 0.88f, 0.45f));
+                }
+            }
+        }
 
         void Panel(SkiRun run, float x, float scale)
         {
@@ -184,60 +229,75 @@ namespace Backcountry
         public void Draw(SkiRun run)
         {
             if (Event.current.type != EventType.Repaint) return;
+            if (run.State == Phase.Menu) return;
+
             label ??= new GUIStyle(GUI.skin.label) { padding = new RectOffset(), wordWrap = false };
             float scale = Mathf.Min(Screen.width / 1280f, Screen.height / 720f);
             var saved = GUI.matrix;
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1));
             float w = Screen.width / scale, h = Screen.height / scale;
             var motor = run.Motor;
+            bool hudHidden = run.Settings != null && run.Settings.hideHud;
+            bool menuOpen = run.MenuOpen;
 
-            // Minimal alpine location badge
-            Box(30, 28, 232, 58, Ink);
-            Box(30, 28, 3, 58, Amber);
-            string sub = run.StartIndex < 0
-                ? $"BACKCOUNTRY  •  {(motor.Mode == TraversalMode.OnFoot ? "FOOT" : motor.Mode == TraversalMode.SkiTouring ? "TOUR" : "SKI")}"
-                : $"PHYSICS LAB   /   {run.StartIndex + 1:00}";
-            Text(46, 33, 210, 19, sub, 11, Ice);
-            Text(46, 50, 210, 28, run.CourseName, 20, Color.white);
-            Box(30, 86, 232 * Mathf.Clamp01(motor.Position.z / Snowfield.Finish), 2, Ice);
+            if (!hudHidden && !menuOpen)
+            {
+                // Top-center restrained alpine compass tape
+                DrawCompass(w, run.CompassHeading);
 
+                // Minimal alpine location + elevation badge
+                Box(28, 22, 248, 56, Ink);
+                Box(28, 22, 3, 56, Amber);
+                int elevM = Mathf.RoundToInt(3120f + motor.Position.y);
+                string modeTag = motor.Mode == TraversalMode.OnFoot ? "FOOT" : motor.Mode == TraversalMode.SkiTouring ? "TOUR" : "SKI";
+                string sub = run.StartIndex < 0
+                    ? $"{modeTag}  •  {elevM:N0} M  •  {(run.FirstPerson ? "1ST" : "3RD")}"
+                    : $"PHYSICS LAB  /  {run.StartIndex + 1:00}";
+                Text(42, 27, 224, 18, sub, 11, Ice);
+                Text(42, 44, 224, 26, run.CourseName, 19, Color.white);
+
+                // Clean minimal speed readout
+                float sx = run.Lab.Open ? 28 : w - 186, sy = h - 108;
+                Box(sx, sy, 158, 82, Ink);
+                Text(sx + 6, sy + 1, 88, 58, Mathf.RoundToInt(motor.Speed * 3.6f).ToString(), 46, Color.white, TextAnchor.MiddleRight);
+                Text(sx + 102, sy + 22, 50, 26, "KM/H", 12, Ice);
+                for (int i = 0; i < 25; i++)
+                    Box(sx + 16 + i * 5, sy + 64, 3, 6, i < motor.Speed ? (i < 21 ? Ice : Amber) : new Color(.22f, .31f, .38f, .65f));
+
+                // Discreet contextual start hint (disappears cleanly once moving!)
+                if (run.State == Phase.Ready && !run.Lab.Open)
+                {
+                    const float left = 28;
+                    Box(left, h - 110, 580, 84, Ink);
+                    Box(left, h - 110, 3, 84, Ice);
+                    Text(left + 16, h - 103, 550, 24, "W / RT  Push off, pole & tuck      A D / Stick  Carve      S / LT  Brake", 14, Color.white);
+                    Text(left + 16, h - 77, 550, 20, "Space  Jump    B  Touring Skins    E  Bootpack    C  Camera    H  Hide HUD", 13, Ice);
+                    Text(left + 16, h - 54, 550, 18, "Esc  Pause & Mountain Map    1–6  Quick Spawns    Right Drag  Free Look", 12, Muted, TextAnchor.MiddleLeft, bold: false);
+                }
+            }
+
+            // Developer Diagnostics (F3) & Physics Lab (F2) — clearly separated from player HUD
             frameTime = Mathf.Lerp(frameTime, Time.unscaledDeltaTime, .08f);
-            if (run.Diagnostics)
+            if (run.Diagnostics && !menuOpen)
             {
-                Box(30, 99, 266, 174, Ink);
-                Text(46, 107, 240, 24, $"{motor.Surface}  /  {(motor.Grounded ? motor.Mode.ToString() : "Air")}", 15, Ice);
-                Text(46, 133, 240, 22, $"{motor.Speed:F1} m/s      {motor.Acceleration:+0.0;-0.0;0} m/s²", 15, Color.white);
-                Text(46, 158, 240, 22, $"Slope {motor.Slope:F1}°    Friction {motor.Friction:F3}", 14, Color.white);
-                Text(46, 183, 240, 22, $"Slip {motor.Slip:F1} m/s   Edge {motor.Edge:F2}", 14, Color.white);
-                Text(46, 208, 240, 22, $"{1 / frameTime:F0} FPS  {frameTime * 1000:F1} ms   [{run.Quality?.Preset}]", 14, Ice);
-                Text(46, 236, 240, 24, $"Load {motor.Load:F2} g     Left {motor.LeftPressure:P0}", 14, Muted);
+                Box(28, 90, 274, 174, InkDeep);
+                Box(28, 90, 274, 2, Ice);
+                Text(42, 98, 248, 22, $"DEV  •  {motor.Surface} / {(motor.Grounded ? motor.Mode.ToString() : "Air")}", 13, Ice);
+                Text(42, 123, 248, 22, $"{motor.Speed:F1} m/s      {motor.Acceleration:+0.0;-0.0;0} m/s²", 14, Color.white);
+                Text(42, 148, 248, 22, $"Slope {motor.Slope:F1}°    Friction {motor.Friction:F3}", 13, Color.white);
+                Text(42, 173, 248, 22, $"Slip {motor.Slip:F1} m/s   Edge {motor.Edge:F2}", 13, Color.white);
+                Text(42, 198, 248, 22, $"{1 / frameTime:F0} FPS  {frameTime * 1000:F1} ms   [{run.Quality?.Preset}]", 13, Ice);
+                Text(42, 226, 248, 22, $"Load {motor.Load:F2} g     Left {motor.LeftPressure:P0}", 13, Muted);
             }
-            if (run.Lab.Recording || run.Replay.HasValue)
+            if ((run.Lab.Recording || run.Replay.HasValue) && !menuOpen)
             {
-                Box(30, 282, 266, 34, Ink);
-                Text(46, 285, 240, 28, $"{run.Replay}  {(run.Lab.Recording ? $"REC   {run.Lab.Seconds:F1} s" : "Replay")}", 14, Amber);
+                Box(28, 274, 274, 34, InkDeep);
+                Text(42, 277, 248, 28, $"{run.Replay}  {(run.Lab.Recording ? $"REC   {run.Lab.Seconds:F1} s" : "Replay")}", 14, Amber);
             }
-            if (run.Lab.Open) Panel(run, w - 414, scale);
+            if (run.Lab.Open && !menuOpen) Panel(run, w - 414, scale);
 
-            // Clean minimal speed readout
-            float x = run.Lab.Open ? 30 : w - 190, y = h - 114;
-            Box(x, y, 160, 86, Ink);
-            Text(x + 6, y + 1, 90, 62, Mathf.RoundToInt(motor.Speed * 3.6f).ToString(), 48, Color.white, TextAnchor.MiddleRight);
-            Text(x + 104, y + 24, 52, 28, "KM/H", 13, Ice);
-            for (int i = 0; i < 26; i++)
-                Box(x + 15 + i * 5, y + 66, 3, 8, i < motor.Speed ? (i < 21 ? Ice : Amber) : new Color(.22f, .31f, .38f));
-
-            if (run.State == Phase.Ready && !run.Lab.Open)
-            {
-                const float left = 30;
-                Box(left, h - 166, 560, 138, Ink);
-                Box(left, h - 166, 3, 138, Ice);
-                Text(left + 16, h - 158, 530, 26, "W / RT   Push off, pole & tuck", 17, Color.white);
-                Text(left + 16, h - 130, 530, 21, "A D / Stick   Carve     S / LT   Brake / Skid     Space / A   Jump", 14, Ice);
-                Text(left + 16, h - 105, 530, 21, "B   Touring Skins     E   Bootpack (On Foot)     1–6   Mountain Spawns", 14, Color.white);
-                Text(left + 16, h - 80, 530, 21, "C / R3   View     R / Y   Reset     T   Physics Lab     F2 / F3 / F5   Tools", 13, Muted);
-            }
-            else if (run.State != Phase.Skiing && run.State != Phase.Ready)
+            // End-of-run or collision overlay (or compact pause overlay during automated orbit captures)
+            if (!menuOpen && run.State != Phase.Skiing && run.State != Phase.Ready)
             {
                 string title = run.State == Phase.Paused ? "Paused" :
                     run.State == Phase.Finish ? "Run complete" : "Off the run";

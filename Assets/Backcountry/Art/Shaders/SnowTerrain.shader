@@ -155,47 +155,53 @@ Shader "Backcountry/SnowTerrain"
                 half slopeRock = smoothstep(rockStart, rockEnd, geoN.y + (macroBreakup - 0.5) * 0.16 + (strataLedge - 0.5) * 0.16);
                 half rockW = saturate(max(explicitRock * (1.0 - isFarRange * 0.45), slopeRock) * (1.0 - groomedW * 0.95));
 
-                // Real CC0 Poly Haven photographic dual-scale snow normals + wind-carved sastrugi!
-                half nearFade = saturate(1.0 - dist / 120.0);
-                half midFade = saturate(1.0 - dist / 520.0);
-                half3 nMicro = UnpackTSNormal(SAMPLE_TEXTURE2D(_SnowMicroNormal, sampler_SnowMicroNormal, p.world.xz * 0.24), 0.92 * nearFade);
-                half3 nMacroA = UnpackTSNormal(SAMPLE_TEXTURE2D(_SnowMacroNormal, sampler_SnowMacroNormal, p.world.xz * 0.045), 1.12 * midFade);
-                half3 nMacroB = UnpackTSNormal(SAMPLE_TEXTURE2D(_SnowMacroNormal, sampler_SnowMacroNormal, float2(p.world.z * 0.016, -p.world.x * 0.016) + 0.37), 0.58);
+                // Real CC0 Poly Haven photographic anti-tiling rotated dual-scale snow normals + wind-carved sastrugi!
+                half nearFade = saturate(1.0 - dist / 125.0);
+                half midFade = saturate(1.0 - dist / 560.0);
+                float2 uvMicroA = p.world.xz * 0.25;
+                float2 uvMicroB = float2(p.world.x * 0.16 - p.world.z * 0.13, p.world.x * 0.13 + p.world.z * 0.16) + 0.43;
+                half3 nMicroA = UnpackTSNormal(SAMPLE_TEXTURE2D(_SnowMicroNormal, sampler_SnowMicroNormal, uvMicroA), 0.78 * nearFade);
+                half3 nMicroB = UnpackTSNormal(SAMPLE_TEXTURE2D(_SnowMicroNormal, sampler_SnowMicroNormal, uvMicroB), 0.46 * nearFade);
+                half3 nMicro = BlendRNM(nMicroA, nMicroB);
+                half3 nMacroA = UnpackTSNormal(SAMPLE_TEXTURE2D(_SnowMacroNormal, sampler_SnowMacroNormal, p.world.xz * 0.042), 1.18 * midFade);
+                half3 nMacroB = UnpackTSNormal(SAMPLE_TEXTURE2D(_SnowMacroNormal, sampler_SnowMacroNormal, float2(p.world.z * 0.015, -p.world.x * 0.015) + 0.37), 0.62);
                 half3 snowTS = BlendRNM(BlendRNM(nMacroA, nMacroB), nMicro);
 
-                // Groomed corduroy normal aligned seamlessly along trail spline UV
-                half cordFade = groomedW * saturate(1.0 - dist / 38.0);
+                // Groomed corduroy normal aligned seamlessly along trail spline UV with crisp close-up teeth!
+                half cordFade = groomedW * saturate(1.0 - dist / 46.0);
                 if (cordFade > 0.01)
                 {
-                    float2 cordUV = float2(p.uv.x * 0.72, p.uv.y * 0.22);
-                    half aa = saturate(1.0 - fwidth(cordUV.x) * 4.5);
-                    half3 nCord = UnpackTSNormal(SAMPLE_TEXTURE2D(_CorduroyNormal, sampler_CorduroyNormal, cordUV), 0.82 * cordFade * aa);
-                    snowTS = BlendRNM(lerp(snowTS, nMicro, groomedW * 0.55), nCord);
+                    float2 cordUV = float2(p.uv.x * 0.74, p.uv.y * 0.22);
+                    half aa = saturate(1.0 - fwidth(cordUV.x) * 4.2);
+                    half3 nCord = UnpackTSNormal(SAMPLE_TEXTURE2D(_CorduroyNormal, sampler_CorduroyNormal, cordUV), 0.90 * cordFade * aa);
+                    snowTS = BlendRNM(lerp(snowTS, nMicro, groomedW * 0.58), nCord);
                 }
 
                 if (iceW > 0.01)
                 {
-                    half3 nIce = UnpackTSNormal(SAMPLE_TEXTURE2D(_IceNormal, sampler_IceNormal, p.world.xz * 0.22), 0.72 * nearFade);
-                    snowTS = lerp(snowTS, BlendRNM(nMacroB * half3(0.3, 0.3, 1.0), nIce), iceW);
+                    half3 nIce = UnpackTSNormal(SAMPLE_TEXTURE2D(_IceNormal, sampler_IceNormal, p.world.xz * 0.24), 0.85 * nearFade);
+                    snowTS = lerp(snowTS, BlendRNM(nMacroB * half3(0.28, 0.28, 1.0), nIce), iceW);
                 }
 
                 half3 snowN = ApplyWorldPerturb(geoN, snowTS);
 
-                // Balanced physical snow albedo so front-lit slopes retain crisp micro-relief & never clip flat white!
-                half snowTex = SAMPLE_TEXTURE2D(_SnowAlbedo, sampler_SnowAlbedo, p.world.xz * 0.15).r;
-                half3 powderAlbedo = half3(0.80, 0.83, 0.88) * (0.91 + 0.14 * snowTex);
-                half3 groomedAlbedo = half3(0.77, 0.80, 0.85) * (0.93 + 0.10 * snowTex);
-                half3 iceAlbedo = half3(0.52, 0.66, 0.80);
+                // Balanced physical snow albedo with anti-tiling dual-scale detail & distinct surface character!
+                half snowTexA = SAMPLE_TEXTURE2D(_SnowAlbedo, sampler_SnowAlbedo, p.world.xz * 0.16).r;
+                half snowTexB = SAMPLE_TEXTURE2D(_SnowAlbedo, sampler_SnowAlbedo, uvMicroB * 0.42).r;
+                half snowTex = lerp(snowTexA, snowTexB, 0.45);
+                half3 powderAlbedo = half3(0.81, 0.84, 0.89) * (0.90 + 0.15 * snowTex);
+                half3 groomedAlbedo = half3(0.77, 0.80, 0.86) * (0.92 + 0.11 * snowTex);
+                half3 iceAlbedo = half3(0.49, 0.65, 0.82);
 
                 half3 snowAlbedo = lerp(powderAlbedo, groomedAlbedo, groomedW);
                 snowAlbedo = lerp(snowAlbedo, iceAlbedo, iceW);
-                snowAlbedo *= (0.91 + 0.14 * variation);
+                snowAlbedo *= (0.90 + 0.15 * variation);
 
                 if (cordFade > 0.01)
                 {
-                    float cordPhase = p.uv.x * 0.72 * 12.0 * 6.2831853;
+                    float cordPhase = p.uv.x * 0.74 * 12.0 * 6.2831853;
                     half aa = saturate(1.0 - fwidth(cordPhase) * 0.35);
-                    snowAlbedo *= 1.0 + 0.032 * cos(cordPhase) * cordFade * aa;
+                    snowAlbedo *= 1.0 + 0.038 * cos(cordPhase) * cordFade * aa;
                 }
 
                 half snowRoughness = lerp(0.76, 0.46, groomedW);

@@ -44,8 +44,10 @@ namespace Backcountry
         public LodMeshSet boulderB;
         public LodMeshSet outcrop;
 
-        [Header("Trail Infrastructure")]
+        [Header("Trail Infrastructure & Winter Understory")]
         public Mesh alpineSign;
+        public Mesh alpineShrub;
+        public Mesh fallenLog;
 
         [Header("Continuous Skinned Humanoid Skier & Freeride Equipment")]
         public GameObject skierRigPrefab;

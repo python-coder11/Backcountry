@@ -244,6 +244,8 @@ namespace Backcountry.Editor
                 lod1 = LoadMesh("AlpineOutcrop_LOD1.fbx")
             };
             cfg.alpineSign = LoadMesh("AlpineSign.fbx");
+            cfg.alpineShrub = LoadMesh("AlpineShrub.fbx");
+            cfg.fallenLog = LoadMesh("FallenLog.fbx");
 
             cfg.skierRigPrefab = AssetDatabase.LoadAssetAtPath<GameObject>($"{ModDir}/Skier/Skier_Rigged.fbx");
             cfg.freerideSki = LoadMesh("Skier/Ski_Freeride.fbx");
@@ -307,8 +309,76 @@ namespace Backcountry.Editor
                     split.balance.overrideState = true;
                     split.balance.value = 8f;
                 }
+                // Restrained camera motion blur (configurable Off/Low/Medium/High in Settings!)
+                if (!profile.TryGet<MotionBlur>(out var mb)) mb = profile.Add<MotionBlur>(true);
+                mb.active = true;
+                mb.mode.overrideState = true;
+                mb.mode.value = MotionBlurMode.CameraOnly;
+                mb.quality.overrideState = true;
+                mb.quality.value = MotionBlurQuality.Medium;
+                mb.intensity.overrideState = true;
+                mb.intensity.value = 0.18f;
+                mb.clamp.overrideState = true;
+                mb.clamp.value = 0.035f;
+
+                // Restrained photographic vignette (dynamically modulated by speed in ChaseCamera)
+                if (!profile.TryGet<Vignette>(out var vig)) vig = profile.Add<Vignette>(true);
+                vig.active = true;
+                vig.intensity.overrideState = true;
+                vig.intensity.value = 0.10f;
+                vig.smoothness.overrideState = true;
+                vig.smoothness.value = 0.48f;
+
                 EditorUtility.SetDirty(profile);
             }
+
+            ConfigureSsaoFeature();
+        }
+
+        static void ConfigureSsaoFeature()
+        {
+            var renderer = AssetDatabase.LoadAssetAtPath<UniversalRendererData>("Assets/Settings/PC_Renderer.asset");
+            if (renderer == null) return;
+
+            var ssaoType = typeof(ScriptableRendererFeature).Assembly.GetType("UnityEngine.Rendering.Universal.ScreenSpaceAmbientOcclusion");
+            if (ssaoType == null) return;
+
+            ScriptableRendererFeature ssao = null;
+            foreach (var f in renderer.rendererFeatures)
+                if (f != null && f.GetType() == ssaoType) { ssao = f; break; }
+
+            if (ssao == null)
+            {
+                ssao = ScriptableObject.CreateInstance(ssaoType) as ScriptableRendererFeature;
+                if (ssao == null) return;
+                ssao.name = "AlpineSSAO";
+                AssetDatabase.AddObjectToAsset(ssao, renderer);
+                var soRenderer = new SerializedObject(renderer);
+                var listProp = soRenderer.FindProperty("m_RendererFeatures");
+                int idx = listProp.arraySize;
+                listProp.InsertArrayElementAtIndex(idx);
+                listProp.GetArrayElementAtIndex(idx).objectReferenceValue = ssao;
+                soRenderer.ApplyModifiedPropertiesWithoutUndo();
+            }
+
+            // Depth-based AfterOpaque SSAO grounds boots, trunks, boulders & moguls automatically on ALL custom shaders!
+            var so = new SerializedObject(ssao);
+            var settingsProp = so.FindProperty("m_Settings");
+            if (settingsProp != null)
+            {
+                var p = settingsProp.FindPropertyRelative("AfterOpaque"); if (p != null) p.boolValue = true;
+                p = settingsProp.FindPropertyRelative("Downsample"); if (p != null) p.boolValue = true;
+                p = settingsProp.FindPropertyRelative("Source"); if (p != null) p.enumValueIndex = 0; // Depth
+                p = settingsProp.FindPropertyRelative("AOMethod"); if (p != null) p.enumValueIndex = 1; // InterleavedGradient
+                p = settingsProp.FindPropertyRelative("Intensity"); if (p != null) p.floatValue = 0.58f;
+                p = settingsProp.FindPropertyRelative("Radius"); if (p != null) p.floatValue = 0.44f;
+                p = settingsProp.FindPropertyRelative("Falloff"); if (p != null) p.floatValue = 95f;
+                p = settingsProp.FindPropertyRelative("Samples"); if (p != null) p.enumValueIndex = 1; // Medium
+                p = settingsProp.FindPropertyRelative("BlurQuality"); if (p != null) p.enumValueIndex = 1; // Medium
+            }
+            so.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(ssao);
+            EditorUtility.SetDirty(renderer);
         }
 
         static void ConfigureScene(VisualsConfig cfg)
@@ -363,6 +433,22 @@ namespace Backcountry.Editor
                 existingVol.sharedProfile = profile;
                 existingVol.isGlobal = true;
                 EditorUtility.SetDirty(existingVol);
+            }
+
+            // Ensure a global alpine sky ReflectionProbe exists for crisp PBR reflections on skis, goggles & ice!
+            var probe = Object.FindAnyObjectByType<ReflectionProbe>();
+            if (probe == null)
+            {
+                var probeGo = new GameObject("Alpine Sky Reflection Probe");
+                probeGo.transform.position = new Vector3(0f, 40f, 200f);
+                probe = probeGo.AddComponent<ReflectionProbe>();
+                probe.mode = ReflectionProbeMode.Realtime;
+                probe.refreshMode = ReflectionProbeRefreshMode.OnAwake;
+                probe.timeSlicingMode = ReflectionProbeTimeSlicingMode.AllFacesAtOnce;
+                probe.resolution = 256;
+                probe.size = new Vector3(3000f, 1800f, 3000f);
+                probe.cullingMask = 0; // Skybox-only crisp HDR alpine sky reflections (zero geometry cost!)
+                probe.clearFlags = ReflectionProbeClearFlags.Skybox;
             }
 
             EditorSceneManager.SaveScene(scene);

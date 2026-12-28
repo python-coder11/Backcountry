@@ -16,15 +16,23 @@ Delivered a cohesive photographic alpine visual overhaul and open-world explorat
 - **Continuous skinned skier, graphic freeride equipment & 2-bone bone IK**: Blender-rigged continuous `SkinnedMeshRenderer` humanoid skier (`Skier_Rigged.fbx`), glossy graphic rockered freeride skis (`Ski_Freeride.fbx`, `SkiTopsheet.shader`), bindings, 4-buckle boots, freeride poles, helmet/iridium goggles, and backcountry pack driven by independent terrain-conforming skis, world-space 2-bone analytical bone IK, hip angulation, torso counter-rotation, and clean first-person ski-tip framing.
 - **Open-world traversal foundation**: 360° fall-line skiing (`FreeExplore`), flat pole-push, low-speed pivoting/sidestepping, tight skid/jump turns, uphill **Ski Touring** (`B`), and **On-Foot Bootpacking** (`E`, skis strapped diagonally to pack).
 
-## Next priorities (v0.4+)
+### v0.4 — Comprehensive visual, first-person immersion & game presentation overhaul
+Elevated Backcountry from a visual prototype into a cohesive, launch-ready first-person-primary alpine skiing experience while maintaining ~60 FPS on Apple Silicon M5 and 100% test compatibility:
+- **URP rendering, SSAO, Motion Blur & clear winter morning atmosphere**: Added URP depth-based `AfterOpaque` Screen-Space Ambient Occlusion (`AlpineSSAO` on `PC_Renderer.asset`), restrained camera Motion Blur, dynamic speed Vignette, a global alpine sky `ReflectionProbe`, drifting animated clouds, crepuscular sun-shaft aerial scattering, physically informed upward snow-bounce indirect fill (`Atmosphere.hlsl`), rotated anti-tiling snow micro-normals (`SnowTerrain.shader`), and sunlit airborne diamond-dust/spindrift particles (`AlpineAtmosphere.cs`).
+- **Winter understory & close-range detail**: Added Blender-authored frosted alpine winter shrubs (`AlpineShrub.fbx`) and snow-blanketed fallen deadfall logs (`FallenLog.fbx`) scattered via GPU instancing along forest margins, boulder rims, and glade clearings, plus canopy-density queries for forest wind audio.
+- **First-person-primary experience reconstruction**: Made first-person the primary interactive perspective with eye-level attachment to the skier's physical head/body rig, spring-damped vertical terrain absorption, carving bank, independent free-look (including glancing down at boots & skis), configurable dynamic FOV, and split-mesh skinned rigging (`Skier_HeadCollar` vs `Skier_Body`) so freeride gloves, gauntlet cuffs, jacket sleeves, skis, and legs stay visibly connected without collar clipping.
+- **Multi-layered stereo procedural alpine audio (`SkiSound.cs`)**: Rebuilt audio synthesis into a non-repetitive stereo soundscape featuring ambient high-altitude air, forest canopy breeze, speed-responsive wind, distinct groomed corduroy chatter, steel-edge carving ring, powder cushion billow, icy scrape, landing impact crunch, pole-plant clicks, climbing-skin touring swish, and bootpack snow footsteps.
+- **Full game presentation & persistent scalability (`MenuSystem.cs`, `GameSettings.cs`, `RunHud.cs`)**: Built a live cinematic Main Menu (Continue, Free Ski, Mountain Selection, Settings, Quit), an interactive Mountain Selection screen with a procedurally rendered topographic contour mini-map and clickable drop pins, a 4-tab persistent Settings panel (Graphics, Camera, Audio, Controls) with keyboard/mouse/gamepad navigation, a minimal compass/elevation/speed HUD with Hide-HUD (`H`) and separated Developer Diagnostics (`F3`), and a functional Pause Menu.
 
-### Core skiing feel & human playtest sign-off
-- Collect human playtest feedback on the upgraded v0.3 environment across keyboard, trackpad, and physical Xbox-compatible controllers (carve initiation, edge release, powder feel, mogul absorption, touring/bootpacking transitions, and camera comfort in glades).
-- Refine physics defaults in `SkiTuning.asset` via Physics Lab A/B trials based on human feedback.
+## Next priorities (v0.5+)
 
-### Expanded backcountry & resort infrastructure
-- Add skinning/bootpack camera & audio polish (footstep crunch, binding click, skin glide swish) and snow footprint decals in `OnFoot` mode.
-- Add real-world alpine DEM terrain tile loader & chunk streaming for multi-square-kilometer mountain ranges.
-- Stage one functional chairlift (safe boarding, riding state extending `TraversalMode`, unloading, return loop) and subtle resort base lodge / summit patrol hut architecture.
-- Add dynamic weather & snow-state progression (clearing storm, light snowfall, overcast flat light, golden-hour sun angle, fresh powder accumulation).
-- Expand modular equipment customization (freeride powder skis, carving skis, touring setups, apparel palettes) and authored animation blends layered over the v0.3 skinned-mesh character rig.
+### Human playtest sign-off & ski feel refinement
+- Collect human playtest feedback across keyboard, trackpad, and physical Xbox-compatible controllers on first-person comfort, carving feel, mogul absorption, touring/bootpacking transitions, and audio balance.
+- Refine `SkiTuning.asset` defaults via Physics Lab A/B trials based on playtest feedback.
+
+### Expanded mountain world, infrastructure & dynamic weather
+- Add interactive ski-map zoom/pan, custom waypoints, and real-world DEM chunk streaming for multi-square-kilometer alpine regions.
+- Add recessed bootprint decals in `OnFoot` mode and interactive binding/input rebinding UI inside Settings -> Controls.
+- Stage one functional chairlift (boarding, riding state extending `TraversalMode`, unloading, return loop) and subtle summit/base alpine shelter architecture.
+- Add dynamic weather & time-of-day presets (clearing storm, active snowfall, overcast flat light, golden alpenglow, fresh powder accumulation).
+- Expand modular equipment customization (freeride powder skis, carving skis, touring setups, apparel palettes) and authored animation blends over the v0.4 skinned rig.

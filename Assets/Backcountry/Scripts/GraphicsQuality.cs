@@ -1,77 +1,54 @@
 using UnityEngine;
 using UnityEngine.Rendering;
-using UnityEngine.Rendering.Universal;
 
 namespace Backcountry
 {
-    public enum GraphicsPreset { Low = 0, Medium = 1, High = 2 }
+    public enum GraphicsPreset { Low = 0, Medium = 1, High = 2, Ultra = 3 }
 
     /// <summary>
-    /// Runtime configurable graphics quality settings balancing visual fidelity and steady 60 FPS
-    /// on Apple Silicon M5 MacBook Air while scaling cleanly to higher-powered machines.
+    /// Thin facade over persistent GameSettings so runtime presets (F5) and the Settings UI
+    /// share a single authoritative graphics configuration.
     /// </summary>
     public sealed class GraphicsQuality
     {
-        public GraphicsPreset Preset { get; private set; } = GraphicsPreset.High;
-        public float LodBias { get; private set; } = 1.0f;
-
-        static readonly int SparkleStrengthId = Shader.PropertyToID("_SparkleStrength");
-        static readonly int ShadowFadeStartId = Shader.PropertyToID("_ShadowFadeStart");
-
         readonly VisualsConfig visuals;
+        readonly GameSettings settings;
+        Camera cam;
+        Volume volume;
 
-        public GraphicsQuality(VisualsConfig visuals)
+        public GraphicsPreset Preset => (GraphicsPreset)Mathf.Clamp(settings.preset, 0, 3);
+        public float LodBias => settings.vegetationLodBias;
+
+        public GraphicsQuality(VisualsConfig visuals, GameSettings settings)
         {
             this.visuals = visuals;
-            Apply(GraphicsPreset.High);
+            this.settings = settings;
         }
 
-        public void Cycle() => Apply((GraphicsPreset)(((int)Preset + 1) % 3));
-
-        public void Apply(GraphicsPreset preset)
+        public void BindScene(Camera camera, Volume vol)
         {
-            Preset = preset;
-            var urp = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
-            switch (preset)
-            {
-                case GraphicsPreset.Low:
-                    LodBias = 0.65f;
-                    if (urp != null)
-                    {
-                        urp.shadowDistance = 115f;
-                        urp.msaaSampleCount = 2;
-                        urp.renderScale = 0.85f;
-                    }
-                    SetSnowParams(0.35f, 88f);
-                    break;
-                case GraphicsPreset.Medium:
-                    LodBias = 0.85f;
-                    if (urp != null)
-                    {
-                        urp.shadowDistance = 175f;
-                        urp.msaaSampleCount = 4;
-                        urp.renderScale = 1.0f;
-                    }
-                    SetSnowParams(0.65f, 140f);
-                    break;
-                default:
-                    LodBias = 1.05f;
-                    if (urp != null)
-                    {
-                        urp.shadowDistance = 225f;
-                        urp.msaaSampleCount = 4;
-                        urp.renderScale = 1.0f;
-                    }
-                    SetSnowParams(0.88f, 185f);
-                    break;
-            }
+            cam = camera;
+            volume = vol;
+            settings.ApplyRuntime(cam, visuals, volume, applyResolution: false);
         }
 
-        void SetSnowParams(float sparkle, float shadowFadeStart)
+        public void Cycle(bool automated = false)
         {
-            if (visuals == null || visuals.snowTerrain == null) return;
-            visuals.snowTerrain.SetFloat(SparkleStrengthId, sparkle);
-            visuals.snowTerrain.SetFloat(ShadowFadeStartId, shadowFadeStart);
+            var next = (GraphicsPreset)(((int)Preset + 1) % 4);
+            Apply(next, automated);
+        }
+
+        public void Apply(GraphicsPreset preset, bool automated = false)
+        {
+            settings.ApplyPreset(preset);
+            settings.ApplyRuntime(cam, visuals, volume, applyResolution: false);
+            settings.Save(automated);
+        }
+
+        public void ApplyCurrent(bool applyResolution = false, bool automated = false)
+        {
+            settings.ApplyRuntime(cam, visuals, volume, applyResolution);
+            settings.Save(automated);
         }
     }
 }

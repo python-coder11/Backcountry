@@ -16,7 +16,7 @@ namespace Backcountry
             public Matrix4x4 matrix;
             public Vector3 position;
             public Vector4 param; // rgb = tint, a = snow load multiplier
-            public byte archetype; // 0..3 conifers, 4..6 rocks, 7 sign
+            public byte archetype; // 0..3 conifers, 4..6 rocks, 7 sign, 8 shrub, 9 fallenLog
             public float radius;
         }
 
@@ -49,10 +49,10 @@ namespace Backcountry
         public InstancedForest(Snowfield snow, VisualsConfig visuals)
         {
             this.visuals = visuals;
-            // 4 trees * 3 LODs = 12, 3 rocks * 2 LODs = 6, 1 sign = 1 -> 19 slots
-            batchMatrices = new List<Matrix4x4>[19];
-            batchParams = new List<Vector4>[19];
-            for (int i = 0; i < 19; i++)
+            // 4 trees * 3 LODs = 12, 3 rocks * 2 LODs = 6, 1 sign + 1 shrub + 1 fallenLog = 3 -> 21 slots
+            batchMatrices = new List<Matrix4x4>[21];
+            batchParams = new List<Vector4>[21];
+            for (int i = 0; i < 21; i++)
             {
                 batchMatrices[i] = new List<Matrix4x4>(256);
                 batchParams[i] = new List<Vector4>(256);
@@ -249,6 +249,82 @@ namespace Backcountry
                     });
                 }
             }
+
+            // Frosted winter alpine shrubs & snow-blanketed fallen deadfall logs along forest margins,
+            // boulder rims, and glade clearings (breaks up empty snow & adds rich 1st-person speed cues!)
+            if (visuals.alpineShrub)
+            {
+                float sSpace = 14f;
+                for (float gz = snow.MinZ + 20f; gz < snow.MaxZ - 20f; gz += sSpace)
+                for (float gx = snow.MinX + 20f; gx < snow.MaxX - 20f; gx += sSpace)
+                {
+                    float x = gx + Range(-sSpace * 0.48f, sSpace * 0.48f);
+                    float z = gz + Range(-sSpace * 0.48f, sSpace * 0.48f);
+                    if (Mathf.Abs(x) < 15.5f && z > -20f && z < 1300f) continue;
+
+                    var zone = snow.ZoneDataAt(x, z);
+                    if (zone.groomedWeight > 0.14f) continue;
+
+                    // Cluster naturally near forest boundaries, rocks, and glade rims
+                    bool edgeZone = (zone.forestDensity > 0.05f && zone.forestDensity < 0.65f) || zone.rockWeight > 0.14f;
+                    if (rng.NextDouble() > (edgeZone ? 0.34 : 0.07)) continue;
+
+                    float y = snow.Height(x, z);
+                    Vector3 n = snow.Normal(x, z);
+                    float sc = Range(0.75f, 1.45f);
+                    var pos = new Vector3(x, y - 0.06f, z);
+                    var rot = Quaternion.FromToRotation(Vector3.up, Vector3.Slerp(Vector3.up, n, 0.55f))
+                            * Quaternion.Euler(0f, Range(0f, 360f), 0f);
+                    var mat = Matrix4x4.TRS(pos, rot, new Vector3(sc * Range(0.85f, 1.25f), sc, sc * Range(0.85f, 1.25f)));
+                    GetBucket(pos, 3f * sc).items.Add(new InstanceData {
+                        matrix = mat, position = pos, param = Vector4.one, archetype = 8, radius = 1.8f * sc
+                    });
+                }
+            }
+
+            if (visuals.fallenLog)
+            {
+                float lSpace = 34f;
+                for (float gz = snow.MinZ + 40f; gz < snow.MaxZ - 40f; gz += lSpace)
+                for (float gx = snow.MinX + 40f; gx < snow.MaxX - 40f; gx += lSpace)
+                {
+                    float x = gx + Range(-lSpace * 0.42f, lSpace * 0.42f);
+                    float z = gz + Range(-lSpace * 0.42f, lSpace * 0.42f);
+                    if (Mathf.Abs(x) < 22f && z > -20f && z < 1300f) continue;
+                    var zone = snow.ZoneDataAt(x, z);
+                    if (zone.groomedWeight > 0.08f || zone.forestDensity < 0.16f) continue;
+                    if (rng.NextDouble() > 0.18) continue;
+
+                    float y = snow.Height(x, z);
+                    Vector3 n = snow.Normal(x, z);
+                    float sc = Range(0.82f, 1.28f);
+                    var pos = new Vector3(x, y - 0.10f, z);
+                    var rot = Quaternion.FromToRotation(Vector3.up, Vector3.Slerp(Vector3.up, n, 0.80f))
+                            * Quaternion.Euler(0f, Range(0f, 360f), 0f);
+                    var mat = Matrix4x4.TRS(pos, rot, Vector3.one * sc);
+                    GetBucket(pos, 5f * sc).items.Add(new InstanceData {
+                        matrix = mat, position = pos, param = Vector4.one, archetype = 9, radius = 3.2f * sc
+                    });
+                }
+            }
+        }
+
+        /// <summary>Returns 0..1 canopy proximity density around worldPos for forest wind audio ambiance.</summary>
+        public float CanopyDensityAt(Vector3 pos)
+        {
+            int near = 0;
+            float rSq = 28f * 28f;
+            for (int i = 0; i < colliders.Count; i++)
+            {
+                var c = colliders[i];
+                float dx = c.x - pos.x, dz = c.z - pos.z;
+                if (dx * dx + dz * dz < rSq)
+                {
+                    near++;
+                    if (near >= 10) return 1f;
+                }
+            }
+            return near / 10f;
         }
 
         public bool HitObstacle(Vector3 from, Vector3 to)
@@ -286,7 +362,10 @@ namespace Backcountry
             float rockLod0Sq = (95f * lodBias) * (95f * lodBias);
             float rockMaxSq = (460f * lodBias) * (460f * lodBias);
 
-            for (int i = 0; i < 19; i++)
+            float shrubMaxSq = (135f * lodBias) * (135f * lodBias);
+            float logMaxSq = (240f * lodBias) * (240f * lodBias);
+
+            for (int i = 0; i < 21; i++)
             {
                 batchMatrices[i].Clear();
                 batchParams[i].Clear();
@@ -318,10 +397,20 @@ namespace Backcountry
                         int lod = dSq < rockLod0Sq ? 0 : 1;
                         slot = 12 + (item.archetype - 4) * 2 + lod;
                     }
-                    else
+                    else if (item.archetype == 7)
                     {
                         if (dSq > rockMaxSq) continue;
                         slot = 18;
+                    }
+                    else if (item.archetype == 8)
+                    {
+                        if (dSq > shrubMaxSq) continue;
+                        slot = 19;
+                    }
+                    else
+                    {
+                        if (dSq > logMaxSq) continue;
+                        slot = 20;
                     }
                     batchMatrices[slot].Add(item.matrix);
                     batchParams[slot].Add(item.param);
@@ -367,6 +456,43 @@ namespace Backcountry
             if (visuals.alpineSign && visuals.alpineWood && batchMatrices[18].Count > 0)
             {
                 DrawInstancedSingle(visuals.alpineSign, visuals.alpineWood, batchMatrices[18], batchParams[18], ShadowCastingMode.On);
+            }
+
+            // Draw frosted winter alpine shrubs (submesh 0 = dark twigs/bark, submesh 1 = snow drift)
+            if (visuals.alpineShrub && visuals.coniferBark && batchMatrices[19].Count > 0)
+            {
+                DrawInstancedTwo(visuals.alpineShrub, visuals.coniferBark, visuals.coniferSnow,
+                    batchMatrices[19], batchParams[19], ShadowCastingMode.Off);
+            }
+
+            // Draw snow-blanketed fallen deadfall logs (submesh 0 = weathered bark, submesh 1 = snow blanket)
+            if (visuals.fallenLog && visuals.coniferBark && batchMatrices[20].Count > 0)
+            {
+                DrawInstancedTwo(visuals.fallenLog, visuals.coniferBark, visuals.coniferSnow,
+                    batchMatrices[20], batchParams[20], ShadowCastingMode.On);
+            }
+        }
+
+        void DrawInstancedTwo(Mesh mesh, Material mat0, Material mat1, List<Matrix4x4> mats, List<Vector4> prms,
+            ShadowCastingMode shadows)
+        {
+            int total = mats.Count;
+            int subCount = mesh.subMeshCount;
+            for (int offset = 0; offset < total; offset += BatchLimit)
+            {
+                int count = Mathf.Min(BatchLimit, total - offset);
+                mats.CopyTo(offset, uploadMatrices, 0, count);
+                prms.CopyTo(offset, uploadParams, 0, count);
+                mpb.Clear();
+                mpb.SetVectorArray(InstanceParamsId, uploadParams);
+
+                var rp0 = new RenderParams(mat0) { shadowCastingMode = shadows, receiveShadows = true, matProps = mpb };
+                Graphics.RenderMeshInstanced(rp0, mesh, 0, uploadMatrices, count);
+                if (subCount > 1 && mat1 != null)
+                {
+                    var rp1 = new RenderParams(mat1) { shadowCastingMode = shadows, receiveShadows = true, matProps = mpb };
+                    Graphics.RenderMeshInstanced(rp1, mesh, 1, uploadMatrices, count);
+                }
             }
         }
 

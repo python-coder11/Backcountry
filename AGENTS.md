@@ -2,22 +2,23 @@
 
 Start with [README.md](README.md), [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md), and [ROADMAP.md](ROADMAP.md). Check `git status --short` first and preserve local work. This repository root is the Unity project. Use Unity **6000.7.1f1**, URP 17.7.0, and the built-in Input System packages pinned in `Packages/manifest.json`. Keep paid services and third-party runtime dependencies out of the baseline.
 
-## Architecture map (v0.3)
+## Architecture map (v0.4)
 
 | Concern | Entry point in `Assets/Backcountry` |
 | --- | --- |
-| Playable scene and serialized references | `Scenes/JuniperRidge.unity` and `Settings/BackcountryVisuals.asset` |
-| Run lifecycle, input, traversal mode toggles, spawns & forest rendering | `Scripts/SkiRun.cs` |
+| Playable scene, Reflection Probe & serialized references | `Scenes/JuniperRidge.unity` and `Settings/BackcountryVisuals.asset` |
+| Run lifecycle, menu flow, session resume, input & forest rendering | `Scripts/SkiRun.cs` |
+| Persistent settings (Graphics, Camera, Audio, Controls) & scalability | `Scripts/GameSettings.cs` and `Scripts/GraphicsQuality.cs` |
+| Live Main Menu, Mountain Selection topo map, Settings & Pause Menu | `Scripts/Presentation/MenuSystem.cs` |
 | Multi-state traversal physics (`AlpineSkiing`, `SkiTouring`, `OnFoot`, `FreeExplore`) | `Scripts/Skiing/SkiMotor.cs` |
 | Default ski and surface settings | `Settings/SkiTuning.asset` and `Scripts/Skiing/SkiTuning.cs` |
 | Reusable alpine massif generator, erosion, zones & 16-bit DEM import | `Scripts/World/TerrainBlueprint.cs` and `Scripts/World/Snowfield.cs` |
 | Real-world 16-bit Grand Teton DEM distant alpine range | `Scripts/World/AlpineRange.cs` & `Art/Terrain/GrandTetonDEM_512.bytes` |
-| GPU-instanced, frustum-culled 3-layer conifers, CC0 scanned boulders & obstacles | `Scripts/World/InstancedForest.cs` and `Scripts/World/Mountain.cs` |
-| Continuous skinned humanoid skier (`Skier_Rigged.fbx`), 2-bone bone IK & freeride equipment | `Scripts/Presentation/SkierView.cs` |
-| Chase & first-person cameras, tracks, snow spray, sound, HUD | `Scripts/Presentation/` |
-| Configurable runtime graphics presets (`F5`: Low/Medium/High) | `Scripts/GraphicsQuality.cs` |
-| Automated smoke replay, scenic zone tour & Metal FPS profiler | `Scripts/Presentation/RunCapture.cs` |
-| Editor asset/material/URP setup & arm64 Mac build | `Editor/VisualsSetup.cs` and `Editor/MacBuild.cs` |
+| GPU-instanced 3-layer conifers, CC0 rocks, frosted shrubs, fallen logs & canopy density | `Scripts/World/InstancedForest.cs` and `Scripts/World/Mountain.cs` |
+| Split-mesh continuous skinned skier (`Skier_Rigged.fbx`), 2-bone IK & 1st-person hands/skis | `Scripts/Presentation/SkierView.cs` |
+| First-person-primary & chase/menu cameras, compass HUD, spindrift, stereo audio, tracks, spray | `Scripts/Presentation/` |
+| Automated smoke replay, 12-frame v0.4 UI/scenic tour & Metal FPS profiler | `Scripts/Presentation/RunCapture.cs` |
+| Editor asset/material/URP SSAO/MotionBlur/scene setup & arm64 Mac build | `Editor/VisualsSetup.cs` and `Editor/MacBuild.cs` |
 | Physics & open-world traversal Edit Mode tests | `Tests/Editor/SkiTests.cs` |
 | Scene, virtual gamepad & collision Play Mode tests | `Tests/PlayMode/RunTests.cs` |
 
@@ -27,7 +28,9 @@ Start with [README.md](README.md), [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md), and
 - Keep `SkiMotor.Step` decoupled from rendering and input devices at the 120 Hz fixed step. `FreeExplore` enables 360° fall-line skiing, flat pole-push, low-speed pivoting, tight skid/jump turns, uphill `SkiTouring`, and `OnFoot` bootpacking during interactive play on Juniper Massif while preserving deterministic v0.2 corridor parity in `Practice`, `SkiTrial`, and `RunCapture`.
 - Preserve the shared cell diagonal (`u + v <= 1`) between `Snowfield.Height` and `Mountain.BuildTerrainChunk` so visual snow and physics stay locked to the millimeter.
 - Preserve the seeded regression trunk collider at `(-103.6993f, -30.5595f)` in `InstancedForest` for `RunTests.SeededTrunkStopsRun`.
-- In `Tools/build_skinned_skier.py`, static equipment (`Ski_Freeride.fbx`, `Pole_Freeride.fbx`) exports with `axis_forward="Z", axis_up="Y"` (baked) and creates topsheet faces first so the graphic topsheet is always Submesh 0; the rigged `Skier_Rigged.fbx` armature exports unbaked with `axis_forward="-Z"` and is rotated `180°` around Y on `rigRoot` in `SkierView.cs`.
+- Interactive launches start in `Phase.Menu` (live cinematic Main Menu) and drop into **First-Person** (`Settings.defaultFirstPerson = true`) on Free Ski / Continue / Mountain Selection; automated `-runTests` and `-backcountryCapture` runs bypass the menu directly into `Phase.Ready` to preserve 100% regression parity.
+- In `Tools/build_skinned_skier.py`, `Skier_Rigged.fbx` exports two skinned renderers sharing the 19-bone Armature (`Skier_HeadCollar` switched to `ShadowsOnly` in first-person; `Skier_Body` kept visible for sleeves, gloves, legs & boots), static equipment (`Ski_Freeride.fbx`, `Pole_Freeride.fbx`) exports with `axis_forward="Z", axis_up="Y"` (baked) and creates topsheet faces first so Submesh 0 is always the graphic topsheet; `Skier_Rigged.fbx` exports unbaked with `axis_forward="-Z"` and is rotated `180°` around Y on `rigRoot` in `SkierView.cs`.
+- `Tools/unity.sh build` clears `Library/BuildPlayerData` automatically to avoid iCloud Drive duplicate `TypeDb` conflict files.
 - Keep all authored FBX meshes separate from runtime-generated terrain/track meshes (`SkiRun.OnDestroy` destroys only generated chunk/range/piste/track meshes, never `VisualsConfig` assets).
 - Verify all custom HLSL shaders (`Assets/Backcountry/Art/Shaders/*.shader`) on Apple Silicon Metal. Keep `Atmosphere.hlsl` shared across skybox, snow, conifers, snow blankets, rocks, tracks, spray, topsheets, and equipment for cohesive HDR ACES Filmic lighting.
 

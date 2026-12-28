@@ -440,6 +440,177 @@ def import_and_decimate_cc0_rock(scan_name: str, out_base: str, target_size_m: f
     return obj
 
 
+def build_alpine_shrub(mat_bark, mat_snow):
+    """Natural frost-rimed winter alpine willow/heather brush poking out of snowbanks
+    along forest edges, glades and rocks (like RDR2 Ref #8/#9 & Steep Ref #4).
+    Submesh 0 = dark weathered winter twigs (ConiferBark), Submesh 2 (as submesh 1) = frosted snow puffs.
+    """
+    rng = random.Random(7701)
+    bm = bmesh.new()
+    uv_layer = bm.loops.layers.uv.new("UVMap")
+    col_layer = bm.loops.layers.color.new("Color")
+
+    def add_twig(p0, p1, r0, r1, mat_idx=0):
+        d = p1 - p0
+        if d.length < 0.01:
+            return
+        up = Vector((0, 0, 1)) if abs(d.normalized().z) < 0.92 else Vector((1, 0, 0))
+        side = d.cross(up).normalized()
+        up2 = side.cross(d).normalized()
+        ring0, ring1 = [], []
+        for k in range(4):
+            a = k * (math.pi * 0.5)
+            off = side * math.cos(a) + up2 * math.sin(a)
+            ring0.append(bm.verts.new(p0 + off * r0))
+            ring1.append(bm.verts.new(p1 + off * r1))
+        for k in range(4):
+            nk = (k + 1) % 4
+            f = bm.faces.new((ring0[k], ring0[nk], ring1[nk], ring1[k]))
+            f.material_index = mat_idx
+            for lp in f.loops:
+                lp[uv_layer].uv = (0.3, 0.3)
+                lp[col_layer] = (0.18, 0.58, 0.0, 1.0)
+
+    # 13 crooked woody alpine twigs radiating out of a low snow mound
+    for i in range(13):
+        ang = i * 2.39996 + rng.uniform(-0.25, 0.25)
+        lean = rng.uniform(0.32, 0.78)
+        h = rng.uniform(0.42, 0.95)
+        base = Vector((math.cos(ang) * rng.uniform(0.02, 0.16), math.sin(ang) * rng.uniform(0.02, 0.16), -0.18))
+        mid = base + Vector((math.cos(ang) * h * lean * 0.55, math.sin(ang) * h * lean * 0.55, h * 0.58))
+        tip = mid + Vector((math.cos(ang + rng.uniform(-0.4, 0.4)) * h * lean * 0.55,
+                            math.sin(ang + rng.uniform(-0.4, 0.4)) * h * lean * 0.55, h * 0.44))
+        add_twig(base, mid, 0.024, 0.013)
+        add_twig(mid, tip, 0.013, 0.005)
+        # Forked sub-twig
+        for _ in range(2):
+            fang = ang + rng.uniform(-0.9, 0.9)
+            flen = h * rng.uniform(0.24, 0.42)
+            ftip = mid + Vector((math.cos(fang) * flen, math.sin(fang) * flen, flen * rng.uniform(0.35, 0.75)))
+            add_twig(mid, ftip, 0.011, 0.004)
+
+    # Small snow drift mound nestled at base of shrub (mat_idx=1 -> ConiferSnow)
+    bm_mound = bmesh.new()
+    bmesh.ops.create_icosphere(bm_mound, subdivisions=2, radius=1.0)
+    for v in bm_mound.verts:
+        v.co = Vector((v.co.x * 0.42, v.co.y * 0.38, v.co.z * 0.15 - 0.02))
+    bm_mound.faces.ensure_lookup_table()
+    # Transfer mound into bm
+    vert_map = {}
+    for v in bm_mound.verts:
+        vert_map[v.index] = bm.verts.new(v.co)
+    for f in bm_mound.faces:
+        nf = bm.faces.new([vert_map[v.index] for v in f.verts])
+        nf.material_index = 1
+        for lp in nf.loops:
+            lp[uv_layer].uv = (0.5, 0.5)
+            lp[col_layer] = (0.02, 0.85, 1.0, 1.0)
+    bm_mound.free()
+
+    bm.normal_update()
+    mesh = bpy.data.meshes.new("AlpineShrub")
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.materials.append(mat_bark)
+    mesh.materials.append(mat_snow)
+    for p in mesh.polygons:
+        p.use_smooth = True
+    obj = bpy.data.objects.new("AlpineShrub", mesh)
+    bpy.context.collection.objects.link(obj)
+    return obj
+
+
+def build_fallen_log(mat_bark, mat_snow):
+    """Weathered 4.8m fallen spruce deadfall log with a thick snow blanket draped along its top
+    (iconic visual landmark in alpine forests & glades like Steep Ref #7 & RDR2 Ref #8)."""
+    rng = random.Random(7802)
+    bm = bmesh.new()
+    uv_layer = bm.loops.layers.uv.new("UVMap")
+    col_layer = bm.loops.layers.color.new("Color")
+
+    segs, rings = 10, 9
+    length = 4.8
+    ring_verts = []
+    for r in range(rings + 1):
+        t = r / rings
+        y = (t - 0.5) * length
+        rad = 0.28 * (1.0 - 0.38 * t)
+        bend_x = math.sin(t * math.pi) * 0.22
+        bend_z = 0.22 + math.sin(t * math.pi) * 0.10
+        row = []
+        for s in range(segs):
+            a = s * 2.0 * math.pi / segs
+            wob = 1.0 + 0.08 * math.sin(a * 3.0 + r * 1.4)
+            v = bm.verts.new((bend_x + math.cos(a) * rad * wob, y, bend_z + math.sin(a) * rad * wob))
+            row.append((v, s / segs, y * 0.55))
+        ring_verts.append(row)
+    for r in range(rings):
+        for s in range(segs):
+            ns = (s + 1) % segs
+            v00, u00, w00 = ring_verts[r][s]
+            v01, u01, w01 = ring_verts[r][ns]
+            v11, u11, w11 = ring_verts[r + 1][ns]
+            v10, u10, w10 = ring_verts[r + 1][s]
+            f = bm.faces.new((v00, v01, v11, v10))
+            f.material_index = 0
+            un = 1.0 if ns == 0 else u01
+            for lp, uv in zip(f.loops, [(u00, w00), (un, w01), (un, w11), (u00, w10)]):
+                lp[uv_layer].uv = uv
+                lp[col_layer] = (0.0, 0.72, 0.0, 1.0)
+    # Cap both weathered ends
+    for row, rev in ((ring_verts[0], True), (ring_verts[-1], False)):
+        vs = [x[0] for x in row]
+        f = bm.faces.new(list(reversed(vs)) if rev else vs)
+        f.material_index = 0
+        for lp in f.loops:
+            lp[uv_layer].uv = (0.5, 0.5)
+            lp[col_layer] = (0.0, 0.55, 0.0, 1.0)
+
+    # Thick snow drift blanket resting smoothly along the top of the fallen log (mat_idx=1 -> ConiferSnow)
+    p_l, p_w = 8, 4
+    pgrid = []
+    for il in range(p_l + 1):
+        vl = il / p_l
+        y = (vl - 0.5) * (length * 0.90)
+        rad = 0.28 * (1.0 - 0.38 * vl)
+        bend_x = math.sin(vl * math.pi) * 0.22
+        bend_z = 0.22 + math.sin(vl * math.pi) * 0.10
+        l_env = math.sin(vl * math.pi) ** 0.45
+        row = []
+        for iw in range(p_w + 1):
+            ul = iw / p_w
+            sx = (ul - 0.5) * 2.0
+            dome = max(0.0, 1.0 - sx * sx)
+            x = bend_x + sx * rad * 1.08
+            z = bend_z + rad * 0.45 + (dome ** 0.75) * (0.20 * l_env) + noise.noise(Vector((x * 3.0, y * 1.8, 1.0))) * 0.03
+            row.append((bm.verts.new((x, y, z)), ul, vl, dome))
+        pgrid.append(row)
+    for il in range(p_l):
+        for iw in range(p_w):
+            v00, u00, l00, d00 = pgrid[il][iw]
+            v01, u01, l01, d01 = pgrid[il][iw + 1]
+            v11, u11, l11, d11 = pgrid[il + 1][iw + 1]
+            v10, u10, l10, d10 = pgrid[il + 1][iw]
+            f = bm.faces.new((v00, v01, v11, v10))
+            f.material_index = 1
+            for lp, u, l, d in zip(f.loops, [u00, u01, u11, u10], [l00, l01, l11, l10], [d00, d01, d11, d10]):
+                lp[uv_layer].uv = (u, l)
+                lp[col_layer] = (0.0, 0.74 + 0.26 * d, 1.0, 1.0)
+
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.normal_update()
+    mesh = bpy.data.meshes.new("FallenLog")
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.materials.append(mat_bark)
+    mesh.materials.append(mat_snow)
+    for p in mesh.polygons:
+        p.use_smooth = True
+    obj = bpy.data.objects.new("FallenLog", mesh)
+    bpy.context.collection.objects.link(obj)
+    return obj
+
+
 def export_fbx(obj, path: Path):
     bpy.ops.object.select_all(action="DESELECT")
     obj.select_set(True)
@@ -551,6 +722,15 @@ def main():
     r2 = import_and_decimate_cc0_rock("rock_07",      "AlpineBoulderB", 4.6, mat_rock)
     r3 = import_and_decimate_cc0_rock("rock_face_01", "AlpineOutcrop", 11.5, mat_rock)
     showcase.extend([r1, r2, r3])
+
+    # Close-range winter understory detail: frosted alpine shrubs & snow-blanketed fallen logs!
+    shrub = build_alpine_shrub(mat_bark, mat_snow)
+    export_fbx(shrub, OUT_DIR / "AlpineShrub.fbx")
+    shrub.location = (-6.0, -5.5, 0)
+
+    log = build_fallen_log(mat_bark, mat_snow)
+    export_fbx(log, OUT_DIR / "FallenLog.fbx")
+    log.location = (3.5, -5.5, 0)
 
     render_showcase(showcase)
 

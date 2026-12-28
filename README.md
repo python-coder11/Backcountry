@@ -1,10 +1,14 @@
 # Backcountry
 
-An open-mountain first- and third-person alpine skiing and backcountry exploration game built in Unity 6 URP for Apple Silicon macOS (and future desktop/console platforms). **v0.3 establishes the photographic alpine visual foundation (ACES Filmic HDR, blazing low alpine sun, real USGS Grand Teton 16-bit DEM distant range, CC0 Poly Haven 2K PBR scans, 3-layer snow-draped winter conifers), a continuous skinned humanoid freeride skier & graphic equipment rig, an interconnected open-world mountain slice, and multi-state backcountry traversal (`AlpineSkiing`, `SkiTouring`, `OnFoot`).**
+An open-mountain **first-person-primary** alpine skiing and backcountry exploration game built in Unity 6 URP for Apple Silicon macOS (and future desktop/console platforms). **v0.4 transforms Backcountry into a cohesive launch-ready game experience with a live cinematic Main Menu, interactive topographic Mountain Selection, persistent Settings, reconstructed eye-level first-person skiing with visible freeride skis/gloves/sleeves, URP SSAO + Motion Blur + Reflection Probe rendering, animated alpine clouds, sunlit spindrift, winter understory props, and multi-layered stereo procedural alpine audio.**
 
-**Juniper Massif** spans a continuous 1.04 km × 1.72 km playable alpine vertical slice framed by an 18.4 km Grand Teton DEM mountain panorama. Drop down the wide groomed **Juniper Boulevard**, dive into the **West Cirque Powder Bowl**, weave through **Spruce Glades** or the narrower forested **Timberline Cut**, tackle **Bumps Alley** moguls, or strap on climbing skins (`B`) / strap your skis diagonally to your pack (`E`) to tour and bootpack uphill across ridgelines.
+**Juniper Massif** spans a continuous 1.04 km × 1.72 km playable alpine vertical slice framed by an 18.4 km real-world USGS Grand Teton 16-bit DEM panorama. Launch into the Main Menu, choose any of six interconnected starting areas on the topographic map (**Juniper Summit**, **West Cirque Bowl**, **Timberline Cut**, **Spruce Glades**, **Bumps Alley**, or **Alpine Valley Base**), or resume your last session via **Continue**.
 
-![Carving through Juniper Massif in the native Mac Metal player](Documentation/JuniperRidge.png)
+![Backcountry v0.4 live cinematic Main Menu](Documentation/MainMenu.png)
+
+![First-person carving on Juniper Summit in the native Mac Metal player](Documentation/FirstPersonCarve.png)
+
+![Third-person carving across Juniper Massif](Documentation/JuniperRidge.png)
 
 ## Play
 
@@ -28,17 +32,19 @@ For Play Mode, add the repository root in Unity Hub, open [JuniperRidge.unity](A
 | B | — | Toggle **Ski Touring** climbing skins (uphill traversal) |
 | E | — | Toggle **Bootpack / On Foot** (skis strapped to pack) |
 | 1 – 6 | — | Jump to mountain spawns (Summit, West Bowl, Timberline Cut, Spruce Glades, Bumps Alley, Valley Base) |
-| C | Right stick click | Switch between chase and first person |
-| Right drag | Right stick | Look around. Release to recenter |
-| Scroll | — | Change chase distance |
-| Esc | Start | Pause or resume |
+| C | Right stick click | Switch between **First-Person** (primary) and **Third-Person** |
+| H | — | Toggle Hide Gameplay HUD |
+| M | — | Open Mountain Selection & Topographic Map |
+| Right drag | Right stick | Free-look (including glancing down at skis & boots). Release to recenter |
+| Scroll | — | Change third-person chase distance |
+| Esc | Start | Open Pause Menu (Resume, Respawn, Mountain Selection, Settings, Main Menu, Quit) |
 | R | Y | Restart at the selected spawn |
 | T | X | Switch between Juniper Massif and the Physics Lab course |
 | [ / ] | D-pad left / right | Cycle the nine Physics Lab starts |
 | F2 | D-pad down | Toggle the Physics Lab panel |
-| F3 | D-pad up | Toggle live physics & FPS diagnostics |
+| F3 | D-pad up | Toggle Developer Diagnostics (`FPS`, physics telemetry) |
 | F4 | — | Start or stop 120 Hz telemetry recording |
-| F5 | — | Cycle graphics quality preset (`Low` / `Medium` / `High`) |
+| F5 | — | Cycle graphics quality preset (`Low` / `Medium` / `High` / `Ultra`) |
 | ⌘ Q | — | Quit the Mac player |
 
 The gamepad stick and triggers are analog. The speed display reads km/h. Losing focus pauses the run. Edit [Controls.inputactions](Assets/Backcountry/Settings/Controls.inputactions) in Unity to rebind gameplay actions.
@@ -54,15 +60,15 @@ Press **T** to enter the test area, **]** to select Moderate, and **F2** to open
 Close the project in the editor before using batch mode. With a logged-in graphical Mac session:
 
 - `Tools/unity.sh verify` runs all 18 Edit Mode and 4 Play Mode tests, builds the strict arm64 Mac player, plays the 10-frame scripted smoke run + Physics Lab trace check, and assembles [Captures/review.jpg](Captures/review.jpg).
-- `Tools/unity.sh scenic` runs an automated 8-frame visual QA tour across West Cirque Bowl, Timberline Cut, Spruce Glades, Bumps Alley, Ski Touring, On-Foot Bootpacking, First-Person, and Skier Close-up.
+- `Tools/unity.sh scenic` runs an automated 12-frame v0.4 visual QA tour covering the Main Menu, Mountain Selection topographic map, Settings, First-Person Summit/Carve/Look-Down/Glades, Pause Menu, West Cirque Bowl, Timberline Cut, Ski Touring, and On-Foot Bootpacking.
 - `Tools/unity.sh profile` measures real-time Metal frame intervals on Apple Silicon (chase + first-person).
 
 See [verification notes](Documentation/Verification.md) for individual commands and review criteria.
 
 ## Project map
 
-- [Scripts](Assets/Backcountry/Scripts) contains the skiing/traversal motor (`Skiing/`), open-world massif, Grand Teton DEM range & GPU-instanced forest (`World/`), continuous skinned 2-bone IK skier controller, cameras, tracks, spray & HUD (`Presentation/`), `VisualsConfig`, `GraphicsQuality`, and `SkiRun`.
+- [Scripts](Assets/Backcountry/Scripts) contains the skiing/traversal motor (`Skiing/`), open-world massif, Grand Teton DEM range & GPU-instanced forest/understory (`World/`), split-mesh first-person/third-person skier controller, camera, diamond-dust atmosphere, stereo procedural audio, tracks, spray, minimal compass HUD & Menu/Settings system (`Presentation/`), `GameSettings`, `VisualsConfig`, `GraphicsQuality`, and `SkiRun`.
 - [Art](Assets/Backcountry/Art) contains custom URP HLSL shaders (`SnowTerrain`, `ConiferFoliage`, `ConiferSnow`, `ConiferBark`, `AlpineRock`, `EquipmentPBR`, `SkiTopsheet`, `SkiTracks`, `SnowSpray`, `Daybreak`, `Atmosphere.hlsl`), CC0 Poly Haven 2K PBR maps & procedural snow/branch textures, real 16-bit Grand Teton DEM elevation data, and Blender-authored FBX meshes (see [Models README](Assets/Backcountry/Art/Models/README.md)).
-- [Settings](Assets/Settings) contains Unity's URP HDR + ACES Filmic Tonemapping, Bloom & Split Toning assets. [Packages](Packages) pins package versions.
+- [Settings](Assets/Settings) contains Unity's URP HDR + SSAO (`PC_Renderer`), ACES Filmic Tonemapping, Motion Blur, Vignette, Bloom & Split Toning (`DefaultVolumeProfile`). [Packages](Packages) pins package versions.
 - [Tests](Assets/Backcountry/Tests) and [Tools](Tools) cover simulation regressions, native player verification, and reproducible Python/Blender asset pipelines.
 - [AGENTS.md](AGENTS.md), [ROADMAP.md](ROADMAP.md), and [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md) provide full implementation context and handover history.

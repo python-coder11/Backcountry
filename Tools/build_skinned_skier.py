@@ -389,7 +389,7 @@ def build_continuous_skier_mesh(arm_obj):
         for bz, by in ((0.088, 0.118), (0.145, 0.068)):
             add_beveled_box(bm, (bx, by, bz), (0.096, 0.024, 0.016), (0, 0, 0), 0.004, C_METAL, col, uv, part_layer, pid)
 
-    # 5. STRONG INSULATED RAGLAN JACKET SLEEVES + FREERIDE GLOVES (PartID 5=L, 6=R)
+    # 5. STRONG INSULATED RAGLAN JACKET SLEEVES + DETAILED FIRST-PERSON FREERIDE GLOVES (PartID 5=L, 6=R)
     for side, s, pid in (("L", -1.0, 5), ("R", 1.0, 6)):
         p_sh = Vector((s * 0.155,  0.002, 1.390))
         p_ua = Vector((s * 0.275, -0.008, 1.292))
@@ -403,11 +403,12 @@ def build_continuous_skier_mesh(arm_obj):
             (p_sh.lerp(p_ua, 0.55), 0.094, 0.098, C_JACKET_MAIN),
             (p_ua, 0.086, 0.088, C_JACKET_MAIN),
             (p_el, 0.082, 0.084, C_JACKET_SHAD),  # Elbow articulation fold
-            (p_fa, 0.074, 0.076, C_JACKET_MAIN),
-            (p_wr + (p_fa - p_wr).normalized() * 0.045, 0.068, 0.070, C_JACKET_DARK),
-            (p_wr, 0.060, 0.062, C_GLOVE),
-            (p_wr.lerp(p_hd, 0.55), 0.054, 0.060, C_GLOVE),
-            (p_hd, 0.038, 0.044, C_GLOVE),
+            (p_fa, 0.075, 0.077, C_JACKET_MAIN),
+            (p_wr + (p_fa - p_wr).normalized() * 0.055, 0.071, 0.073, C_JACKET_DARK), # Gore-Tex gauntlet cuff
+            (p_wr + (p_fa - p_wr).normalized() * 0.025, 0.064, 0.066, C_ACCENT_RED),  # Crisp wrist velcro strap accent!
+            (p_wr, 0.059, 0.061, C_GLOVE),
+            (p_wr.lerp(p_hd, 0.55), 0.055, 0.062, C_GLOVE),
+            (p_hd, 0.039, 0.046, C_GLOVE),
         ]
 
         arm_rings = []
@@ -424,87 +425,126 @@ def build_continuous_skier_mesh(arm_obj):
         add_organic_tube(bm, arm_rings, col, uv, part_layer, pid, segments=16,
                          cap_start=True, cap_end=True, cloth_fold=0.048, crease_z=0.35)
 
+        # Articulated freeride glove thumb curling naturally around pole grip for 1st-person close-up detail!
+        thumb_a = p_wr.lerp(p_hd, 0.35) + Vector((-s * 0.032, 0.025, -0.010))
+        thumb_b = thumb_a + Vector((-s * 0.028, 0.035, -0.028))
+        t_rot = (thumb_b - thumb_a).normalized().to_track_quat("Z", "Y").to_matrix()
+        add_organic_tube(bm, [
+            (thumb_a, 0.018, 0.018, t_rot, C_GLOVE, 0.0),
+            (thumb_b, 0.013, 0.014, t_rot, C_GLOVE, 0.0),
+        ], col, uv, part_layer, pid, segments=10, cap_start=True, cap_end=True)
+
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.normal_update()
-    mesh = bpy.data.meshes.new("Skier_Body")
-    bm.to_mesh(mesh)
+
+    # Split cleanly into TWO SkinnedMeshRenderers on the SAME 19-bone Armature:
+    #  - Skier_HeadCollar (helmet, goggles, balaclava, dropped storm hood & high collar z > 1.43) -> ShadowsOnly in 1st-person!
+    #  - Skier_Body       (continuous torso, sleeves, gloves, pack, snow pants & boots — ZERO severed limb caps!) -> VISIBLE in 1st-person!
+    def build_sub_mesh(obj_name, is_head_collar: bool):
+        bm_sub = bm.copy()
+        pid_l = bm_sub.verts.layers.int["PartID"]
+        def face_is_head_or_collar(f):
+            # Head/helmet/goggles (pid==2), dropped storm hood (pid==1 & z > 1.41), or high jacket collar (pid==0 & z > 1.43)
+            for v in f.verts:
+                pid = v[pid_l]
+                if pid == 2:
+                    return True
+                if pid == 1 and v.co.z > 1.41:
+                    return True
+                if pid == 0 and v.co.z > 1.43:
+                    return True
+            return False
+        to_del = [f for f in bm_sub.faces if (face_is_head_or_collar(f) != is_head_collar)]
+        bmesh.ops.delete(bm_sub, geom=to_del, context="FACES")
+        orphan_verts = [v for v in bm_sub.verts if not v.link_faces]
+        if orphan_verts:
+            bmesh.ops.delete(bm_sub, geom=orphan_verts, context="VERTS")
+        bm_sub.normal_update()
+
+        mesh = bpy.data.meshes.new(obj_name)
+        bm_sub.to_mesh(mesh)
+        bm_sub.free()
+
+        mat = make_preview_mat(f"{obj_name}_Mat")
+        mesh.materials.append(mat)
+        for poly in mesh.polygons:
+            poly.use_smooth = True
+
+        obj = bpy.data.objects.new(obj_name, mesh)
+        bpy.context.collection.objects.link(obj)
+        obj.parent = arm_obj
+
+        bone_segs = {}
+        for b in arm_obj.data.bones:
+            obj.vertex_groups.new(name=b.name)
+            bone_segs[b.name] = (b.head_local.copy(), b.tail_local.copy())
+
+        def point_seg_dist(p: Vector, a: Vector, b: Vector) -> float:
+            ab = b - a
+            l2 = ab.length_squared
+            if l2 < 1e-8:
+                return (p - a).length
+            t = max(0.0, min(1.0, (p - a).dot(ab) / l2))
+            return (p - (a + ab * t)).length
+
+        pid_attr = obj.data.attributes["PartID"].data
+        for v in obj.data.vertices:
+            p = v.co
+            pid = pid_attr[v.index].value
+            if pid == 2:
+                candidates = ["Head", "Neck"] if p.z > 1.55 else ["Neck", "Chest", "Head"]
+                sharpness = 26.0
+            elif pid == 1:
+                candidates = ["Chest", "Spine"]
+                sharpness = 22.0
+            elif pid == 5:
+                candidates = ["Shoulder_L", "UpperArm_L", "Forearm_L", "Hand_L"]
+                sharpness = 24.0
+            elif pid == 6:
+                candidates = ["Shoulder_R", "UpperArm_R", "Forearm_R", "Hand_R"]
+                sharpness = 24.0
+            elif pid == 3:
+                candidates = ["Foot_L"] if p.z < 0.14 else (["Thigh_L", "Shin_L", "Foot_L", "Hips"] if p.z > 0.80 else ["Thigh_L", "Shin_L", "Foot_L"])
+                sharpness = 24.0
+            elif pid == 4:
+                candidates = ["Foot_R"] if p.z < 0.14 else (["Thigh_R", "Shin_R", "Foot_R", "Hips"] if p.z > 0.80 else ["Thigh_R", "Shin_R", "Foot_R"])
+                sharpness = 24.0
+            else:
+                candidates = ["Hips", "Spine", "Chest", "Neck"]
+                sharpness = 20.0
+
+            raw_w = []
+            for bname in candidates:
+                a, b = bone_segs[bname]
+                d = point_seg_dist(p, a, b)
+                w = math.exp(-sharpness * d * d * 2.4)
+                raw_w.append((bname, w))
+
+            raw_w.sort(key=lambda x: x[1], reverse=True)
+            top = raw_w[:4]
+            total = sum(w for _, w in top)
+            if total < 1e-8:
+                obj.vertex_groups[candidates[0]].add([v.index], 1.0, "REPLACE")
+            else:
+                for bname, w in top:
+                    nw = w / total
+                    if nw > 0.005:
+                        obj.vertex_groups[bname].add([v.index], nw, "REPLACE")
+
+        sub = obj.modifiers.new("Subsurf", "SUBSURF")
+        sub.levels = 1
+        sub.render_levels = 1
+        bpy.context.view_layer.objects.active = obj
+        bpy.ops.object.modifier_apply(modifier=sub.name)
+
+        mod = obj.modifiers.new("Armature", "ARMATURE")
+        mod.object = arm_obj
+        return obj
+
+    body_obj = build_sub_mesh("Skier_Body", is_head_collar=False)
+    head_obj = build_sub_mesh("Skier_HeadCollar", is_head_collar=True)
     bm.free()
-
-    mat = make_preview_mat("SkierEquipment")
-    mesh.materials.append(mat)
-    for poly in mesh.polygons:
-        poly.use_smooth = True
-
-    body_obj = bpy.data.objects.new("Skier_Body", mesh)
-    bpy.context.collection.objects.link(body_obj)
-    body_obj.parent = arm_obj
-
-    bone_segs = {}
-    for b in arm_obj.data.bones:
-        body_obj.vertex_groups.new(name=b.name)
-        bone_segs[b.name] = (b.head_local.copy(), b.tail_local.copy())
-
-    def point_seg_dist(p: Vector, a: Vector, b: Vector) -> float:
-        ab = b - a
-        l2 = ab.length_squared
-        if l2 < 1e-8:
-            return (p - a).length
-        t = max(0.0, min(1.0, (p - a).dot(ab) / l2))
-        return (p - (a + ab * t)).length
-
-    pid_attr = body_obj.data.attributes["PartID"].data
-    for v in body_obj.data.vertices:
-        p = v.co
-        pid = pid_attr[v.index].value
-        if pid == 2:
-            candidates = ["Head", "Neck"] if p.z > 1.55 else ["Neck", "Chest", "Head"]
-            sharpness = 26.0
-        elif pid == 1:
-            candidates = ["Chest", "Spine"]
-            sharpness = 22.0
-        elif pid == 5:
-            candidates = ["Shoulder_L", "UpperArm_L", "Forearm_L", "Hand_L"]
-            sharpness = 24.0
-        elif pid == 6:
-            candidates = ["Shoulder_R", "UpperArm_R", "Forearm_R", "Hand_R"]
-            sharpness = 24.0
-        elif pid == 3:
-            candidates = ["Foot_L"] if p.z < 0.14 else (["Thigh_L", "Shin_L", "Foot_L", "Hips"] if p.z > 0.80 else ["Thigh_L", "Shin_L", "Foot_L"])
-            sharpness = 24.0
-        elif pid == 4:
-            candidates = ["Foot_R"] if p.z < 0.14 else (["Thigh_R", "Shin_R", "Foot_R", "Hips"] if p.z > 0.80 else ["Thigh_R", "Shin_R", "Foot_R"])
-            sharpness = 24.0
-        else:
-            candidates = ["Hips", "Spine", "Chest", "Neck"]
-            sharpness = 20.0
-
-        raw_w = []
-        for bname in candidates:
-            a, b = bone_segs[bname]
-            d = point_seg_dist(p, a, b)
-            w = math.exp(-sharpness * d * d * 2.4)
-            raw_w.append((bname, w))
-
-        raw_w.sort(key=lambda x: x[1], reverse=True)
-        top = raw_w[:4]
-        total = sum(w for _, w in top)
-        if total < 1e-8:
-            body_obj.vertex_groups[candidates[0]].add([v.index], 1.0, "REPLACE")
-        else:
-            for bname, w in top:
-                nw = w / total
-                if nw > 0.005:
-                    body_obj.vertex_groups[bname].add([v.index], nw, "REPLACE")
-
-    sub = body_obj.modifiers.new("Subsurf", "SUBSURF")
-    sub.levels = 1
-    sub.render_levels = 1
-    bpy.context.view_layer.objects.active = body_obj
-    bpy.ops.object.modifier_apply(modifier=sub.name)
-
-    mod = body_obj.modifiers.new("Armature", "ARMATURE")
-    mod.object = arm_obj
-    return body_obj
+    return body_obj, head_obj
 
 
 def build_freeride_ski():
@@ -780,11 +820,11 @@ def main():
     generate_ski_topsheet_texture()
     clear_scene()
     arm = build_armature()
-    body = build_continuous_skier_mesh(arm)
+    body, head = build_continuous_skier_mesh(arm)
     ski = build_freeride_ski()
     pole = build_freeride_pole()
 
-    export_fbx([arm, body], OUT_DIR / "Skier_Rigged.fbx", include_armature=True)
+    export_fbx([arm, body, head], OUT_DIR / "Skier_Rigged.fbx", include_armature=True)
     export_fbx([ski], OUT_DIR / "Ski_Freeride.fbx", include_armature=False)
     export_fbx([pole], OUT_DIR / "Pole_Freeride.fbx", include_armature=False)
 

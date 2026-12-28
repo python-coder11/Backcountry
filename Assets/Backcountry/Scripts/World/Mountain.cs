@@ -174,6 +174,8 @@ namespace Backcountry
 
         public bool HitTree(Vector3 from, Vector3 to) => forest.HitObstacle(from, to);
 
+        public float CanopyDensityAt(Vector3 pos) => forest.CanopyDensityAt(pos);
+
         public void RenderForest(Camera cam, float lodBias) => forest.Render(cam, lodBias);
     }
 }

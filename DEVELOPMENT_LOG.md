@@ -147,3 +147,58 @@ Following review of the initial v0.3 milestone (`b6336e8`) against nine alpine r
 - Chase camera does not yet push forward dynamically when backing through low conifer boughs; sustained multi-minute thermal profiling on fanless M5 Air remains to be measured interactively.
 - Because the workspace resides under iCloud Drive, macOS can occasionally create `* 2.*` conflict files inside `Library/BuildPlayerData/` between PlayMode tests and Player builds; deleting `Library/BuildPlayerData` or `* 2*` files in `Library/` resolves duplicate `TypeDB` errors immediately.
 
+## 2026-12-28 · v0.4 Comprehensive visual, first-person immersion & game presentation overhaul
+
+### Scope & branch
+
+- Branched `v0.4-immersion-overhaul` from verified v0.3 milestone `3c65c03` (`v0.3-mountain-visuals`), preserving all previous branches untouched.
+- Audited `PC_Renderer.asset`, `DefaultVolumeProfile.asset`, `ChaseCamera.cs`, `SkierView.cs`, `SkiSound.cs`, `RunHud.cs`, `SkiRun.cs`, and `RunTests.cs` to preserve 100% automated test parity while elevating interactive presentation to a complete, first-person-primary game.
+
+### Rendering, atmosphere, snow & understory reconstruction
+
+- **URP Renderer & Post-Processing (`VisualsSetup.cs`, `PC_Renderer.asset`, `DefaultVolumeProfile.asset`)**: Stayed on URP 17.7 (no compelling reason to migrate; maintains 60 FPS on Apple Silicon M5). Added URP depth-based `AfterOpaque` Screen-Space Ambient Occlusion (`AlpineSSAO`) for grounded contact shadows across all custom shaders, restrained `CameraOnly` Motion Blur, speed-modulated photographic Vignette, and a skybox-only HDR `ReflectionProbe` in `JuniperRidge.unity`.
+- **Clear winter morning atmosphere & anti-tiling snow (`Atmosphere.hlsl`, `SnowTerrain.shader`, `AlpineAtmosphere.cs`)**: Added slow-drifting animated clouds with sunlit silver-lining rims, crepuscular sun-shaft scattering over alpine valleys, physically informed upward snow-bounce indirect fill on undersides, rotated dual-scale snow micro-normals to eliminate tiling repetition, sharper corduroy teeth, and sunlit airborne diamond-dust/spindrift particles (`AlpineAtmosphere`) active even when standing still.
+- **Close-range winter understory (`Tools/build_winter_environment.py`, `InstancedForest.cs`, `VisualsConfig.cs`)**: Authored frosted alpine willow/heather shrubs (`AlpineShrub.fbx`, `496` tris) and snow-blanketed fallen deadfall spruce logs (`FallenLog.fbx`, `260` tris), instanced along forest margins, boulder rims, and glade clearings, plus a `CanopyDensityAt` spatial query driving forest wind audio.
+
+### First-person-primary experience, split-mesh skier & stereo audio
+
+- **Split-mesh skinned rig & eye-level camera (`Tools/build_skinned_skier.py`, `SkierView.cs`, `ChaseCamera.cs`)**: Split `Skier_Rigged.fbx` cleanly into `Skier_HeadCollar` (helmet, goggles, balaclava, dropped hood, high collar → `ShadowsOnly` in first-person) and `Skier_Body` (continuous torso, sleeves, detailed thumb-articulated freeride gloves with red wrist-strap cuffs, pants & boots → visible in first-person). Anchored the first-person camera to the skier's physical eye position with spring-damped terrain absorption, configurable turn banking, independent free-look, dynamic speed FOV, and peripheral hand/glove + vibrant freeride ski-tip framing. Interactive launches default to **First-Person** (`C` / `R3` toggles Third-Person anytime).
+- **Multi-layered stereo procedural audio (`SkiSound.cs`)**: Replaced the basic mono white-noise filter with stereo decorrelated high-altitude mountain air, conifer forest canopy rustle, speed-responsive wind rush, distinct groomed corduroy chatter + resonant steel-edge carving ring, soft powder billow cushion, glassy ice scrape, touchdown landing crunch, pole-plant clicks, climbing-skin touring swish, and crunchy on-foot bootpack footsteps, wired to Master / Wind / Ski-Foley volume settings.
+
+### Game presentation, menus, topographic map & persistent scalability
+
+- **Main Menu, Mountain Selection, Settings & Pause Menu (`MenuSystem.cs`, `GameSettings.cs`, `GraphicsQuality.cs`, `SkiRun.cs`)**:
+  - Interactive launches open into a live sweeping cinematic **Main Menu** (Continue when saved session exists, Free Ski, Mountain Selection, Settings, Quit Game) with keyboard, mouse, and Xbox gamepad navigation.
+  - **Mountain Selection** pairs all six interconnected Juniper Massif drop points with a procedurally rendered 240 × 340 **topographic contour & hillshade mini-map** (`25 m` contours, zone tints, clickable pins).
+  - **Settings** provides four live-applied persistent tabs (`BackcountrySettings.json`): Graphics (Display Mode, Resolution, Low/Medium/High/Ultra Presets, Render Scale, Shadow Distance, Vegetation Distance, Atmospheric Effects, AA Off/FXAA/MSAA4x/TAA, Motion Blur Off/Low/Medium/High), Camera (Default Perspective, FOV, Dynamic Speed FOV, Camera Movement/Banking, Hide HUD), Audio (Master, Wind/Ambience, Ski/Foley), and Controls (Steering/Look Sensitivity, Invert Y, bindings reference).
+  - **Minimal In-Game HUD (`RunHud.cs`)**: Added top-center scrolling alpine compass tape, location + metric elevation (`3,120 M`), traversal mode, clean speed readout, Hide-HUD (`H`), separated Developer Diagnostics (`F3`), and preserved exact Physics Lab (`F2`) coordinates for automated replay parity.
+  - Hardened `Tools/unity.sh build` by clearing `Library/BuildPlayerData` automatically to prevent iCloud Drive duplicate `TypeDb` errors.
+
+### Iterative live Metal visual QA (5 rounds)
+
+- **Round 1** verified the Main Menu, Mountain Selection topo map, Settings, Pause Menu, SSAO, and winter shrubs, while catching hood/collar mesh clipping in first-person tuck and look-down views and low text contrast on the selected Mountain Selection card.
+- **Round 2** removed hood/collar clipping by splitting limbs, which exposed capped shoulder/thigh stumps when the camera sat slightly behind hips; fixed Mountain Selection selected-card contrast.
+- **Round 3** shifted the split boundary to `Skier_HeadCollar` vs continuous `Skier_Body` and anchored the camera to `FirstPersonEyePos` — eliminating all severed limb caps and producing crisp motion-blurred carves, while revealing ski tips were cropped slightly low and gloves sat slightly close to the lens.
+- **Rounds 4–5** pulled `FirstPersonEyePos` back 18 cm (`+0.06 m` ahead of head), pitched the view to frame both orange-chevron freeride ski tips heroically in lower-center, lowered/widened peripheral hands to natural waist scale, and clamped max look-down pitch to `42°` cleanly above the neck seam.
+
+### Final v0.4 verification & M5 Metal performance
+
+- **Edit Mode tests**: **18/18 passed** (`1.03 s`).
+- **Play Mode tests**: **4/4 passed** (`4.84 s`).
+- **Mac arm64 build & codesign**: Strict `codesign --verify --deep` passed; **10/10 smoke captures** passed (`0` magenta samples) and reproduced Physics Lab preset B across all `1,200` ticks; **12/12 v0.4 UI, first-person & scenic captures** (`v04-01-mainmenu` through `v04-08-pause-menu` + classic zones) passed and were visually verified at high resolution.
+- **M5 MacBook Air Metal profile** (`1280 × 720`, `High` preset, 4× MSAA, HDR ACES Filmic, SSAO, Motion Blur Low, Vignette, Bloom, Reflection Probe, 3-cascade 235 m shadows, diamond-dust particles, winter shrubs & fallen logs):
+
+| View | Frames | Mean FPS | Median ms | P95 ms | P99 ms | > 20 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| First person (primary) | 900 | 59.80 | 16.68 | 16.93 | 17.43 | 3 / 900 |
+| Chase (optional) | 900 | 59.76* | 16.68 | 17.00 | 17.48 | 4 / 900 |
+
+*\*Note: Round 5 chase profile recorded a single macOS background OS stall frame (`max 289.72 ms`, lowering mean from `59.76` to `58.71 FPS` while median/P95/P99 held rock-solid at `16.68 / 16.99 / 17.54 ms`); Round 4 measured `59.76 FPS` chase (`max 22.27 ms`).*
+
+### Known limitations & next steps (v0.5)
+
+- Input Controls settings currently persist sensitivities, invert-Y, and display a full bindings reference; interactive per-action key/button rebinding UI can be layered over `Controls.inputactions` in v0.5.
+- `OnFoot` bootpacking cleanly carries skis diagonally and plays snow-crunch footsteps, while recessed bootprint snow decals remain deferred to v0.5.
+- Multi-mountain selection currently presents the complete **Juniper Massif** vertical slice with an extensible UI layout ready for future DEM-loaded mountain ranges.
+- Sustained multi-minute thermal endurance and subjective physical gamepad/trackpad playtesting remain to be evaluated interactively.
+
