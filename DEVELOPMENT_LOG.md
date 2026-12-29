@@ -285,3 +285,16 @@ Branched cleanly from `main` (`a0466fe`, incorporating both v0.4 and the two sub
 Interactive Practice now uses the same movement as the mountain after course changes and resets. F6 restarts with diagnostics. Scripted Lab replays keep their fixed rules. Free ski previously needed a modifier or brake to pivot at speed. Steering above 65% edge now blends in up to 22% of pivot authority at full input, about 32°/s at the default pivot rate. Gentle arcs retain the sidecut response.
 
 24 Edit Mode and 7 Play Mode tests passed. The shoulder-button test now enters Free Ski through the menu entry point and restarts before testing bindings. The practice test checks the movement model after changing courses and respawning.
+
+### Winter forest, alpine lighting and 4K output
+
+- Rebuilt all four conifers in Blender with tapered stems, drooping wood forks, folded needle sprays and short, overlapping snow deposits. The two closest detail levels retain closed snow meshes. Distant crowns use the new branch atlas. The near detail boundary moved to 38 m before the quality multiplier to control geometry cost. Tree positions and colliders are unchanged.
+- Baked canopy shade into a shared terrain grid and revised snow grain, wind-scoured roughness, glints on ice, track normals, shadowed spray, sunlight through mist and the ACES grade. The sky stays procedural. Snow uses a backlight approximation and ice reflects the sky. Raised the first-person horizon slightly and tied motion blur to speed.
+- Enabled Retina and added 2560 × 1440 and 3840 × 2160. Existing Native settings keep their index. A fresh interactive launch starts at 1920 × 1080. The Graphics screen shows the current player resolution beside the saved choice.
+- Unity 6000.7.1f1 passed 26 Edit Mode and 7 Play Mode tests, the signed arm64 player build and the smoke replay with 1,200 matching ticks. The environment tour now includes a close sunlit branch view. Verified all 11 environment and 18 scenic PNGs at 3840 × 2160. On this scaled display the fullscreen Metal surface was 4608 × 2592. The windowed 4K surface was 3840 × 2160.
+- High at 100% scale on Apple M5 Metal measured 59.82 FPS chase and 59.84 FPS first person at 1280 × 720. At 2560 × 1440 it measured 57.68 and 59.53 FPS respectively. These are short automated descents.
+- The first 4K timing pass after both capture tours failed the profiler's state check. The log did not identify the exact state. A standalone repeat at the same settings completed all 1,800 samples at 34.43 FPS chase (p95 32.55 ms) and 35.34 FPS first person (p95 31.04 ms). Sustained thermal performance remains untested. Close inspection can still reveal polygon edges on the snow deposits.
+
+### Pause input follow-up
+
+Escape and gamepad Start could open the pause menu in Update and immediately dismiss it on repaint. SkiRun now owns both toggles while the pause screen is active. Controller Back (east face button) and submenu navigation remain available. The scenic player test now queues Escape during a descent, checks that the menu stays open across repaints and presses Escape again to verify resume. All 26 Edit Mode and 7 Play Mode tests passed, as did the signed Mac player scenic tour and smoke test with 1,200 matching replay ticks.

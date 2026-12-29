@@ -25,11 +25,11 @@ namespace Backcountry
             this.settings = settings;
         }
 
-        public void BindScene(Camera camera, Volume vol)
+        public void BindScene(Camera camera, Volume vol, bool applyResolution)
         {
             cam = camera;
             volume = vol;
-            settings.ApplyRuntime(cam, visuals, volume, applyResolution: false);
+            settings.ApplyRuntime(cam, visuals, volume, applyResolution);
         }
 
         public void Cycle(bool automated = false)

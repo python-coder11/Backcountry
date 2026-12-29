@@ -40,13 +40,13 @@ namespace Backcountry
                 times = new double[1800];
             else
             {
-                scenicMode = Array.IndexOf(args, "-backcountryScenic") >= 0;
+                ScenicMode = Array.IndexOf(args, "-backcountryScenic") >= 0;
                 envQaMode = Array.IndexOf(args, "-backcountryEnvQA") >= 0;
                 Time.captureFramerate = 30;
             }
         }
 
-        readonly bool scenicMode;
+        public bool ScenicMode { get; }
         readonly bool envQaMode;
         readonly double[] times;
         double previousTime;
@@ -147,7 +147,14 @@ namespace Backcountry
                     break;
                 case 118: Check("env-10-timberline-forest-distance", true); break;
 
-                case 126:
+                case 120:
+                    run.EnterFreeSki(5);
+                    PlaceEnvCamera(new Vector3(-8.6f, H(-12f, 1315f) + 5.2f, 1317.4f),
+                                   new Vector3(-11.3f, H(-12f, 1315f) + 3.9f, 1315.9f));
+                    break;
+                case 126: Check("env-11-sunlit-boughs", run.EnvCameraOverride); break;
+
+                case 134:
                     Debug.Log(failed ? "ENVQA FAILED" : "ENVQA PASSED");
                     Application.Quit(failed ? 1 : 0);
                     break;
@@ -203,9 +210,10 @@ namespace Backcountry
                 case 178: run.EnterFreeSki(3); break;
                 case 206: Check("v04-07-fp-glades", run.FirstPerson); break;
 
-                // 6. Pause Menu UI QA!
-                case 210: run.OpenMenuScreen(MenuScreen.Pause); break;
+                // Exercise the input path and let the menu repaint before checking it.
+                case 210: case 219: keys.Set(Key.Escape, true); break;
                 case 218: Check("v04-08-pause-menu", run.State == SkiRun.Phase.Paused && run.MenuOpen); break;
+                case 221: failed |= run.State != SkiRun.Phase.Skiing || run.MenuOpen; break;
 
                 // 7. Classic 3rd-person alpine zones & traversal regression QA
                 case 222: run.EnterFreeSki(1); run.ApplyPerspective(false); break; // West Cirque Bowl
@@ -327,7 +335,7 @@ namespace Backcountry
                 Profile();
                 return;
             }
-            if (scenicMode)
+            if (ScenicMode)
             {
                 ScenicTour();
                 return;

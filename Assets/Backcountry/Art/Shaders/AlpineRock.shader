@@ -184,7 +184,7 @@ Shader "Backcountry/AlpineRock"
                 half3 L = normalize(sun.direction);
                 half shadow = lerp(sun.shadowAttenuation, 0.82, saturate((dist - 195.0) / 50.0));
 
-                half3 sunColor = half3(1.60, 1.45, 1.24);
+                half3 sunColor = AlpineSun;
                 half NdotL = saturate(dot(N, L));
                 half wrap = lerp(0.03, 0.16, snowMask);
                 half direct = saturate((dot(N, L) + wrap) / (1.0 + wrap)) * lerp(0.12, 1.0, shadow);
@@ -197,7 +197,7 @@ Shader "Backcountry/AlpineRock"
                 {
                     half3 sp = SAMPLE_TEXTURE2D(_SparkleNoise, sampler_SparkleNoise, p.world.xz * 2.6 + V.xz * 0.08).xyz * 2.0 - 1.0;
                     half3 H = normalize(V + L);
-                    half glint = pow(saturate(dot(normalize(sp), H)), 125.0);
+                    half glint = SnowGlint(sp, H, 125.0);
                     sparkle = glint * snowMask * saturate(1.0 - dist / 42.0) * shadow * 1.4;
                 }
 

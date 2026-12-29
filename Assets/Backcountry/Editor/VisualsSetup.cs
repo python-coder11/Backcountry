@@ -316,19 +316,19 @@ namespace Backcountry.Editor
                 {
                     colorAdj.active = true;
                     colorAdj.postExposure.overrideState = true;
-                    colorAdj.postExposure.value = 0.02f;
+                    colorAdj.postExposure.value = -0.18f;
                     colorAdj.contrast.overrideState = true;
-                    colorAdj.contrast.value = 12f;
+                    colorAdj.contrast.value = 5f;
                     colorAdj.saturation.overrideState = true;
-                    colorAdj.saturation.value = 9f;
+                    colorAdj.saturation.value = -4f;
                 }
                 if (profile.TryGet<SplitToning>(out var split))
                 {
                     split.active = true;
                     split.shadows.overrideState = true;
-                    split.shadows.value = new Color(0.40f, 0.50f, 0.66f, 1f);
+                    split.shadows.value = new Color(0.47f, 0.50f, 0.56f, 1f);
                     split.highlights.overrideState = true;
-                    split.highlights.value = new Color(0.58f, 0.54f, 0.46f, 1f);
+                    split.highlights.value = new Color(0.58f, 0.52f, 0.44f, 1f);
                     split.balance.overrideState = true;
                     split.balance.value = 8f;
                 }

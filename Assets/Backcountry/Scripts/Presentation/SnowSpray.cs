@@ -47,7 +47,7 @@ namespace Backcountry
             renderer.sharedMaterial = material;
             renderer.renderMode = ParticleSystemRenderMode.Billboard;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
-            renderer.receiveShadows = false;
+            renderer.receiveShadows = true;
             flakes.Play();
         }
 
@@ -93,6 +93,9 @@ namespace Backcountry
                 float sprayOut = m.Edge != 0f ? -Mathf.Sign(m.Edge) : side;
                 float life = Random.Range(0.28f, m.Surface == Surface.Powder ? 0.85f : 0.62f);
                 float size = Random.Range(0.24f, m.Surface == Surface.Powder ? 0.88f : 0.56f) * softness;
+                // Separate fast grains from the slower cloud at the ski edge.
+                bool grain = Random.value < 0.30f;
+                if (grain) size *= 0.18f;
                 Vector3 localPos = new Vector3(0.20f * side, 0.12f, Random.Range(-0.92f, 0.15f));
                 Vector3 localVel = new Vector3(
                     sprayOut * Random.Range(1.8f, 5.2f) + Random.Range(-0.55f, 0.55f),
@@ -101,7 +104,7 @@ namespace Backcountry
 
                 flakes.Emit(new ParticleSystem.EmitParams {
                     position = p + m.Rotation * localPos,
-                    velocity = m.Velocity * 0.40f + m.Rotation * localVel,
+                    velocity = m.Velocity * 0.40f + m.Rotation * localVel * (grain ? 1.48f : 1f),
                     startLifetime = life,
                     startSize = size,
                     startColor = m.Surface == Surface.Ice

@@ -302,7 +302,7 @@ def generate_wood_sign_textures():
 
 def generate_conifer_branch_atlas():
     """High-resolution botanical alpine Engelmann spruce / subalpine fir bough atlas
-    (2048x2048 RGBA Albedo + Normal + packed R=SnowClump / G=SnowHeight / B=NeedleAO).
+    (2048x2048 RGBA Albedo + Normal + packed R=SnowClump / GB=SnowNormal / A=NeedleAO).
 
     Features deep airy sub-branch finger gaps, gnarled woody stems, multi-layered
     tapered fine spruce needles, and an organic snow-clumping mask that collects thick
@@ -346,9 +346,9 @@ def generate_conifer_branch_atlas():
                     # Authentic subalpine conifer needle hues (deep blue-spruce shadow to crisp pine tip)
                     val = rng.uniform(0.76, 1.16) * (0.70 if layer == 0 else 1.0) * shade_bias
                     val *= (0.74 + 0.34 * t)
-                    r = int(np.clip(20 * val + rng.uniform(-4, 5), 8, 66))
-                    g = int(np.clip(47 * val + rng.uniform(-6, 9), 15, 112))
-                    b = int(np.clip(31 * val + rng.uniform(-5, 6), 12, 78))
+                    r = int(np.clip(36 * val + rng.uniform(-4, 5), 8, 66))
+                    g = int(np.clip(65 * val + rng.uniform(-6, 9), 15, 112))
+                    b = int(np.clip(49 * val + rng.uniform(-5, 6), 12, 78))
                     nw = max(2, int(round(width * rng.uniform(0.75, 1.18))))
                     ad.line([(bx, by), (nx, ny)], fill=(r, g, b, 255), width=nw)
 
@@ -410,15 +410,15 @@ def generate_conifer_branch_atlas():
                 ex = np.clip(sx + np.cos(s_ang) * s_len, 36, size - 36)
                 ey = np.clip(sy + np.sin(s_ang) * s_len, 36, size - 36)
                 draw_needle_shoot(sx, sy, ex, ey,
-                                  width=4.2 - 1.0 * t,
-                                  needle_len=66 - 18 * t,
+                                  width=3.1 - 0.9 * t,
+                                  needle_len=49 - 13 * t,
                                   density=0.34,
                                   shade_bias=0.84 + 0.20 * st,
                                   snow_prob=0.58 * (1.0 - 0.35 * st),
                                   ao_base=0.52 + 0.35 * st)
         draw_needle_shoot(x_b, y_b, x_e, y_e,
-                          width=4.8 - 1.2 * t,
-                          needle_len=78 - 22 * t,
+                          width=3.6 - 1.1 * t,
+                          needle_len=56 - 16 * t,
                           density=0.40,
                           shade_bias=1.02,
                           snow_prob=0.78,
@@ -429,8 +429,8 @@ def generate_conifer_branch_atlas():
         p0, p1 = spine_pts[i], spine_pts[i + 1]
         t = i / (len(spine_pts) - 1)
         draw_needle_shoot(p0[0], p0[1], p1[0], p1[1],
-                          width=5.4 - 1.4 * t,
-                          needle_len=82 - 22 * t,
+                          width=4.2 - 1.2 * t,
+                          needle_len=65 - 17 * t,
                           density=0.44,
                           shade_bias=1.06,
                           snow_prob=0.88,
@@ -468,16 +468,19 @@ def generate_conifer_branch_atlas():
         0.0, 1.0
     ) * interior_mask * alpha_mask
 
-    snow_height = np.clip(snow_broad * (0.75 + 0.40 * clump_macro) * interior_mask * 1.35, 0.0, 1.0)
+    # Broad slopes on the snow, independent of high-frequency needle normals.
+    snow_height = snow_broad * (0.50 + 0.65 * clump_macro + 0.45 * clump_med)
+    slope = height_to_normal(snow_height, strength=108.0)
+    slope[:, :, 1] = 255 - slope[:, :, 1]  # Texture v increases towards the tip.
 
     nrm = height_to_normal(height_arr, strength=11.0)
     rgba_clean = dilate_rgb_by_alpha(rgba, iterations=18)
 
     save_rgba(rgba_clean, "ConiferBranchAlbedo.png")
     save_rgb(nrm, "ConiferBranchNormal.png")
-    # Pack R = SnowClumpMask, G = SnowPillowHeight, B = NeedleAO
-    packed = np.stack([snow_clump * 255.0, snow_height * 255.0, np.clip(ao_arr, 0.22, 1.0) * 255.0], axis=-1)
-    save_rgb(packed, "ConiferBranchSnowMask.png")
+    packed = np.stack([snow_clump * 255, slope[:, :, 0], slope[:, :, 1],
+                       np.clip(ao_arr, 0.22, 1.0) * 255], axis=-1)
+    save_rgba(packed, "ConiferBranchSnowMask.png")
 
 
 if __name__ == "__main__":

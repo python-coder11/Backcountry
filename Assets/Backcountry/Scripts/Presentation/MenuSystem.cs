@@ -144,8 +144,11 @@ namespace Backcountry
             int navDir = 0;
             bool confirm = (kb != null && (kb.enterKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame))
                         || (pad != null && pad.buttonSouth.wasPressedThisFrame);
-            bool cancel = (kb != null && kb.escapeKey.wasPressedThisFrame)
-                       || (pad != null && (pad.buttonEast.wasPressedThisFrame || pad.startButton.wasPressedThisFrame));
+            // SkiRun.Update already toggled pause on Escape/Start before this repaint.
+            bool cancel = pad != null && pad.buttonEast.wasPressedThisFrame;
+            if (ScreenState != MenuScreen.Pause)
+                cancel |= (kb != null && kb.escapeKey.wasPressedThisFrame)
+                       || (pad != null && pad.startButton.wasPressedThisFrame);
             int horizDir = 0;
             if (navCooldown <= 0f)
             {
@@ -453,7 +456,7 @@ namespace Backcountry
             if (settingsTab == 0) // GRAPHICS
             {
                 CycleRow("Display Mode", ((DisplayModeChoice)s.displayMode).ToString(), d => { s.displayMode = (s.displayMode + d + 3) % 3; resChanged = true; });
-                CycleRow("Resolution", s.ResolutionLabel(), d => { s.resolutionIndex = (s.resolutionIndex + d + GameSettings.Resolutions.Length) % GameSettings.Resolutions.Length; resChanged = true; });
+                CycleRow($"Resolution    ·    Current {Screen.width} × {Screen.height}", s.ResolutionLabel(), d => { s.resolutionIndex = (s.resolutionIndex + d + GameSettings.Resolutions.Length) % GameSettings.Resolutions.Length; resChanged = true; });
                 CycleRow("Quality Preset", ((GraphicsPreset)s.preset).ToString(), d => { s.ApplyPreset((GraphicsPreset)((s.preset + d + 4) % 4)); });
                 SliderRow(1, "Render Scale", ref s.renderScale, 0.70f, 1.25f, "F0", 100f, "%");
                 SliderRow(2, "Shadow Distance", ref s.shadowDistance, 100f, 280f, "F0", 1f, " m");

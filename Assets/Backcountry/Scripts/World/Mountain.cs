@@ -20,6 +20,8 @@ namespace Backcountry
             if (!field.IsPractice) AlpineRange.Build(parent, terrainMat, visuals ? visuals.tetonDem : null);
 
             Transform rootT = Root.transform;
+            forest = new InstancedForest(field, visuals);
+            var shade = field.IsPractice ? null : forest.BakeCanopyShade(field);
             const int chunkSize = 120;
 
             // Build chunked, frustum-culled PBR snow & granite terrain meshes
@@ -29,25 +31,22 @@ namespace Backcountry
                 for (int x0 = field.MinX; x0 < field.MaxX; x0 += chunkSize)
                 {
                     int x1 = Mathf.Min(x0 + chunkSize, field.MaxX);
-                    BuildTerrainChunk(rootT, terrainMat, field, x0, x1, z0, z1);
+                    BuildTerrainChunk(rootT, terrainMat, field, shade, x0, x1, z0, z1);
                 }
             }
 
             // Build clean piste boundary markers along main boulevard, narrow forest trail & practice lanes
             BuildMarkers(rootT, propMaterial, field);
-
-            // Populate GPU-instanced multi-LOD conifer forest, granite outcrops & wooden signs
-            forest = new InstancedForest(field, visuals);
         }
 
-        static void BuildTerrainChunk(Transform parent, Material material, Snowfield field,
+        static void BuildTerrainChunk(Transform parent, Material material, Snowfield field, float[,] shade,
             int x0, int x1, int z0, int z1)
         {
             int nx = (x1 - x0) / Cell + 1;
             int nz = (z1 - z0) / Cell + 1;
             int count = nx * nz;
             var verts = new Vector3[count];
-            var uvs = new Vector2[count];
+            var uvs = new Vector3[count];
             var colors = new Color32[count];
             var normals = new Vector3[count];
             var tris = new int[(nx - 1) * (nz - 1) * 6];
@@ -63,7 +62,8 @@ namespace Backcountry
                     // Compute smooth seamless normals directly from the global heightfield so chunk borders NEVER show seams!
                     normals[idx] = field.Normal(x, z);
                     var zone = field.ZoneDataAt(x, z);
-                    uvs[idx] = new Vector2(zone.trailCross, zone.trailAlong);
+                    float canopy = shade == null ? 0f : shade[(x - field.MinX) / Cell, (z - field.MinZ) / Cell];
+                    uvs[idx] = new Vector3(zone.trailCross, zone.trailAlong, canopy);
                     colors[idx] = new Color(zone.groomedWeight, zone.iceWeight, zone.rockWeight, zone.snowVariation);
                     idx++;
                 }

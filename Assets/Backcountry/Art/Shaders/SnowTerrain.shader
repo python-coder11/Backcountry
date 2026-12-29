@@ -48,7 +48,7 @@ Shader "Backcountry/SnowTerrain"
             {
                 float4 pos : POSITION;
                 float3 normal : NORMAL;
-                float2 uv : TEXCOORD0;
+                float3 uv : TEXCOORD0;
                 half4 tint : COLOR;
             };
 
@@ -57,7 +57,7 @@ Shader "Backcountry/SnowTerrain"
                 float4 pos : SV_POSITION;
                 float3 world : TEXCOORD0;
                 half3 normal : TEXCOORD1;
-                float2 uv : TEXCOORD2;
+                float3 uv : TEXCOORD2;
                 half4 tint : COLOR;
             };
 
@@ -150,9 +150,14 @@ Shader "Backcountry/SnowTerrain"
                 float isFarRange = smoothstep(700.0, 1400.0, dist);
                 float macroBreakup = BackcountryFbm(p.world.xz * (isFarRange > 0.5 ? 0.0028 : 0.016) + p.world.y * 0.008);
                 float strataLedge = BackcountryFbm(float2((p.world.x + p.world.z) * 0.0042, p.world.y * 0.024));
-                half rockStart = lerp(0.79, 0.87, isFarRange);
-                half rockEnd   = lerp(0.56, 0.67, isFarRange);
-                half slopeRock = smoothstep(rockStart, rockEnd, geoN.y + (macroBreakup - 0.5) * 0.16 + (strataLedge - 0.5) * 0.16);
+                // Break up the large DEM faces with wind-scoured ribs and narrow snow gullies.
+                float ribs = BackcountryNoise(float2((p.world.x - p.world.z * 0.42) * 0.031,
+                                                      p.world.y * 0.009) + strataLedge * 2.1);
+                half rockStart = lerp(0.79, 0.91, isFarRange);
+                half rockEnd   = lerp(0.56, 0.54, isFarRange);
+                half ledge = geoN.y + (macroBreakup - 0.5) * 0.16 + (strataLedge - 0.5) * 0.16;
+                ledge += isFarRange * ((ribs - 0.5) * 0.22 + (macroBreakup - 0.5) * 0.68);
+                half slopeRock = 1.0 - smoothstep(rockEnd, rockStart, ledge);
                 half rockW = saturate(max(explicitRock * (1.0 - isFarRange * 0.45), slopeRock) * (1.0 - groomedW * 0.95));
 
                 // Real CC0 Poly Haven photographic anti-tiling rotated dual-scale snow normals + wind-carved sastrugi!
@@ -160,11 +165,11 @@ Shader "Backcountry/SnowTerrain"
                 half midFade = saturate(1.0 - dist / 560.0);
                 float2 uvMicroA = p.world.xz * 0.25;
                 float2 uvMicroB = float2(p.world.x * 0.16 - p.world.z * 0.13, p.world.x * 0.13 + p.world.z * 0.16) + 0.43;
-                half3 nMicroA = UnpackTSNormal(SAMPLE_TEXTURE2D(_SnowMicroNormal, sampler_SnowMicroNormal, uvMicroA), 0.78 * nearFade);
-                half3 nMicroB = UnpackTSNormal(SAMPLE_TEXTURE2D(_SnowMicroNormal, sampler_SnowMicroNormal, uvMicroB), 0.46 * nearFade);
+                half3 nMicroA = UnpackTSNormal(SAMPLE_TEXTURE2D(_SnowMicroNormal, sampler_SnowMicroNormal, uvMicroA), 0.37 * nearFade);
+                half3 nMicroB = UnpackTSNormal(SAMPLE_TEXTURE2D(_SnowMicroNormal, sampler_SnowMicroNormal, uvMicroB), 0.23 * nearFade);
                 half3 nMicro = BlendRNM(nMicroA, nMicroB);
-                half3 nMacroA = UnpackTSNormal(SAMPLE_TEXTURE2D(_SnowMacroNormal, sampler_SnowMacroNormal, p.world.xz * 0.042), 1.18 * midFade);
-                half3 nMacroB = UnpackTSNormal(SAMPLE_TEXTURE2D(_SnowMacroNormal, sampler_SnowMacroNormal, float2(p.world.z * 0.015, -p.world.x * 0.015) + 0.37), 0.62);
+                half3 nMacroA = UnpackTSNormal(SAMPLE_TEXTURE2D(_SnowMacroNormal, sampler_SnowMacroNormal, p.world.xz * 0.042), 0.62 * midFade);
+                half3 nMacroB = UnpackTSNormal(SAMPLE_TEXTURE2D(_SnowMacroNormal, sampler_SnowMacroNormal, float2(p.world.z * 0.015, -p.world.x * 0.015) + 0.37), 0.31);
                 half3 snowTS = BlendRNM(BlendRNM(nMacroA, nMacroB), nMicro);
 
                 // Groomed corduroy normal aligned seamlessly along trail spline UV with crisp close-up teeth!
@@ -173,7 +178,7 @@ Shader "Backcountry/SnowTerrain"
                 {
                     float2 cordUV = float2(p.uv.x * 0.74, p.uv.y * 0.22);
                     half aa = saturate(1.0 - fwidth(cordUV.x) * 4.2);
-                    half3 nCord = UnpackTSNormal(SAMPLE_TEXTURE2D(_CorduroyNormal, sampler_CorduroyNormal, cordUV), 0.90 * cordFade * aa);
+                    half3 nCord = UnpackTSNormal(SAMPLE_TEXTURE2D(_CorduroyNormal, sampler_CorduroyNormal, cordUV), 0.57 * cordFade * aa);
                     snowTS = BlendRNM(lerp(snowTS, nMicro, groomedW * 0.58), nCord);
                 }
 
@@ -204,8 +209,11 @@ Shader "Backcountry/SnowTerrain"
                     snowAlbedo *= 1.0 + 0.038 * cos(cordPhase) * cordFade * aa;
                 }
 
-                half snowRoughness = lerp(0.76, 0.46, groomedW);
-                snowRoughness = lerp(snowRoughness, 0.18, iceW);
+                // Wind scour exposes irregular polished patches between drifts.
+                half scour = smoothstep(0.26, 0.75, BackcountryNoise(p.world.xz * float2(0.75, 0.22))
+                                              + (snowTex - 0.5) * 0.34);
+                half snowRoughness = lerp(0.79, 0.55, groomedW) - 0.12 * scour;
+                snowRoughness = lerp(snowRoughness, lerp(0.36, 0.14, scour), iceW);
                 half snowF0 = lerp(0.035, 0.052, iceW);
 
                 half3 albedo = snowAlbedo;
@@ -227,14 +235,15 @@ Shader "Backcountry/SnowTerrain"
                 }
 
                 // Balanced high-contrast golden alpine sun + luminous cobalt shadow fill + backlit snow SSS!
-                half3 sunColor = half3(1.60, 1.45, 1.24);
+                half3 sunColor = AlpineSun;
                 half NdotL = saturate(dot(N, L));
                 half wrap = lerp(0.14, 0.02, rockW);
                 half diffuseTerm = saturate((dot(N, L) + wrap) / (1.0 + wrap));
                 half directLight = diffuseTerm * lerp(0.10, 1.0, shadow);
 
                 // Warm golden backlit subsurface scatter on powder crests when looking toward the low sun!
-                half sss = pow(saturate(dot(V, -L + N * 0.42)), 3.2) * (1.0 - rockW) * shadow * 0.26;
+                half rim = pow(saturate(dot(V, -L)), 4.0) * (1.0 - saturate(dot(geoN, V)));
+                half sss = rim * (1.0 - rockW) * (1.0 - iceW) * shadow * lerp(0.38, 0.17, groomedW);
                 half spec = GGXSpecular(N, V, L, roughness, f0) * NdotL * shadow * 1.15;
 
                 // Crisp sunlit micro-crystal snow sparkles (like Reference Image 3!)
@@ -246,18 +255,45 @@ Shader "Backcountry/SnowTerrain"
                     half3 f1 = SAMPLE_TEXTURE2D(_SparkleNoise, sampler_SparkleNoise, spUV1).xyz * 2.0 - 1.0;
                     half3 f2 = SAMPLE_TEXTURE2D(_SparkleNoise, sampler_SparkleNoise, spUV2).xyz * 2.0 - 1.0;
                     half3 H = normalize(V + L);
-                    half g1 = pow(saturate(dot(normalize(f1), H)), 120.0);
-                    half g2 = pow(saturate(dot(normalize(f2), H)), 165.0);
+                    half g1 = SnowGlint(f1, H, 120.0);
+                    half g2 = SnowGlint(f2, H, 165.0);
                     half spDistFade = smoothstep(0.8, 3.2, dist) * (1.0 - smoothstep(18.0, 54.0, dist));
                     half spSurface = lerp(1.15, 0.72, groomedW) * (1.0 - rockW);
                     sparkle = (g1 + g2 * 0.9) * spDistFade * spSurface * _SparkleStrength * (0.35 + 0.65 * NdotL) * shadow;
                 }
 
-                half3 ambient = EvaluateAlpineAmbient(N);
-                half3 direct = sunColor * (albedo * (directLight + sss) + (spec + sparkle * 2.4));
+                half3 ambient = EvaluateAlpineAmbient(N) * (1.0 - 0.56 * p.uv.z);
+                half cloudShade = smoothstep(0.34, 0.70, BackcountryNoise(p.world.xz * 0.004 + _Time.y * 0.002));
+                half3 direct = sunColor * (albedo * (directLight + sss) + (spec + sparkle * 2.4))
+                             * (1.0 - cloudShade * 0.32);
                 half3 rgb = albedo * ambient + direct;
+                if (iceW > 0.01)
+                {
+                    half fresnel = pow(1.0 - saturate(dot(N, V)), 4.0);
+                    half3 reflected = EvaluateAlpineHorizon(reflect(-V, N), L);
+                    rgb = lerp(rgb, reflected, iceW * fresnel * (0.24 + 0.46 * scour));
+                }
 
                 rgb = ApplyAlpineAtmosphere(rgb, p.world, L);
+
+                // Sunlight scattered by mist between the camera and snow, occluded by passing trees.
+                #if defined(_MAIN_LIGHT_SHADOWS) || defined(_MAIN_LIGHT_SHADOWS_CASCADE)
+                half towardSun = saturate(dot(-V, L));
+                if (_BackcountryAtmosIntensity >= 0.9 && towardSun > 0.55 && dist > 8.0)
+                {
+                    float reach = min(dist, 88.0);
+                    float jitter = InterleavedGradientNoise(p.pos.xy, 0);
+                    half visibility = 0;
+                    [unroll] for (int i = 0; i < 5; i++)
+                    {
+                        float3 pointWS = _WorldSpaceCameraPos - V * (reach * (i + jitter) * 0.2);
+                        float3 coord = TransformWorldToShadowCoord(pointWS).xyz;
+                        visibility += SAMPLE_TEXTURE2D_SHADOW(_MainLightShadowmapTexture, sampler_LinearClampCompare, coord) * 0.2;
+                    }
+                    half haze = smoothstep(8.0, 88.0, reach) * smoothstep(0.55, 1.0, towardSun);
+                    rgb += AlpineSun * (0.055 * haze * visibility * _BackcountryAtmosIntensity);
+                }
+                #endif
                 return half4(rgb, 1.0);
             }
             ENDHLSL

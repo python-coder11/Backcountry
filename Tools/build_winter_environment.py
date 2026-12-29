@@ -10,15 +10,9 @@
      Every rock LOD is strictly asserted: boundary_edges == 0, non_manifold == 0, outward normals!
 
   2. Reconstructed snow-laden alpine conifers (SpruceTall, SpruceBroad, PineWindblown, FirSapling):
-       - Eliminates flat white rectangular sheets!
-       - Visible tapered woody bark limbs supporting major boughs (looks authentic from underneath!)
-       - Multi-plane 3D crossed drooping botanical spruce fronds using our 2K branch atlas +
-         organic snow-clumping mask (ConiferBranchSnowMask.png)
-       - Candidate B (default): adds compact, irregular, multi-lobed 3D snow tufts tucked tightly
-         along heavy upper inner branch spines with feathered rim vertex-alpha breakup
-       - Candidate A (SpruceTall_CandA_LOD0.fbx): pure 3D multi-plane feathered needle snow with
-         ZERO separate snow geometry, exported for side-by-side comparison in the Env Test Area!
-
+       - Tapered woody spines, folded sprays and hanging tertiary shoots
+       - Closed snow volumes on exposed limbs at LOD0 and LOD1
+       - SpruceTall_CandA_LOD0 uses only the textured frost for comparison in EnvQA.
   3. Upgraded FallenLog & AlpineShrub winter understory detail.
 """
 import math
@@ -115,7 +109,7 @@ def add_tapered_branch_limb(bm, uv_layer, col_layer, p0: Vector, p1: Vector, p2:
         d.normalize()
         ref = Vector((0, 0, 1)) if abs(d.z) < 0.92 else Vector((1, 0, 0))
         side = d.cross(ref).normalized()
-        up2 = side.cross(d).normalized()
+        up2 = d.cross(side).normalized()
         row = []
         for s in range(segs):
             a = s * 2.0 * math.pi / segs
@@ -154,7 +148,7 @@ def add_trunk_and_deadwood(bm, uv_layer, col_layer, height, base_r, top_r,
     ring_verts = []
     for r in range(rings + 1):
         t = r / rings
-        z = -root_depth + t * (height * 0.94 + root_depth)
+        z = -root_depth + t * (height + root_depth)
         tz = max(0.0, min(1.0, z / max(0.001, height)))
         rad = base_r * ((1.0 - tz) ** 0.84) + top_r * tz
         # Grounded root collar flare near snowline so trunk sits naturally in snowpack!
@@ -210,12 +204,16 @@ def add_trunk_and_deadwood(bm, uv_layer, col_layer, height, base_r, top_r,
     return spine
 
 
+def bough_height(t, length, droop):
+    return -droop * t ** 1.45 + length * (0.055 * math.sin(t * math.pi) + 0.12 * t ** 6)
+
+
 def add_foliage_frond(bm, uv_layer, col_layer, origin: Vector, basis: Matrix,
                       length: float, width: float, droop: float, cup: float,
                       snow_exposure: float, shade_var: float, ao_inner: float,
                       flex_scale: float, lod: int):
     """Add one curved, drooping, cupped botanical spruce needle frond (Submesh 1)."""
-    sub_l = 3 if lod == 0 else 2
+    sub_l = 2
     sub_w = 2 if lod == 0 else 1
     grid = []
     for il in range(sub_l + 1):
@@ -223,12 +221,12 @@ def add_foliage_frond(bm, uv_layer, col_layer, origin: Vector, basis: Matrix,
         row = []
         w_env = math.sin(max(0.14, vl) * math.pi * 0.88) * 0.44 + 0.56
         # Natural spruce bough sweep: dips downward under winter snow weight, tips lift slightly at ends
-        z_curve = -droop * (vl ** 1.55) + 0.055 * length * math.sin(vl * math.pi)
+        z_curve = bough_height(vl, length, droop)
         y_pos = vl * length
         for iw in range(sub_w + 1):
             ul = iw / sub_w
             x_off = (ul - 0.5) * width * w_env
-            z_cup = -abs(ul - 0.5) * width * cup * (0.35 + 0.65 * vl)
+            z_cup = -2 * (ul - 0.5) ** 2 * width * cup * (0.35 + 0.65 * vl) if sub_w > 1 else 0
             p = origin + basis @ Vector((x_off, y_pos, z_curve + z_cup))
             row.append((bm.verts.new(p), ul, vl))
         grid.append(row)
@@ -253,113 +251,114 @@ def add_foliage_frond(bm, uv_layer, col_layer, origin: Vector, basis: Matrix,
                 )
 
 
-def add_organic_snow_tufts(bm, uv_layer, col_layer, origin: Vector, basis: Matrix,
-                           length: float, width: float, droop: float,
-                           snow_thick: float, flex_scale: float, lod: int, seed: int):
-    """Candidate B organic volumetric snow tufts (Submesh 2):
-    Instead of a flat rectangular white sheet covering the whole branch, places 1-2 compact,
-    bumpy, rounded snow clumps nestled strictly inside the dense central bough pockets, with
-    vertex-alpha perimeter feathering (Color.A -> 0 at edges) so ConiferSnow.shader breaks
-    every silhouette edge organically into surrounding snowy pine needles!
-    """
+def add_snow_drift(bm, col_layer, origin, basis, length, droop, start, end,
+                   radius, depth, flex, rng, detail):
+    """Sweep a closed, lobed snow volume around a supported stretch of limb."""
+    sides, sections = detail
+    rings = []
+    phase = rng.uniform(0, math.tau)
+    for i in range(sections + 2):
+        u = 0.5 - 0.5 * math.cos(math.pi * i / (sections + 1))
+        t = start + (end - start) * u
+        y = t * length
+        z = bough_height(t, length, droop)
+        envelope = math.sin(math.pi * u) ** 0.48 * (1.18 - 0.45 * u)
+        lobe = 1.0 + 0.24 * math.sin(phase + 14 * u) + rng.uniform(-0.09, 0.09)
+        offset = 0.24 * radius * math.sin(phase + 6 * u)
+        ring = []
+        for j in range(1 if i in (0, sections + 1) else sides):
+            a = math.tau * j / sides
+            x = math.cos(a) * radius * envelope * lobe * rng.uniform(0.81, 1.18)
+            h = depth * envelope * (0.32 + math.sin(a) * 0.73) * rng.uniform(0.80, 1.15)
+            # Scallop the contour where the load bridges adjacent sprays.
+            scallop = depth * envelope * math.sin(3 * a + phase + 6 * u) * 0.13
+            point = origin + basis @ Vector((offset + x, y + scallop, z + h + scallop))
+            v = bm.verts.new(point)
+            ring.append((v, (flex * t, 0.54 + 0.40 * max(0, math.sin(a)), depth, 0.56 + 0.44 * math.sin(a))))
+        rings.append(ring)
+
+    for a, b in zip(rings, rings[1:]):
+        for j in range(sides):
+            k = (j + 1) % sides
+            # The ring travels along +Y, so the outward winding runs lengthwise first.
+            corners = ([a[0]] if len(a) == 1 else [a[k], a[j]])
+            corners += [b[0]] if len(b) == 1 else [b[j], b[k]]
+            f = bm.faces.new([v for v, color in corners])
+            f.material_index = 2
+            for lp, (_, color) in zip(f.loops, corners):
+                lp[col_layer] = color
+
+
+def add_3d_spruce_bough(bm, uv_layer, col_layer, origin, angle, length, width,
+                        droop, pitch_deg, exposure, shade, ao, flex, lod, seed, snow):
+    basis = Matrix.Rotation(angle, 3, "Z") @ Matrix.Rotation(math.radians(pitch_deg), 3, "X")
     rng = random.Random(seed)
-    tufts = [(0.26, 0.34, 0.42), (0.58, 0.28, 0.34)] if lod == 0 else [(0.36, 0.42, 0.44)]
-    for t_idx, (c_vl, half_l, half_w_ratio) in enumerate(tufts):
-        if lod == 0 and t_idx == 1 and rng.random() < 0.38:
-            continue
-        p_l = 3 if lod == 0 else 2
-        p_w = 3 if lod == 0 else 2
-        t_len = length * half_l * rng.uniform(0.84, 1.16)
-        t_wid = width * half_w_ratio * rng.uniform(0.80, 1.15)
-        y_center = c_vl * length + rng.uniform(-0.04, 0.04) * length
-        x_shift = rng.uniform(-0.10, 0.10) * width
-        h_peak = snow_thick * rng.uniform(0.75, 1.18) * (1.0 if t_idx == 0 else 0.78)
-        pgrid = []
-        for il in range(p_l + 1):
-            vl_loc = il / p_l
-            sy = (vl_loc - 0.5) * 2.0  # -1..1
-            y_pos = max(0.04 * length, min(0.84 * length, y_center + sy * t_len * 0.5))
-            vl_bough = y_pos / max(0.01, length)
-            z_base = -droop * (vl_bough ** 1.55) + 0.055 * length * math.sin(vl_bough * math.pi)
-            row = []
-            for iw in range(p_w + 1):
-                ul_loc = iw / p_w
-                sx = (ul_loc - 0.5) * 2.0  # -1..1
-                r2 = sx * sx + sy * sy
-                # Soft organic pillowed dome that tucks DOWN into the needles at its rim (never hovers!)
-                radial = max(0.0, 1.0 - min(1.0, r2))
-                dome = radial ** 0.72
-                x_off = x_shift + sx * t_wid * 0.5
-                # Irregular organic wind-sculpted bumpiness
-                n_val = noise.noise(Vector((x_off * 3.8 + seed * 0.37, y_pos * 3.8 + t_idx * 7.1, 0.5)))
-                z_puff = dome * h_peak * (0.86 + 0.28 * n_val) - (1.0 - dome) * 0.055 * width
-                p = origin + basis @ Vector((x_off, y_pos, z_base + z_puff))
-                # Color.A = organic rim mask (1 in center, 0 at perimeter for shader noise feathering!)
-                rim_mask = max(0.0, min(1.0, (1.0 - math.sqrt(min(1.5, r2)) * 0.92)))
-                row.append((bm.verts.new(p), ul_loc, vl_loc, dome, rim_mask, vl_bough))
-            pgrid.append(row)
 
-        for il in range(p_l):
-            for iw in range(p_w):
-                v00, u00, l00, d00, r00, vb00 = pgrid[il][iw]
-                v01, u01, l01, d01, r01, vb01 = pgrid[il][iw + 1]
-                v11, u11, l11, d11, r11, vb11 = pgrid[il + 1][iw + 1]
-                v10, u10, l10, d10, r10, vb10 = pgrid[il + 1][iw]
-                f = bm.faces.new((v00, v01, v11, v10))
-                f.material_index = 2
-                for lp, u, l, d, rm, vb in zip(
-                    f.loops,
-                    [u00, u01, u11, u10], [l00, l01, l11, l10],
-                    [d00, d01, d11, d10], [r00, r01, r11, r10], [vb00, vb01, vb11, vb10]
-                ):
-                    lp[uv_layer].uv = (u, l)
-                    lp[col_layer] = (
-                        min(1.0, (0.14 + 0.86 * vb) * flex_scale),
-                        0.62 + 0.38 * d,
-                        1.0,
-                        rm
-                    )
+    def spine(t):
+        return origin + basis @ Vector((0, t * length, bough_height(t, length, droop)))
 
+    def spray(root, frame, reach, breadth, sag, load):
+        add_foliage_frond(bm, uv_layer, col_layer, root, frame, reach, breadth, sag, 0.62,
+                          load, shade, ao, flex, lod)
 
-def add_3d_spruce_bough(bm, uv_layer, col_layer, origin: Vector, angle: float,
-                        length: float, width: float, droop: float, pitch_deg: float,
-                        snow_exposure: float, snow_tuft_thick: float, shade_var: float,
-                        ao_inner: float, flex_scale: float, lod: int, seed: int,
-                        with_woody_limb: bool, with_snow_tufts: bool):
-    """Build ONE realistic 3D alpine spruce bough assembly:
-      - Submesh 0 (optional on LOD0): Tapered dark barked woody branch spine underneath
-      - Submesh 1 (Foliage): Primary drooping spruce frond + secondary crossed 3D volume frond
-      - Submesh 2 (Candidate B only): Compact irregular organic snow tufts nestled inside upper spine
-    """
-    rot_z = Matrix.Rotation(angle, 3, "Z")
-    rot_p = Matrix.Rotation(math.radians(pitch_deg), 3, "X")
-    basis = rot_z @ rot_p
+    if lod == 2:
+        spray(origin, basis, length, width, droop, exposure)
+        return
 
-    # Visible dark woody branch limb nestled tightly inside underside of lower/mid boughs
-    if with_woody_limb and lod == 0 and length > 0.85:
-        p0 = origin
-        p1 = origin + basis @ Vector((0.0, length * 0.36, -droop * (0.36 ** 1.55) - 0.04))
-        p2 = origin + basis @ Vector((0.0, length * 0.68, -droop * (0.68 ** 1.55) - 0.03))
-        r0 = max(0.024, min(0.062, length * 0.022))
-        add_tapered_branch_limb(bm, uv_layer, col_layer, p0, p1, p2, r0, r0 * 0.52, r0 * 0.18, segs=4)
-
-    # Primary arched drooping spruce frond
-    add_foliage_frond(bm, uv_layer, col_layer, origin, basis, length, width, droop, 0.24,
-                      snow_exposure, shade_var, ao_inner, flex_scale, lod)
-
-    # Secondary crossed/angled 3D volume frond on LOD0 so branches have genuine 3D fullness
-    # from side-on first-person views AND looking directly underneath!
     if lod == 0:
-        roll = math.radians(27.0 if (seed % 2 == 0) else -27.0)
-        sub_basis = rot_z @ Matrix.Rotation(math.radians(pitch_deg - 7.0), 3, "X") @ Matrix.Rotation(roll, 3, "Y")
-        sub_origin = origin + Vector((0, 0, -0.04))
-        add_foliage_frond(bm, uv_layer, col_layer, sub_origin, sub_basis,
-                          length * 0.90, width * 0.84, droop * 1.06, 0.18,
-                          snow_exposure * 0.78, shade_var * 0.92, ao_inner * 0.88, flex_scale, lod=1)
+        radius = min(0.056, length * 0.021)
+        add_tapered_branch_limb(bm, uv_layer, col_layer, origin, spine(0.44), spine(0.90),
+                                radius, radius * 0.57, radius * 0.11)
+        # The terminal shoot and lateral sprays grow from the wood. No branch-sized sheet.
+        spray(spine(0.62), basis, length * 0.43, width * 0.35, droop * 0.54, exposure)
+        forks = 5 if length > 1.15 else 3
+    else:
+        spray(origin, basis, length, width * 0.88, droop, exposure)
+        forks = 2
 
-    if with_snow_tufts and snow_tuft_thick > 0.025:
-        add_organic_snow_tufts(bm, uv_layer, col_layer, origin, basis, length, width, droop,
-                               snow_tuft_thick, flex_scale, lod, seed)
+    # Keep needle placement identical when the EnvQA comparison disables snow.
+    drift_rng = random.Random(seed + 10000)
+    laden = snow and exposure > 0.46 and drift_rng.random() < 0.28 + 0.76 * exposure
+    if laden:
+        depth = min(0.24, length * 0.125) * exposure * drift_rng.uniform(0.81, 1.28)
+        # Short overlapping pockets with different widths leave some wood exposed.
+        start = drift_rng.uniform(0.14, 0.30)
+        end = drift_rng.uniform(0.68, 0.91)
+        radius = width * drift_rng.uniform(0.11, 0.18)
+        if lod == 0:
+            split = drift_rng.uniform(0.41, 0.56)
+            add_snow_drift(bm, col_layer, origin, basis, length, droop, start, split + 0.05,
+                           radius, depth, flex, drift_rng, (8, 6))
+            add_snow_drift(bm, col_layer, origin, basis, length, droop, split - 0.05, end,
+                           radius * 0.72, depth * 0.78, flex, drift_rng, (8, 6))
+        else:
+            add_snow_drift(bm, col_layer, origin, basis, length, droop, start, end,
+                           radius, depth, flex, drift_rng, (5, 3))
+
+    for i in range(forks):
+        for side in (-1, 1):
+            t = 0.13 + (i + rng.uniform(0.08, 0.93)) * 0.66 / forks
+            root = spine(t)
+            yaw = side * rng.uniform(0.62, 1.32) * (1.1 - t * 0.42)
+            tilt = rng.uniform(-0.51, 0.10) - 0.27 * t
+            roll = side * rng.uniform(-0.50, 0.82)
+            frame = basis @ Euler((tilt, roll, yaw), "XYZ").to_matrix()
+            reach = length * (0.65 - 0.40 * t) * rng.uniform(0.78, 1.18)
+            sag = reach * rng.uniform(0.28, 0.62)
+            spray(root, frame, reach, reach * (0.64 if lod == 0 else 0.95), sag,
+                  exposure * rng.uniform(0.50, 0.92))
+            if lod != 0 or reach < 0.38:
+                continue
+            mid = root + frame @ Vector((0, 0.38 * reach, bough_height(0.38, reach, sag)))
+            tip = root + frame @ Vector((0, 0.78 * reach, bough_height(0.78, reach, sag)))
+            add_tapered_branch_limb(bm, uv_layer, col_layer, root, mid, tip,
+                                    reach * 0.012, reach * 0.007, 0.002, segs=3)
+            # Hanging tertiary shoots break up the underside when viewed from the trail.
+            pendant = frame @ Euler((-0.83, -roll, side * 0.5), "XYZ").to_matrix()
+            spray(mid, pendant, reach * 0.61, reach * 0.36, reach * 0.12, exposure * 0.38)
+            if laden and tilt > -0.47 and drift_rng.random() < 0.46:
+                add_snow_drift(bm, col_layer, root, frame, reach, sag, 0.12, drift_rng.uniform(0.50, 0.76),
+                               reach * 0.128, min(depth * 0.64, reach * 0.128), flex, drift_rng, (7, 5))
 
 
 def compute_tree_normals(bm, crown_mid_z: float, height: float):
@@ -379,11 +378,11 @@ def compute_tree_normals(bm, crown_mid_z: float, height: float):
                     radial = Vector((0, 0, 1))
                 else:
                     radial.normalize()
-                gn = f.normal.normalized()
+                gn = lp.vert.normal.normalized()
                 # Always orient front face outward/upward consistently with frond creation winding
                 if gn.z < -0.15 and gn.dot(radial) < 0:
                     gn = -gn
-                loop_normals.append(gn.lerp(radial, 0.34).normalized())
+                loop_normals.append(gn.lerp(radial, 0.18).normalized())
     return loop_normals
 
 
@@ -400,20 +399,20 @@ def build_winter_conifer(name: str, lod: int, height: float, crown_base: float, 
                                    lean[0], lean[1], bend, seed, crown_base, lod)
 
     if lod < 2:
-        w_count = whorls if lod == 0 else max(7, int(round(whorls * 0.56)))
-        b_base = boughs_per_whorl if lod == 0 else max(4, int(round(boughs_per_whorl * 0.68)))
-        size_boost = 1.0 if lod == 0 else 1.25
+        w_count = whorls if lod == 0 else max(7, int(round(whorls * 0.80)))
+        b_base = boughs_per_whorl if lod == 0 else max(4, int(round(boughs_per_whorl * 0.82)))
+        size_boost = 1.0 if lod == 0 else 1.05
         golden = 2.39996323
 
         for w in range(w_count):
             t = w / max(1, w_count - 1)
-            z = height * (crown_base + (0.955 - crown_base) * (t ** 0.90))
+            z = height * (crown_base + (0.97 - crown_base) * (1 - (1 - t) ** 1.14))
             center = spine(z)
 
             if t < 0.12:
                 env = 0.72 + 0.28 * (t / 0.12)
             else:
-                env = max(0.14, (1.0 - (t - 0.12) / 0.88) ** 0.86)
+                env = max(0.20, (1.0 - (t - 0.12) / 0.88) ** 0.60)
             tier_wave = 0.84 + 0.30 * abs(math.sin(t * 14.5 + seed))
             tier_r = max(0.40, max_radius * env * tier_wave) * rng.uniform(0.86, 1.14)
             n_boughs = max(4, int(round(b_base * (1.0 - 0.32 * t))))
@@ -422,28 +421,20 @@ def build_winter_conifer(name: str, lod: int, height: float, crown_base: float, 
             for b in range(n_boughs):
                 ang = phase + b * (2.0 * math.pi / n_boughs) + rng.uniform(-0.22, 0.22)
                 asym = 1.0 + asymmetry * math.cos(ang - 0.6)
-                b_len = tier_r * asym * size_boost * rng.uniform(0.84, 1.16)
-                b_wid = b_len * (0.86 + 0.18 * (1.0 - t)) * size_boost * rng.uniform(0.90, 1.12)
-                b_droop = b_len * droop_factor * (0.98 - 0.36 * t) * rng.uniform(0.86, 1.14)
-                pitch = -26.0 * (1.0 - t) - 7.0 * t + rng.uniform(-6.0, 6.0)
-                b_origin = center + Vector((math.cos(ang) * trunk_r * 0.24,
-                                            math.sin(ang) * trunk_r * 0.24,
-                                            rng.uniform(-0.18, 0.18) * (1.0 - 0.5 * t)))
+                b_len = tier_r * asym * size_boost * rng.uniform(0.78, 1.18)
+                b_wid = b_len * (0.72 + 0.14 * (1.0 - t)) * size_boost * rng.uniform(0.90, 1.12)
+                b_droop = b_len * droop_factor * (0.80 - 0.26 * t) * rng.uniform(0.86, 1.14)
+                pitch = -10.0 + 17.0 * t + rng.uniform(-10.0, 8.0)
+                b_origin = spine(z + rng.uniform(-0.43, 0.43) * height / w_count)
 
                 # Natural windward/sheltered irregular snow exposure across every bough!
                 wind_bias = 0.88 + 0.24 * math.cos(ang - 0.9)
-                snow_exp = min(1.0, max(0.08, snow_load * (0.58 + 0.44 * t) * wind_bias * rng.uniform(0.55, 1.18)))
-                # Compact irregular organic 3D snow tufts on ~55% of upper/outer heavy boughs only
-                tuft_thick = 0.0
-                if with_snow_tufts and snow_exp > 0.64 and rng.random() < (0.46 + 0.24 * t):
-                    tuft_thick = snow_load * b_len * (0.13 + 0.06 * t) * rng.uniform(0.75, 1.18)
-
+                snow_exp = min(1.0, max(0.08, snow_load * (0.76 + 0.24 * t) * wind_bias * rng.uniform(0.74, 1.22)))
+                b_droop *= 0.76 + 0.39 * snow_exp
                 add_3d_spruce_bough(
                     bm, uv_layer, col_layer, b_origin, ang, b_len, b_wid, b_droop, pitch,
-                    snow_exp, tuft_thick, rng.uniform(0.74, 1.02),
-                    0.26 + 0.34 * t, 0.28 + 0.72 * t, lod, seed + w * 17 + b,
-                    with_woody_limb=(t < 0.76 and b % 2 == 0),
-                    with_snow_tufts=with_snow_tufts
+                    snow_exp, rng.uniform(0.74, 1.0), 0.26 + 0.34 * t, 0.28 + 0.72 * t,
+                    lod, seed + w * 17 + b, with_snow_tufts
                 )
 
         # Full, lush snow-laden alpine spruce spire crown (never a thin antenna stick!)
@@ -455,31 +446,32 @@ def build_winter_conifer(name: str, lod: int, height: float, crown_base: float, 
                 sl = max(0.46, max_radius * rf) * size_boost
                 add_3d_spruce_bough(
                     bm, uv_layer, col_layer, ct, ang, sl, sl * 1.08, sl * 0.36, -20.0 + idx * 9.0,
-                    min(1.0, snow_load * 0.98), snow_load * sl * 0.14 if (with_snow_tufts and idx < 3) else 0.0,
-                    0.92, 0.56, 0.92, lod=1, seed=seed + 900 + idx * 7 + k,
-                    with_woody_limb=False, with_snow_tufts=with_snow_tufts
+                    min(1.0, snow_load * 0.98), 0.92, 0.56, 0.92, lod,
+                    seed + 900 + idx * 7 + k, with_snow_tufts
                 )
     else:
         # LOD2: Lightweight feathered snow-laden conifer matching foreground snow balance (zero green pop!)
         z0 = height * crown_base
         z1 = height * 0.99
-        w_tiers = 6
+        w_tiers = max(10, round(whorls * 0.64))
         for w in range(w_tiers):
             tt = w / max(1, w_tiers - 1)
-            zt = z0 + (z1 - z0) * tt
+            zt = z0 + (z1 - z0) * (1 - (1 - tt) ** 1.18)
             ct = spine(zt)
-            env = max(0.16, (1.0 - tt) ** 0.84)
+            env = max(0.20, (1.0 - tt) ** 0.64)
             rt = max(0.46, max_radius * env * 1.26)
             n_b = 4 if tt < 0.75 else 3
             for b in range(n_b):
                 ang = b * (2.0 * math.pi / n_b) + w * 2.39996
                 add_3d_spruce_bough(
-                    bm, uv_layer, col_layer, ct, ang, rt, rt * 1.18, rt * 0.42, -22.0 + 12.0 * tt,
-                    min(1.0, snow_load * (0.72 + 0.28 * tt)), 0.0,
-                    0.86, 0.46 + 0.26 * tt, 0.25, lod=1, seed=seed + w * 31 + b,
-                    with_woody_limb=False, with_snow_tufts=False
+                    bm, uv_layer, col_layer, ct, ang, rt, rt * 1.36, rt * 0.66, -15.0 + 6.0 * tt,
+                    min(1.0, snow_load * (0.59 + 0.19 * tt)), 0.86, 0.46 + 0.26 * tt,
+                    0.25, 2, seed + w * 31 + b, False
                 )
 
+    if lod < 2 and with_snow_tufts:
+        drifts = [f for f in bm.faces if f.material_index == 2]
+        assert drifts and all(e.is_contiguous for f in drifts for e in f.edges), name
     custom_n = compute_tree_normals(bm, height * 0.5 * (1.0 + crown_base), height)
     mesh = bpy.data.meshes.new(f"{name}_LOD{lod}")
     bm.to_mesh(mesh)
@@ -718,7 +710,7 @@ def build_alpine_shrub(mat_bark, mat_snow):
             return
         up = Vector((0, 0, 1)) if abs(d.normalized().z) < 0.92 else Vector((1, 0, 0))
         side = d.cross(up).normalized()
-        up2 = side.cross(d).normalized()
+        up2 = d.cross(side).normalized()
         ring0, ring1 = [], []
         for k in range(4):
             a = k * (math.pi * 0.5)
@@ -879,25 +871,23 @@ def main():
                         tex_normal=TEX_CC0 / "rock_face_03_Normal.jpg", roughness=0.86)
     tree_mats = [mat_bark, mat_foliage, mat_snow]
 
-    # 1. Reconstructed Snow-Laden Conifers — Candidate A WINNER promoted across all 4 archetypes!
-    #    (3D multi-plane crossed drooping botanical spruce fronds + dark woody inner limbs +
-    #    contiguous shader-integrated powdery snow, ZERO detached geometric snow sheets/blobs!)
+    # Production trees use closed snow drifts at the two closest detail levels.
     tree_specs = [
-        ("SpruceTall",    19.0, 0.20, 2.45, 0.26, 23, 6, 0.46, (0.18, -0.14), 0.16, 0.14, 1.06, 3101),
-        ("SpruceBroad",   14.8, 0.18, 2.85, 0.25, 19, 7, 0.50, (-0.16, 0.18), 0.18, 0.16, 0.98, 3202),
-        ("PineWindblown", 11.2, 0.30, 2.55, 0.24, 15, 5, 0.36, (0.62,  0.24), 0.38, 0.36, 0.80, 3303),
+        ("SpruceTall",    19.0, 0.14, 2.45, 0.26, 29, 7, 0.46, (0.18, -0.14), 0.16, 0.14, 1.06, 3101),
+        ("SpruceBroad",   14.8, 0.14, 2.85, 0.25, 23, 8, 0.50, (-0.16, 0.18), 0.18, 0.16, 0.98, 3202),
+        ("PineWindblown", 11.2, 0.24, 2.55, 0.24, 17, 6, 0.36, (0.62,  0.24), 0.38, 0.36, 0.80, 3303),
         ("FirSapling",     5.4, 0.10, 1.50, 0.11, 13, 5, 0.42, (0.08, -0.06), 0.08, 0.12, 1.08, 3404),
     ]
     for name, h, cb, mr, tr, wh, bp, dr, lean, bend, asym, sn, seed in tree_specs:
         for lod in (0, 1, 2):
             obj = build_winter_conifer(name, lod, h, cb, mr, tr, wh, bp, dr, lean, bend, asym, sn,
-                                       seed, tree_mats, with_snow_tufts=False)
+                                       seed, tree_mats, with_snow_tufts=True)
             export_fbx(obj, OUT_DIR / f"{name}_LOD{lod}.fbx")
 
-    # Keep Candidate B (with organic upper tufts) exported in comparison slot for side-by-side EnvQA reference
-    cand_b = build_winter_conifer("SpruceTall_CandA", 0, 19.0, 0.20, 2.45, 0.26, 23, 6, 0.46,
-                                  (0.18, -0.14), 0.16, 0.14, 1.06, 3101, tree_mats, with_snow_tufts=True)
-    export_fbx(cand_b, OUT_DIR / "SpruceTall_CandA_LOD0.fbx")
+    # The comparison slot keeps the same branch skeleton without the snow volumes.
+    cand_a = build_winter_conifer("SpruceTall_CandA", 0, 19.0, 0.14, 2.45, 0.26, 29, 7, 0.46,
+                                  (0.18, -0.14), 0.16, 0.14, 1.06, 3101, tree_mats, with_snow_tufts=False)
+    export_fbx(cand_a, OUT_DIR / "SpruceTall_CandA_LOD0.fbx")
 
     # 2. Five 100% WATERTIGHT 360-degree manifold alpine rock archetypes (STRICTLY VERIFIED!)
     print("\n--- Processing & verifying 5 watertight 360-degree alpine rock archetypes ---")

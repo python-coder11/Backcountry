@@ -54,7 +54,7 @@ namespace Backcountry
 
         static void BuildTetonPanorama(Transform parent, Material material, ushort[] dem)
         {
-            const int res = 264;
+            const int res = 480;
             const float span = 18400f;
             const float centerZ = 640f;
 

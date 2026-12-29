@@ -10,11 +10,24 @@ Run from the repository root. Unity must have an active local license. Close any
 | `Tools/unity.sh profile` | Real-time frame intervals in Logs/profile.log for the current build |
 | `Tools/unity.sh build` | Strict Mac player build in Builds/Backcountry.app and Logs/build.log |
 | `Tools/unity.sh capture` | Launch the current local player, play the scripted route, take ten PNGs and quit |
+| `Tools/unity.sh envqa` | Compare trees with and without snow volumes, inspect sunlit and backlit branches, look up through the canopy and inspect the rock gallery |
 | `Tools/unity.sh scenic` | Capture the menus, traversal modes and skier in both perspectives |
 | `Tools/unity.sh review` | Check Logs/capture.log and current PNGs, then create Captures/review.jpg |
 | `Tools/unity.sh verify` | Run both test suites, build, capture and review in sequence |
 
 Build and capture require a graphical Mac session. Review uses Python 3 with Pillow 9.1+. For a machine missing Pillow, install it in an isolated Python environment. The Unity player has no Python or Blender runtime requirement. An editor user can also choose **Backcountry → Build Mac player**.
+
+## 4K visual check
+
+Run the player at the requested pixel dimensions on a display with enough room for the window. Automated captures ignore saved display settings. Use the standard 1280 × 720 smoke test for the lab replay, which uses fixed mouse coordinates.
+
+```sh
+Builds/Backcountry.app/Contents/MacOS/Backcountry -screen-fullscreen 0 \
+  -screen-width 3840 -screen-height 2160 -logFile "$PWD/Logs/scenic4k.log" \
+  -backcountryCapture "$PWD/Captures/4K" -backcountryScenic
+```
+
+Check for `surface size 3840x2160` and `SCENIC PASSED` in the log. Substitute `-backcountryEnvQA` or `-backcountryProfile` for `-backcountryScenic` and use a separate log for each run.
 
 ## What the capture covers
 

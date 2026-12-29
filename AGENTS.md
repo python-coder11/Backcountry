@@ -42,4 +42,6 @@ Start with [README.md](README.md), [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md), and
 
 ## Concurrent work on GitHub
 
+After each completed change, commit the files you changed and push the current branch to GitHub without waiting for a separate request. Verify that the remote branch matches the local commit and report any push failure. Preserve unrelated local work.
+
 Give each active agent an isolated git worktree (`git worktree add -b <branch> ../Backcountry-<slug> <base>`). Never share `Library/` or `Temp/` across worktrees. Leave merging to the coordinating maintainer.

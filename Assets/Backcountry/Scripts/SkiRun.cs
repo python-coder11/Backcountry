@@ -80,7 +80,7 @@ namespace Backcountry
             Settings = GameSettings.Load(IsAutomated);
             Quality = new GraphicsQuality(visuals, Settings);
             sceneVolume = Object.FindAnyObjectByType<Volume>();
-            Quality.BindScene(chase, sceneVolume);
+            Quality.BindScene(chase, sceneVolume, applyResolution: !IsAutomated);
 
             ridge = new Mountain(transform, new Snowfield(), alpine, visuals);
             skier = new SkierView(transform, alpine, visuals);
@@ -334,7 +334,7 @@ namespace Backcountry
                 if (State == Phase.Skiing || State == Phase.Ready)
                 {
                     State = Phase.Paused;
-                    if (!IsAutomated) menu.Open(MenuScreen.Pause, MenuScreen.None);
+                    if (!IsAutomated || capture?.ScenicMode == true) menu.Open(MenuScreen.Pause, MenuScreen.None);
                 }
                 else if (State == Phase.Paused)
                 {

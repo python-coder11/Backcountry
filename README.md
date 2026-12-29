@@ -55,6 +55,12 @@ For Play Mode, add the repository root in Unity Hub, open [JuniperRidge.unity](A
 
 The gamepad stick and triggers are analog. The speed display reads km/h. Losing focus pauses the run. Edit [Controls.inputactions](Assets/Backcountry/Settings/Controls.inputactions) in Unity to rebind gameplay actions.
 
+## 4K on Mac
+
+In **Settings → Graphics**, select **Borderless**, then **3840 × 2160 (4K)**. Start with **High** and **100% Render Scale**. Check the current size next to Resolution. Native follows the macOS desktop backing size, which can differ from 3840 × 2160 on a scaled display. The game restores your selection on launch.
+
+For smoother skiing, try 80% Render Scale while keeping 4K output, or select 2560 × 1440. Ultra uses a 4096-pixel shadow atlas and starts at 115% Render Scale. Set it back to 100% for a one-to-one render.
+
 ## Free ski movement
 
 Try **W** to push off, then release and hold a traverse. Feather **S** while steering for a skid. Hold **Left Shift** to pivot faster, then release it to set the edges. For a switch landing, hold Shift for a third of a second, tap Space, then steer hard for just under half a second in the air. Let go and let the spin coast. Keep W held through takeoff for a flat spin. To flip, release W first and press it again in the air with Shift. Slow below 5.5 m/s on the ground to change equipment.
@@ -71,8 +77,8 @@ Press **T** to enter the test area, **]** to select Moderate, and **F2** to open
 
 Close the project in the editor before using batch mode. With a logged-in graphical Mac session:
 
-- `Tools/unity.sh verify` runs all 24 Edit Mode and 7 Play Mode tests, builds the strict arm64 Mac player, plays the 10-frame scripted smoke run + Physics Lab trace check, and assembles [Captures/review.jpg](Captures/review.jpg).
-- `Tools/unity.sh envqa` runs an automated 10-frame Environmental Test Area visual QA capture comparing conifer snow architectures side-by-side, close-up & underside canopy inspection, and front/180°-rear/oblique-side 360° watertight rock gallery shots.
+- `Tools/unity.sh verify` runs all 26 Edit Mode and 7 Play Mode tests, builds the strict arm64 Mac player, plays the 10-frame scripted smoke run + Physics Lab trace check, and assembles [Captures/review.jpg](Captures/review.jpg).
+- `Tools/unity.sh envqa` runs an automated 11-frame Environmental Test Area visual QA capture comparing conifer snow architectures side-by-side, sunlit, backlit and underside canopy inspection, and front/180°-rear/oblique-side 360° watertight rock gallery shots.
 - `Tools/unity.sh scenic` runs an automated 18-frame visual QA tour covering the Main Menu, Mountain Selection topographic map, Settings, First-Person Summit/Carve/Look-Down/Glades, Pause Menu, West Cirque Bowl, Timberline Cut, Ski Touring, On-Foot Bootpacking, and a HUD-free skier sequence through a carve, jump, landing, and orbit.
 - `Tools/unity.sh profile` measures real-time Metal frame intervals on Apple Silicon (chase + first-person).
 

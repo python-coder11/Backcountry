@@ -31,6 +31,35 @@ namespace Backcountry.Tests
         }
 
         [Test]
+        public void DisplayChoicesPreserveNativeAndRoundTrip4K()
+        {
+            var settings = GameSettings.Load(automated: true);
+            settings.resolutionIndex = 4;
+            Assert.AreEqual("Native", settings.ResolutionLabel());
+            settings.resolutionIndex = System.Array.IndexOf(GameSettings.Resolutions, new Vector2Int(3840, 2160));
+            settings.ApplyPreset(GraphicsPreset.High);
+            var saved = JsonUtility.FromJson<GameSettings>(JsonUtility.ToJson(settings));
+            saved.ClampAll();
+            StringAssert.Contains("4K", saved.ResolutionLabel());
+            Assert.AreEqual(1f, saved.renderScale);
+        }
+
+        [Test]
+        public void ProductionTreesKeepSnowGeometryAtBothNearLevels()
+        {
+            var visuals = UnityEditor.AssetDatabase.LoadAssetAtPath<VisualsConfig>(
+                "Assets/Backcountry/Settings/BackcountryVisuals.asset");
+            Assert.IsTrue(visuals.HasForestAssets);
+            foreach (var tree in new[] { visuals.spruceTall, visuals.spruceBroad, visuals.pineWindblown, visuals.firSapling })
+            foreach (var mesh in new[] { tree.lod0, tree.lod1 })
+            {
+                Assert.AreEqual(3, mesh.subMeshCount, mesh.name);
+                Assert.Greater(mesh.GetIndexCount(2), 0u, mesh.name);
+                Assert.IsTrue(mesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.Tangent), mesh.name);
+            }
+        }
+
+        [Test]
         public void EdgeReleaseAndSurfaceLimit()
         {
             Ride(600);

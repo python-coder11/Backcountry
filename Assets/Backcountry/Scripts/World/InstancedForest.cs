@@ -471,6 +471,31 @@ namespace Backcountry
             RegisterFallenLogCollider(lMat, 1f);
         }
 
+        // Bake broad canopy occlusion once. The same grid samples meet at chunk borders.
+        public float[,] BakeCanopyShade(Snowfield field)
+        {
+            const int step = Snowfield.Cell;
+            int nx = (field.MaxX - field.MinX) / step + 1;
+            int nz = (field.MaxZ - field.MinZ) / step + 1;
+            var shade = new float[nx, nz];
+            foreach (var bucket in buckets)
+            foreach (var tree in bucket.items)
+            {
+                if (tree.archetype >= 4) continue;
+                float x = (tree.position.x - field.MinX) / step;
+                float z = (tree.position.z - field.MinZ) / step;
+                float radius = tree.radius * (tree.archetype == 3 ? 0.5f : 0.85f) / step;
+                for (int j = Mathf.Max(0, Mathf.CeilToInt(z - radius)); j <= z + radius && j < nz; j++)
+                for (int i = Mathf.Max(0, Mathf.CeilToInt(x - radius)); i <= x + radius && i < nx; i++)
+                {
+                    float d2 = (i - x) * (i - x) + (j - z) * (j - z);
+                    float falloff = Mathf.Clamp01(1f - d2 / (radius * radius));
+                    shade[i, j] = Mathf.Max(shade[i, j], falloff * falloff);
+                }
+            }
+            return shade;
+        }
+
         public float CanopyDensityAt(Vector3 pos)
             => Mathf.Clamp01(obstacles.CountTreeTrunksWithin(pos, 28f) / 10f);
 
@@ -486,7 +511,7 @@ namespace Backcountry
             GeometryUtility.CalculateFrustumPlanes(cam, frustum);
             Vector3 camPos = cam.transform.position;
 
-            float treeLod0Sq = (75f * lodBias) * (75f * lodBias);
+            float treeLod0Sq = (38f * lodBias) * (38f * lodBias);
             float treeLod1Sq = (190f * lodBias) * (190f * lodBias);
             float treeMaxSq = (680f * lodBias) * (680f * lodBias);
             float rockLod0Sq = (98f * lodBias) * (98f * lodBias);

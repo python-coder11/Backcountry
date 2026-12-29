@@ -23,7 +23,9 @@ namespace Backcountry
             new(1440, 900),
             new(1600, 900),
             new(1920, 1080),
-            new(0, 0) // Native display
+            new(0, 0), // Keep Native at its saved index.
+            new(2560, 1440),
+            new(3840, 2160)
         };
 
         // Graphics & Display
@@ -71,7 +73,7 @@ namespace Backcountry
 
         public static GameSettings Load(bool automated)
         {
-            var s = new GameSettings();
+            var s = new GameSettings { resolutionIndex = automated ? 0 : 3 };
             if (automated) return s;
             try
             {
@@ -164,6 +166,13 @@ namespace Backcountry
             }
         }
 
+        public float MotionBlurIntensity => (MotionBlurChoice)motionBlur switch {
+            MotionBlurChoice.Low => 0.075f,
+            MotionBlurChoice.Medium => 0.34f,
+            MotionBlurChoice.High => 0.52f,
+            _ => 0f
+        };
+
         public void ApplyRuntime(Camera cam, VisualsConfig visuals, Volume volume, bool applyResolution = false)
         {
             ClampAll();
@@ -175,6 +184,7 @@ namespace Backcountry
             {
                 urp.renderScale = renderScale;
                 urp.shadowDistance = shadowDistance;
+                urp.mainLightShadowmapResolution = preset == (int)GraphicsPreset.Ultra ? 4096 : 2048;
                 urp.msaaSampleCount = aa == AntiAliasingChoice.MSAA4x ? 4 : 1;
             }
 
@@ -204,12 +214,7 @@ namespace Backcountry
             {
                 if (volume.sharedProfile.TryGet<MotionBlur>(out var mb))
                 {
-                    float mbIntensity = motionBlur switch {
-                        (int)MotionBlurChoice.Low => 0.075f,
-                        (int)MotionBlurChoice.Medium => 0.34f,
-                        (int)MotionBlurChoice.High => 0.52f,
-                        _ => 0f
-                    };
+                    float mbIntensity = MotionBlurIntensity;
                     mb.active = mbIntensity > 0.001f;
                     mb.intensity.overrideState = true;
                     mb.intensity.value = mbIntensity;
@@ -229,7 +234,8 @@ namespace Backcountry
                 int h = r.y > 0 ? r.y : Display.main.systemHeight;
                 var mode = (DisplayModeChoice)displayMode switch {
                     DisplayModeChoice.Borderless => FullScreenMode.FullScreenWindow,
-                    DisplayModeChoice.Fullscreen => FullScreenMode.ExclusiveFullScreen,
+                    DisplayModeChoice.Fullscreen => Application.platform == RuntimePlatform.WindowsPlayer
+                        ? FullScreenMode.ExclusiveFullScreen : FullScreenMode.FullScreenWindow,
                     _ => FullScreenMode.Windowed
                 };
                 Screen.SetResolution(w, h, mode);
@@ -239,6 +245,7 @@ namespace Backcountry
         public string ResolutionLabel()
         {
             var r = Resolutions[resolutionIndex];
+            if (r.x == 3840) return "3840 × 2160 (4K)";
             return r.x > 0 ? $"{r.x} × {r.y}" : "Native";
         }
     }

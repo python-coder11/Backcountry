@@ -26,7 +26,7 @@ namespace Backcountry
             Vector3 eye = new Vector3(-24f + sway * 18f, 0f, -18f + driftZ);
             eye.y = field.Height(eye.x, eye.z) + 11.5f + Mathf.Sin(time * 0.19f) * 1.4f;
 
-            Vector3 target = new Vector3(14f + sway * 10f, field.Height(14f, 160f) + 28f, 160f);
+            Vector3 target = new Vector3(14f + sway * 10f, field.Height(14f, 160f) + 49f, 160f);
             camera.fieldOfView = Mathf.Lerp(camera.fieldOfView, 52f, Time.unscaledDeltaTime * 3f);
             camera.transform.SetPositionAndRotation(eye, Quaternion.LookRotation((target - eye).normalized, Vector3.up));
         }
@@ -94,6 +94,10 @@ namespace Backcountry
                 vig.intensity.value = Mathf.Lerp(0.08f, 0.22f, speed * speed * camMotion);
             }
 
+            if (settings != null && volume != null && volume.sharedProfile != null &&
+                volume.sharedProfile.TryGet<MotionBlur>(out var blur))
+                blur.intensity.value = settings.MotionBlurIntensity * Mathf.SmoothStep(0f, 1f, speed * 1.3f);
+
             if (firstPerson)
             {
                 // Filter the head relative to the skis. Filtering world position leaves the camera
@@ -106,7 +110,7 @@ namespace Backcountry
                 Vector3 eyePoint = p + offset + Vector3.ClampMagnitude(eyeOffset - offset, 0.055f) + Vector3.up * bob;
                 float bank = touringOrFoot ? 0f : -motor.Edge * Mathf.Clamp01(motor.Speed / 7f) * 7f * camMotion;
                 roll = Mathf.Lerp(roll, bank, smooth);
-                float fpPitch = tilt * 0.86f + 22f + pitch + motor.Tuck * 1.4f;
+                float fpPitch = tilt * 0.80f + 20f + pitch;
                 camera.transform.SetPositionAndRotation(eyePoint, Quaternion.Euler(fpPitch, yaw + orbit, roll));
                 return;
             }
