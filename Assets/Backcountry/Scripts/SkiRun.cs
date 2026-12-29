@@ -27,17 +27,23 @@ namespace Backcountry
             ? (Motor != null && mountain != null && !mountain.Snow.IsPractice
                 ? (State == Phase.Ready && MountainSpawnIndex == 0
                     ? "Juniper Ridge"
-                    : TerrainBlueprint.ZoneDisplayName(mountain.Snow.ZoneDataAt(Motor.Position.x, Motor.Position.z).zone))
+                    : TerrainBlueprint.FormatLocationLabel(mountain.Snow.World, mountain.Snow.ZoneDataAt(Motor.Position.x, Motor.Position.z)))
                 : "Juniper Ridge")
             : Practice.Starts[StartIndex].name;
+
+        public float RunDistanceMeters { get; private set; }
+        public float RunVerticalDropMeters { get; private set; }
+        public float RunElapsedSeconds { get; private set; }
+        float runStartY;
 
         public PhysicsLab Lab { get; private set; }
         public GraphicsQuality Quality { get; private set; }
         public GameSettings Settings { get; private set; }
         public PerformanceMonitor Perf { get; private set; }
-        public (int lod0, int lod1, int lod2, int rocks) ForestStats => mountain?.Forest != null
-            ? (mountain.Forest.VisibleLod0Trees, mountain.Forest.VisibleLod1Trees, mountain.Forest.VisibleLod2Trees, mountain.Forest.VisibleRocks)
-            : (0, 0, 0, 0);
+        public (int lod0, int lod1, int lod2, int rocks, int chunks, int bldgs) ForestStats => mountain?.Forest != null
+            ? (mountain.Forest.VisibleLod0Trees, mountain.Forest.VisibleLod1Trees, mountain.Forest.VisibleLod2Trees,
+               mountain.Forest.VisibleRocks, mountain.ActiveTerrainChunks, mountain.Forest.VisibleBuildings)
+            : (0, 0, 0, 0, 0, 0);
         public Trial? Replay { get; private set; }
         public bool IsAutomated => capture != null || isTestRunner;
         public bool MenuOpen => menu != null && menu.ScreenState != MenuScreen.None;
@@ -95,7 +101,9 @@ namespace Backcountry
                 Settings.ApplyFramePacing(automated: false);
             }
 
-            ridge = new Mountain(transform, new Snowfield(), alpine, visuals);
+            if (chase != null && chase.farClipPlane < 24000f) chase.farClipPlane = 26000f;
+            WorldData.EnsureLoaded(visuals);
+            ridge = new Mountain(transform, new Snowfield(false, visuals), alpine, visuals);
             skier = new SkierView(transform, alpine, visuals);
             Material trackMat = visuals && visuals.skiTracks ? visuals.skiTracks : alpine;
             Material sprayMat = visuals && visuals.snowSpray ? visuals.snowSpray : alpine;
@@ -175,8 +183,13 @@ namespace Backcountry
             Restart();
             Motor.Reset(Settings.lastX, Settings.lastZ, Settings.lastHeading);
             Motor.SetMode((TraversalMode)Mathf.Clamp(Settings.lastTraversalMode, 0, 2));
+            mountain?.WarmupStreaming(Motor.Position, Quality != null ? Quality.EffectiveShadowDistance : 225f);
             previous = Motor.Position;
             previousRotation = Motor.Rotation;
+            RunDistanceMeters = 0f;
+            RunVerticalDropMeters = 0f;
+            RunElapsedSeconds = 0f;
+            runStartY = Motor.Position.y;
             ApplyPerspective(Settings.defaultFirstPerson);
             State = Phase.Ready;
         }
@@ -230,6 +243,35 @@ namespace Backcountry
             Restart();
         }
 
+        public void TeleportFreeExplore(float x, float z, float heading = 0f)
+        {
+            menu?.Close();
+            StartIndex = -1;
+            if (mountain != ridge)
+            {
+                mountain?.Root.SetActive(false);
+                mountain = ridge;
+                mountain.Root.SetActive(true);
+                Motor = new SkiMotor(mountain.Snow, Lab.Live);
+            }
+            Motor.Obstacles = mountain.Obstacles;
+            Motor.FreeExplore = true;
+            Motor.Reset(x, z, heading);
+            mountain.WarmupStreaming(Motor.Position, Quality != null ? Quality.EffectiveShadowDistance : 225f);
+            tracks.Clear();
+            spray.Clear();
+            previous = Motor.Position;
+            previousRotation = Motor.Rotation;
+            RunDistanceMeters = 0f;
+            RunVerticalDropMeters = 0f;
+            RunElapsedSeconds = 0f;
+            runStartY = Motor.Position.y;
+            jumpWindow = 0f;
+            Controls = default;
+            State = Phase.Ready;
+            snap = true;
+        }
+
         public void Restart()
         {
             Replay = null;
@@ -244,13 +286,14 @@ namespace Backcountry
                 Motor = new SkiMotor(mountain.Snow, Lab.Live);
             }
             Motor.Obstacles = mountain.Obstacles;
-            // Keep scripted trial and capture baselines deterministic.
-            Motor.FreeExplore = capture == null;
+            // Keep scripted smoke/playmode/lab baselines deterministic while allowing WorldQA full 8.2 km FreeExplore!
+            Motor.FreeExplore = capture == null || capture.WorldQaMode;
 
             if (StartIndex < 0)
             {
                 var sp = TerrainBlueprint.Spawns[MountainSpawnIndex];
                 Motor.Reset(sp.x, sp.z, sp.heading);
+                mountain.WarmupStreaming(Motor.Position, Quality != null ? Quality.EffectiveShadowDistance : 225f);
             }
             else
             {
@@ -261,6 +304,10 @@ namespace Backcountry
             spray.Clear();
             previous = Motor.Position;
             previousRotation = Motor.Rotation;
+            RunDistanceMeters = 0f;
+            RunVerticalDropMeters = 0f;
+            RunElapsedSeconds = 0f;
+            runStartY = Motor.Position.y;
             jumpWindow = 0;
             Controls = default;
             State = Phase.Ready;
@@ -317,6 +364,10 @@ namespace Backcountry
                     else if (kb.digit4Key.wasPressedThisFrame) { SelectMountainSpawn(3); return; }
                     else if (kb.digit5Key.wasPressedThisFrame) { SelectMountainSpawn(4); return; }
                     else if (kb.digit6Key.wasPressedThisFrame) { SelectMountainSpawn(5); return; }
+                    else if (kb.digit7Key.wasPressedThisFrame) { SelectMountainSpawn(6); return; }
+                    else if (kb.digit8Key.wasPressedThisFrame) { SelectMountainSpawn(7); return; }
+                    else if (kb.digit9Key.wasPressedThisFrame) { SelectMountainSpawn(8); return; }
+                    else if (kb.digit0Key.wasPressedThisFrame) { SelectMountainSpawn(13); return; }
                 }
             }
 
@@ -408,6 +459,9 @@ namespace Backcountry
             Motor.Step(input, Time.fixedDeltaTime);
             Lab.Sample(Motor, input);
             Vector3 p = Motor.Position;
+            RunElapsedSeconds += Time.fixedDeltaTime;
+            RunDistanceMeters += Vector3.Distance(previous, p);
+            RunVerticalDropMeters = Mathf.Max(RunVerticalDropMeters, runStartY - p.y);
 
             bool openWorldFree = Motor.FreeExplore && StartIndex < 0 && !Replay.HasValue;
             if (!openWorldFree)
@@ -467,6 +521,7 @@ namespace Backcountry
             {
                 sound.Drive(null, false, 0.35f);
                 view.FollowMenu(mountain.Snow, Time.unscaledTime);
+                mountain?.UpdateStreaming(chase.transform.position, shadowDist);
                 atmosphere?.Update(chase, 2f, atmosEff);
                 mountain?.RenderForest(chase, lodBias, shadowDist, lod1Shadows);
                 return;
@@ -475,6 +530,7 @@ namespace Backcountry
             float t = State == Phase.Skiing ? Mathf.Clamp01((Time.time - Time.fixedTime) / Time.fixedDeltaTime) : 1f;
             Vector3 p = Vector3.Lerp(previous, Motor.Position, t);
             Quaternion rot = Quaternion.Slerp(previousRotation, Motor.Rotation, t);
+            mountain?.UpdateStreaming(EnvCameraOverride ? EnvCamPos : p, shadowDist);
             float canopy = mountain != null ? mountain.CanopyDensityAt(p) : 0f;
             sound.Drive(Motor, State == Phase.Skiing, canopy);
             if (State == Phase.Skiing) spray.Update(Motor, p, Time.deltaTime);
@@ -516,6 +572,8 @@ namespace Backcountry
             menu?.Dispose();
             Lab?.Dispose();
             actions?.Dispose();
+            ridge?.Dispose();
+            practice?.Dispose();
             foreach (var filter in GetComponentsInChildren<MeshFilter>(true))
             {
                 if (filter.sharedMesh != null && (filter.sharedMesh.name.StartsWith("Snow ")

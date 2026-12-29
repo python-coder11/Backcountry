@@ -19,10 +19,16 @@ MonoBehaviour:
   coniferSnow: {fileID: 2100000, guid: ec13e3000161c483691d2870caf1a282, type: 2}
   alpineRock: {fileID: 2100000, guid: dbe8d5f223e8e4c51b72fc30da1df2de, type: 2}
   alpineWood: {fileID: 2100000, guid: 32cf718b8927c40749681d0949b3d1e7, type: 2}
+  alpineBuilding: {fileID: 2100000, guid: a0d127862508b4fe39466dc4c2f737d3, type: 2}
   equipmentPbr: {fileID: 2100000, guid: 981e639513fa843c99a251c4db2ff0f8, type: 2}
   skiTopsheet: {fileID: 2100000, guid: d59ccdf61a2954669999d43dad0625b1, type: 2}
   skiTracks: {fileID: 2100000, guid: ee91d448a88f94d00b6071e30966fbed, type: 2}
   snowSpray: {fileID: 2100000, guid: 879b8e37db2444792bb104a7d7432449, type: 2}
+  worldHeightmap: {fileID: 4900000, guid: 0eb03f2bd38204b16b3f92f954c9cc26, type: 3}
+  worldMaskmap: {fileID: 4900000, guid: f1d91d9c66b764ddf813e90ad96784b4, type: 3}
+  worldTrailmap: {fileID: 4900000, guid: f177cce0b74804c95b62da2707265112, type: 3}
+  worldMasterPlan: {fileID: 4900000, guid: 760353f94bff44c4bb589aab7d2e7919, type: 3}
+  worldTopoMap: {fileID: 2800000, guid: f0e89a37dc7fc4ab29317c3f2880b329, type: 3}
   tetonDem: {fileID: 4900000, guid: 6dc2decdcdac64676912c98ec4a665af, type: 3}
   spruceTall:
     lod0: {fileID: -3761123100188193796, guid: e33294a1208054702af55118a267233f, type: 3}
@@ -64,6 +70,13 @@ MonoBehaviour:
   alpineSign: {fileID: -965095100350319720, guid: c621a016a927d4add9d27008b7f67531, type: 3}
   alpineShrub: {fileID: -9018119662708219059, guid: 3657faa0830dd42718e5bf16cf11ae64, type: 3}
   fallenLog: {fileID: 6387625373292708215, guid: 56c514cd3e7194fd48ae5f6fefb863b9, type: 3}
+  alpineLodge: {fileID: -5011370317269348006, guid: 65c747af5cb304184acaaf3de84342ff, type: 3}
+  alpineChalet: {fileID: 48316438118677476, guid: 155d2872a731b4c30b9bc3aacb7c6424, type: 3}
+  backcountryCabin: {fileID: 5564281807873390951, guid: 409c2f77800be4259970bc7922e0c71d, type: 3}
+  liftTerminal: {fileID: -3122828254952388764, guid: 0321c14fa418e4e5e8eeff8c6a4871a4, type: 3}
+  liftTower: {fileID: -115474526043592868, guid: b539fb53d7a054bcea65c3544b55babc, type: 3}
+  trailMapKiosk: {fileID: 6298132727607932999, guid: ac7936bdfb6bc43a9ba13e9515044414, type: 3}
+  maintenanceBarn: {fileID: 2312555093549133094, guid: 5df334c4763ea435da1765bc1262aa3b, type: 3}
   skierRigPrefab: {fileID: 919132149155446097, guid: 694d1f34de7bf472dad0a5d4a3c621af, type: 3}
   freerideSki: {fileID: -6587480659732831783, guid: af977dbd53ac94f58809cc8e5b57901c, type: 3}
   freeridePole: {fileID: -5693175695153146655, guid: 8a71f067555de41c6b1b8774ee7a6310, type: 3}

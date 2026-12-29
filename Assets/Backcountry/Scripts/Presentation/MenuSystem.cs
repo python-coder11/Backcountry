@@ -26,32 +26,19 @@ namespace Backcountry
         static readonly Color Muted = new(0.68f, 0.76f, 0.84f);
         static readonly Color Hairline = new(0.64f, 0.92f, 0.97f, 0.22f);
 
-        static readonly string[] SpawnDescriptions = {
-            "Wide alpine groomer dropping from the sunlit headwall with sweeping Teton vistas.",
-            "Open high-alpine glacial cirque filled with untouched wind-drifted powder snow.",
-            "Narrow winding blue trail carved straight through dense snow-draped old-growth spruce.",
-            "Natural spaced evergreen glades for agile off-piste tree skiing & powder turns.",
-            "Rhythmic steep mogul run testing knee absorption, quick edge changes & short turns.",
-            "Open valley meadow facing uphill — ideal start for ski touring skins & bootpacking."
-        };
-
-        static readonly string[] SpawnTags = {
-            "GROOMED  •  ALL-MOUNTAIN",
-            "DEEP POWDER  •  CIRQUE BOWL",
-            "NARROW TRAIL  •  FORESTED",
-            "TREE SKIING  •  OFF-PISTE",
-            "MOGULS  •  TECHNICAL",
-            "UPHILL TOUR  •  VALLEY FLOOR"
-        };
-
         public MenuScreen ScreenState { get; private set; } = MenuScreen.None;
         MenuScreen returnScreen = MenuScreen.Main;
         int selectedIndex;
         int settingsTab; // 0=Graphics, 1=Camera, 2=Audio, 3=Controls
         int selectedSpawn;
+        int spawnPage; // 0 = Main Peaks & Resorts, 1 = Classic Runs & Backcountry (7 per page, or smooth list)
+        float mapZoom = 1f;
+        Vector2 mapPan = Vector2.zero; // normalized [-0.5..0.5]
+        bool draggingMap;
+        Vector2 lastMapPointer;
         int draggingSlider = -1;
         float navCooldown;
-        Texture2D topoMap;
+        Texture2D fallbackTopoMap;
         GUIStyle label;
 
         public void Open(MenuScreen screen, MenuScreen backTo = MenuScreen.Main, int currentSpawn = 0)
@@ -60,28 +47,41 @@ namespace Backcountry
             returnScreen = backTo;
             selectedIndex = 0;
             draggingSlider = -1;
-            if (screen == MenuScreen.MountainSelect) selectedSpawn = currentSpawn;
+            draggingMap = false;
+            if (screen == MenuScreen.MountainSelect)
+            {
+                selectedSpawn = Mathf.Clamp(currentSpawn, 0, TerrainBlueprint.Spawns.Length - 1);
+                spawnPage = selectedSpawn / 7;
+            }
         }
 
         public void Close()
         {
             ScreenState = MenuScreen.None;
             draggingSlider = -1;
+            draggingMap = false;
         }
 
-        public void EnsureTopoMap(Snowfield snow)
+        Texture2D GetTopoMap(SkiRun run)
         {
-            if (topoMap != null || snow == null || snow.IsPractice) return;
-            const int w = 240, h = 340;
-            topoMap = new Texture2D(w, h, TextureFormat.RGB24, false) {
-                name = "JuniperTopoMap",
+            if (run.visuals != null && run.visuals.worldTopoMap != null)
+                return run.visuals.worldTopoMap;
+            EnsureFallbackTopoMap(run.MainSnow);
+            return fallbackTopoMap;
+        }
+
+        void EnsureFallbackTopoMap(Snowfield snow)
+        {
+            if (fallbackTopoMap != null || snow == null || snow.IsPractice) return;
+            const int w = 256, h = 256;
+            fallbackTopoMap = new Texture2D(w, h, TextureFormat.RGB24, false) {
+                name = "WorldFallbackTopoMap",
                 filterMode = FilterMode.Bilinear,
                 wrapMode = TextureWrapMode.Clamp
             };
             var px = new Color32[w * h];
             for (int py = 0; py < h; py++)
             {
-                // Top of map = Summit (MinZ), bottom = Valley Base (MaxZ)
                 float vz = 1f - py / (float)(h - 1);
                 float wz = Mathf.Lerp(snow.MinZ, snow.MaxZ, vz);
                 for (int pxI = 0; pxI < w; pxI++)
@@ -92,32 +92,25 @@ namespace Backcountry
                     Vector3 n = snow.Normal(wx, wz);
                     var zone = snow.ZoneDataAt(wx, wz);
 
-                    // Topographic hillshade from morning sun direction
                     float shade = Mathf.Clamp01(Vector3.Dot(n, new Vector3(0.45f, 0.72f, 0.52f).normalized) * 0.65f + 0.35f);
                     Color c = Color.Lerp(new Color(0.11f, 0.17f, 0.25f), new Color(0.28f, 0.39f, 0.50f), shade);
-
-                    // Tint distinct alpine zones subtly on the topo map
                     if (zone.groomedWeight > 0.35f) c = Color.Lerp(c, new Color(0.58f, 0.85f, 0.94f), 0.55f);
                     else if (zone.forestDensity > 0.28f) c = Color.Lerp(c, new Color(0.12f, 0.26f, 0.24f), 0.52f);
-                    else if (zone.zone == MountainZone.PowderBowl) c = Color.Lerp(c, new Color(0.42f, 0.58f, 0.76f), 0.40f);
-                    else if (zone.zone == MountainZone.MogulField) c = Color.Lerp(c, new Color(0.56f, 0.44f, 0.34f), 0.40f);
                     else if (zone.rockWeight > 0.35f) c = Color.Lerp(c, new Color(0.18f, 0.19f, 0.22f), 0.60f);
 
-                    // Crisp 25m topographic contour lines!
-                    float contour = Mathf.Abs(Mathf.Repeat(elev / 25f + 0.5f, 1f) - 0.5f);
+                    float contour = Mathf.Abs(Mathf.Repeat(elev / 50f + 0.5f, 1f) - 0.5f);
                     if (contour < 0.045f) c = Color.Lerp(c, Ice, 0.30f);
-
                     px[py * w + pxI] = c;
                 }
             }
-            topoMap.SetPixels32(px);
-            topoMap.Apply(false, true);
+            fallbackTopoMap.SetPixels32(px);
+            fallbackTopoMap.Apply(false, true);
         }
 
         public void Dispose()
         {
-            if (topoMap != null) Object.Destroy(topoMap);
-            topoMap = null;
+            if (fallbackTopoMap != null) Object.Destroy(fallbackTopoMap);
+            fallbackTopoMap = null;
         }
 
         public void Draw(SkiRun run)
@@ -235,7 +228,7 @@ namespace Backcountry
             // Title lockup
             Box(38, 66, 36, 3, Amber);
             Text(38, 78, 300, 44, "BACKCOUNTRY", 32, Color.white);
-            Text(38, 122, 300, 22, "ALPINE FREERIDE  •  JUNIPER MASSIF", 11, Ice);
+            Text(38, 122, 300, 22, "JUNIPER–CASCADE RANGE  •  8.2 × 8.2 KM", 11, Ice);
 
             bool hasContinue = run.Settings != null && run.Settings.hasContinueSession;
             int itemCount = hasContinue ? 5 : 4;
@@ -284,7 +277,7 @@ namespace Backcountry
 
             // Subtle alpine footer metadata
             Box(38, h - 86, 284, 1, Hairline);
-            Text(38, h - 76, 284, 20, "v0.4  •  Clear Winter Morning  •  3,120 m", 12, Muted, TextAnchor.MiddleLeft, bold: false);
+            Text(38, h - 76, 284, 20, "v0.7  •  6 Peaks  •  48 Runs  •  1,755 m Relief", 12, Muted, TextAnchor.MiddleLeft, bold: false);
             Text(38, h - 52, 284, 22, "↑ ↓ / Stick  Navigate    Enter / A  Select", 11, Ice, TextAnchor.MiddleLeft, bold: false);
         }
 
@@ -293,31 +286,51 @@ namespace Backcountry
             if (cancel) { Open(returnScreen); return; }
 
             var spawns = TerrainBlueprint.Spawns;
-            if (navDir != 0) selectedSpawn = (selectedSpawn + navDir + spawns.Length) % spawns.Length;
-            EnsureTopoMap(run.MainSnow);
+            if (navDir != 0)
+            {
+                selectedSpawn = (selectedSpawn + navDir + spawns.Length) % spawns.Length;
+                spawnPage = selectedSpawn / 7;
+            }
+            var mapTex = GetTopoMap(run);
 
-            // Clean frost-glass container centered with breathing room around live alpine vista
-            float px = 64f, py = 44f, pw = w - 128f, ph = h - 88f;
+            float px = 48f, py = 32f, pw = w - 96f, ph = h - 64f;
             Box(px, py, pw, ph, PanelBg);
             Box(px, py, pw, 3, Ice);
 
-            Text(px + 32, py + 22, 460, 34, "MOUNTAIN SELECTION", 24, Color.white);
-            Text(px + 32, py + 56, 620, 20, "JUNIPER MASSIF  •  OPEN-WORLD ALPINE SLICE (1.04 × 1.72 KM  •  467 M VERTICAL)", 12, Ice);
+            Text(px + 28, py + 18, 460, 32, "MOUNTAIN SELECTION & TRAIL MAP", 22, Color.white);
+            Text(px + 28, py + 50, 740, 20, "JUNIPER–CASCADE ALPINE RANGE  •  8.2 × 8.2 KM  •  1,755 M VERTICAL  •  6 PEAKS  •  48 SKI RUNS", 11, Ice);
 
-            // Back button top-right
-            var backRect = new Rect(px + pw - 134, py + 24, 102, 34);
+            var backRect = new Rect(px + pw - 126, py + 20, 98, 32);
             bool backHover = backRect.Contains(pointer);
             Box(backRect.x, backRect.y, backRect.width, backRect.height, backHover ? CardHover : CardBg);
             Text(backRect.x, backRect.y, backRect.width, backRect.height, "BACK", 13, Color.white, TextAnchor.MiddleCenter);
             if (backHover && click) { Open(returnScreen); return; }
 
-            // Left column: 6 interconnected starting areas
-            float listX = px + 32f, listY = py + 94f, listW = 500f;
-            for (int i = 0; i < spawns.Length; i++)
+            // Category page switcher (14 drop zones across 2 crisp pages of 7!)
+            float listX = px + 28f, listY = py + 80f, listW = 520f;
+            string[] pageTitles = { "CLASSIC JUNIPER & MID (1–7)", "PEAKS, PARKS & VILLAGES (8–14)" };
+            for (int p = 0; p < 2; p++)
+            {
+                var tr = new Rect(listX + p * 264f, listY, 256f, 28f);
+                bool hv = tr.Contains(pointer);
+                bool active = spawnPage == p;
+                Box(tr.x, tr.y, tr.width, tr.height, active ? Ice : (hv ? CardHover : CardBg));
+                Text(tr.x, tr.y, tr.width, tr.height, pageTitles[p], 11, active ? PanelBg : Color.white, TextAnchor.MiddleCenter);
+                if (hv && click)
+                {
+                    spawnPage = p;
+                    if (selectedSpawn / 7 != p) selectedSpawn = p * 7;
+                }
+            }
+
+            float cardsY = listY + 36f;
+            int startIdx = spawnPage * 7;
+            int endIdx = Mathf.Min(spawns.Length, startIdx + 7);
+            for (int i = startIdx; i < endIdx; i++)
             {
                 var sp = spawns[i];
-                float ry = listY + i * 74f;
-                var r = new Rect(listX, ry, listW, 66f);
+                float ry = cardsY + (i - startIdx) * 63f;
+                var r = new Rect(listX, ry, listW, 57f);
                 bool hover = r.Contains(pointer);
                 bool sel = selectedSpawn == i;
                 if (hover && click) selectedSpawn = i;
@@ -325,58 +338,141 @@ namespace Backcountry
                 Box(r.x, r.y, r.width, r.height, sel ? CardActive : (hover ? CardHover : CardBg));
                 Box(r.x, r.y, sel ? 4 : 2, r.height, sel ? Amber : Hairline);
 
-                float elev = run.MainSnow != null ? 3120f + run.MainSnow.Height(sp.x, sp.z) : 3000f;
-                Text(r.x + 18, r.y + 7, 300, 24, $"{i + 1}.  {sp.name}", 16, Color.white);
-                Text(r.x + r.width - 115, r.y + 7, 98, 24, $"{Mathf.RoundToInt(elev):N0} M", 13, Ice, TextAnchor.MiddleRight);
-                Text(r.x + 18, r.y + 30, 464, 16, SpawnTags[i], 10, Amber);
-                Text(r.x + 18, r.y + 46, 464, 16, SpawnDescriptions[i], 11, Muted, TextAnchor.MiddleLeft, bold: false);
+                float elev = run.MainSnow != null ? WorldData.ElevDatum + run.MainSnow.Height(sp.x, sp.z) : 3000f;
+                Text(r.x + 16, r.y + 4, 330, 22, $"{i + 1}.  {sp.name}", 15, Color.white);
+                Text(r.x + r.width - 108, r.y + 4, 94, 22, $"{Mathf.RoundToInt(elev):N0} M", 12, Ice, TextAnchor.MiddleRight);
+                Text(r.x + 16, r.y + 24, 488, 14, sp.tag, 10, Amber);
+                Text(r.x + 16, r.y + 39, 488, 15, sp.description, 11, Muted, TextAnchor.MiddleLeft, bold: false);
             }
 
-            // Right column: Live procedural Topographic Mountain Map with clickable pins!
-            float mapBoxX = listX + listW + 32f, mapBoxY = listY, mapBoxW = pw - listW - 96f, mapBoxH = 440f;
-            Box(mapBoxX, mapBoxY, mapBoxW, mapBoxH, new Color(0.03f, 0.06f, 0.10f, 0.92f));
+            // Right column: Interactive Zoomable/Pannable 8.2 km Topographic Ski Trail Map!
+            float mapBoxX = listX + listW + 24f, mapBoxY = listY, mapBoxW = pw - listW - 80f, mapBoxH = 478f;
+            Box(mapBoxX, mapBoxY, mapBoxW, mapBoxH, new Color(0.03f, 0.06f, 0.10f, 0.94f));
             Box(mapBoxX, mapBoxY, mapBoxW, 2, Hairline);
 
-            float mapW = Mathf.Min(mapBoxW - 28f, 290f);
-            float mapH = mapBoxH - 58f;
-            float mapX = mapBoxX + (mapBoxW - mapW) * 0.5f;
-            float mapY = mapBoxY + 34f;
-            Text(mapBoxX + 16, mapBoxY + 8, mapBoxW - 32, 20, "TOPOGRAPHIC MAP  •  CLICK PIN TO SELECT DROP", 11, Ice, TextAnchor.MiddleCenter);
+            Text(mapBoxX + 14, mapBoxY + 6, mapBoxW - 140, 20, $"8.2 KM SKI TRAIL MAP  •  ZOOM {mapZoom:F1}×  (DRAG TO PAN)", 11, Ice);
 
-            if (topoMap != null) GUI.DrawTexture(new Rect(mapX, mapY, mapW, mapH), topoMap, ScaleMode.StretchToFill);
+            // Zoom +/- & Reset controls
+            var zOutR = new Rect(mapBoxX + mapBoxW - 116, mapBoxY + 4, 28, 22);
+            var zInR  = new Rect(mapBoxX + mapBoxW - 84,  mapBoxY + 4, 28, 22);
+            var zRstR = new Rect(mapBoxX + mapBoxW - 52,  mapBoxY + 4, 44, 22);
+            Box(zOutR.x, zOutR.y, zOutR.width, zOutR.height, zOutR.Contains(pointer) ? CardActive : CardBg);
+            Box(zInR.x,  zInR.y,  zInR.width,  zInR.height,  zInR.Contains(pointer)  ? CardActive : CardBg);
+            Box(zRstR.x, zRstR.y, zRstR.width, zRstR.height, zRstR.Contains(pointer) ? CardActive : CardBg);
+            Text(zOutR.x, zOutR.y, zOutR.width, zOutR.height, "−", 14, Ice, TextAnchor.MiddleCenter);
+            Text(zInR.x,  zInR.y,  zInR.width,  zInR.height,  "+", 14, Ice, TextAnchor.MiddleCenter);
+            Text(zRstR.x, zRstR.y, zRstR.width, zRstR.height, "1×", 11, Ice, TextAnchor.MiddleCenter);
+            if (zOutR.Contains(pointer) && click) mapZoom = Mathf.Clamp(mapZoom - 0.5f, 1f, 3.5f);
+            if (zInR.Contains(pointer)  && click) mapZoom = Mathf.Clamp(mapZoom + 0.5f, 1f, 3.5f);
+            if (zRstR.Contains(pointer) && click) { mapZoom = 1f; mapPan = Vector2.zero; }
+
+            float mapSide = Mathf.Min(mapBoxW - 24f, mapBoxH - 54f);
+            float mapX = mapBoxX + (mapBoxW - mapSide) * 0.5f;
+            float mapY = mapBoxY + 30f;
+            var mapRect = new Rect(mapX, mapY, mapSide, mapSide);
+
+            // Mouse wheel zoom & drag pan inside map viewport
+            var mouse = run.Pointer;
+            if (mapRect.Contains(pointer) && mouse != null)
+            {
+                float wheel = mouse.scroll.ReadValue().y;
+                if (Mathf.Abs(wheel) > 0.01f)
+                    mapZoom = Mathf.Clamp(mapZoom + Mathf.Sign(wheel) * 0.25f, 1f, 3.5f);
+                if (click) { draggingMap = true; lastMapPointer = pointer; }
+            }
+            if (mouse == null || !mouse.leftButton.isPressed) draggingMap = false;
+            if (draggingMap && mapZoom > 1.01f)
+            {
+                Vector2 d = (pointer - lastMapPointer) / (mapSide * mapZoom);
+                mapPan.x -= d.x;
+                mapPan.y += d.y; // Unity texture V=0 is bottom
+                lastMapPointer = pointer;
+            }
+            float halfSpan = 0.5f / mapZoom;
+            mapPan.x = Mathf.Clamp(mapPan.x, -(0.5f - halfSpan), 0.5f - halfSpan);
+            mapPan.y = Mathf.Clamp(mapPan.y, -(0.5f - halfSpan), 0.5f - halfSpan);
+
+            // UV window on 1024x1024 map texture (row 0 = north summits -> texture V=1 in Unity!)
+            float uvX0 = 0.5f + mapPan.x - halfSpan;
+            float uvY0 = 0.5f + mapPan.y - halfSpan;
+            float uvSize = 1f / mapZoom;
+            if (mapTex != null)
+                GUI.DrawTextureWithTexCoords(mapRect, mapTex, new Rect(uvX0, uvY0, uvSize, uvSize));
+
+            // Project world (x, z) -> zoomed map screen coords
+            bool ProjectPin(float wx, float wz, out float sx, out float sy)
+            {
+                float u = Mathf.InverseLerp(run.MainSnow.MinX, run.MainSnow.MaxX, wx);
+                float vNorthTop = Mathf.InverseLerp(run.MainSnow.MinZ, run.MainSnow.MaxZ, wz);
+                float texV = 1f - vNorthTop; // Unity UV V=1 is top (MinZ)
+                float nu = (u - uvX0) / uvSize;
+                float nv = 1f - (texV - uvY0) / uvSize;
+                sx = mapX + nu * mapSide;
+                sy = mapY + nv * mapSide;
+                return nu >= 0.01f && nu <= 0.99f && nv >= 0.01f && nv <= 0.99f;
+            }
 
             if (run.MainSnow != null)
             {
+                // Gentle zoom-attenuated de-overlapping offset for the 5 tightly clustered classic Juniper Ridge pins at 1x zoom
+                float clusterSpread = Mathf.Clamp01((2.0f - mapZoom) / 1.0f);
+                Vector2[] pinNudge = {
+                    new(0f, -10f),  // 1 Juniper Ridge
+                    new(-12f, -2f), // 2 West Cirque Bowl
+                    new(12f, 8f),   // 3 Timberline Cut
+                    new(13f, -6f),  // 4 Spruce Glades
+                    new(-10f, 12f), // 5 Bumps Alley
+                };
+
                 for (int i = 0; i < spawns.Length; i++)
                 {
                     var sp = spawns[i];
-                    float u = Mathf.InverseLerp(run.MainSnow.MinX, run.MainSnow.MaxX, sp.x);
-                    float v = Mathf.InverseLerp(run.MainSnow.MinZ, run.MainSnow.MaxZ, sp.z);
-                    float pinX = mapX + u * mapW;
-                    float pinY = mapY + v * mapH;
+                    if (!ProjectPin(sp.x, sp.z, out float pinX, out float pinY)) continue;
+                    if (i < pinNudge.Length)
+                    {
+                        pinX += pinNudge[i].x * clusterSpread;
+                        pinY += pinNudge[i].y * clusterSpread;
+                    }
                     bool sel = selectedSpawn == i;
-                    float sz = sel ? 26f : 20f;
+                    float sz = sel ? 22f : 16f;
                     var pinR = new Rect(pinX - sz * 0.5f, pinY - sz * 0.5f, sz, sz);
-                    if (pinR.Contains(pointer) && click) selectedSpawn = i;
+                    if (pinR.Contains(pointer) && click)
+                    {
+                        selectedSpawn = i;
+                        spawnPage = i / 7;
+                        draggingMap = false;
+                    }
 
-                    Box(pinR.x - 2, pinR.y - 2, pinR.width + 4, pinR.height + 4, sel ? Color.white : PanelBg);
+                    Box(pinR.x - 1.5f, pinR.y - 1.5f, pinR.width + 3f, pinR.height + 3f, sel ? Color.white : PanelBg);
                     Box(pinR.x, pinR.y, pinR.width, pinR.height, sel ? Amber : Ice);
-                    Text(pinR.x, pinR.y, pinR.width, pinR.height, (i + 1).ToString(), sel ? 13 : 11, PanelBg, TextAnchor.MiddleCenter);
+                    Text(pinR.x, pinR.y, pinR.width, pinR.height, (i + 1).ToString(), sel ? 11 : 9, PanelBg, TextAnchor.MiddleCenter);
+                }
+
+                // Live player position marker when opened mid-run!
+                if (run.Motor != null && run.State != Phase.Menu
+                    && ProjectPin(run.Motor.Position.x, run.Motor.Position.z, out float pxS, out float pyS))
+                {
+                    Box(pxS - 6, pyS - 6, 12, 12, Color.white);
+                    Box(pxS - 4, pyS - 4, 8, 8, new Color(0.22f, 0.95f, 0.45f, 1f));
                 }
             }
 
-            // Bottom action bar
-            float footY = py + ph - 66f;
-            Text(listX, footY + 8, 520, 32, "Freely explore every ridge, bowl, glade & trail — switch to Touring (B) or Bootpack (E) anytime.", 12, Muted, TextAnchor.MiddleLeft, bold: false);
+            Text(mapBoxX + 14, mapBoxY + mapBoxH - 22, mapBoxW - 28, 18,
+                "● Green Easy   ■ Blue Interm.   ◆ Black Adv/Exp   ★ Park   Amber: Lift Corridors",
+                10, Muted, TextAnchor.MiddleCenter, bold: false);
 
-            var dropRect = new Rect(px + pw - 260, footY + 2, 228, 44);
+            // Bottom action bar
+            float footY = py + ph - 58f;
+            Text(listX, footY + 6, 560, 32,
+                "Ski uninterrupted 5–7 km peak-to-village descents or explore 12 off-piste backcountry zones freely.",
+                12, Muted, TextAnchor.MiddleLeft, bold: false);
+
+            var dropRect = new Rect(px + pw - 290, footY + 2, 262, 42);
             bool dropHover = dropRect.Contains(pointer);
             Box(dropRect.x, dropRect.y, dropRect.width, dropRect.height, dropHover ? Amber : new Color(0.86f, 0.43f, 0.14f, 0.96f));
-            Text(dropRect.x, dropRect.y, dropRect.width, dropRect.height, $"DROP IN  —  {spawns[selectedSpawn].name.ToUpper()}", 13, Color.white, TextAnchor.MiddleCenter);
+            Text(dropRect.x, dropRect.y, dropRect.width, dropRect.height, $"DROP IN  —  {spawns[selectedSpawn].name.ToUpper()}", 12, Color.white, TextAnchor.MiddleCenter);
             if ((dropHover && click) || confirm)
-            {
                 run.EnterFreeSki(selectedSpawn);
-            }
         }
 
         void DrawSettings(SkiRun run, float w, float h, Vector2 pointer, bool click, int horizDir, bool cancel)

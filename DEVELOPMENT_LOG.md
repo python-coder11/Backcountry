@@ -377,3 +377,72 @@ Addressed direct human playtest feedback on character smoothness, unnatural move
   - Reduced snow sun-mist shadow raymarch from 5 taps to 3 jittered IGN taps.
   - Eliminated shadow swimming/shimmering via tighter near-cascade texel splits (`m_Cascade2Split: 0.14`, `m_Cascade3Split: {0.11, 0.36}`, `m_CascadeBorder: 0.22`), higher snow shadow bias (`0.22` / `0.72`), damped foliage shadow-pass wind & softer alpha cutoff, and a `0.22°` FOV drift deadband in `ChaseCamera` keeping URP's texel-snapped directional shadow frustum locked. (Tested `m_SoftShadowQuality: 2` + 3-cascade Adaptive and reverted those two expensive knobs after profiling confirmed a ~5–6 ms GPU cost on M5 Metal.)
 - **Verification**: **30/30 Edit Mode** tests passed (including `HockeyStopSlashesTransverseWithoutContinuousSpinning` and `NormalCarvingAndCasualJumpsPreventContinuousSpinning`), **7/7 Play Mode** tests passed, signed arm64 macOS build (`codesign --verify --deep`), 10/10 smoke + 1,200-tick Preset B replay (`0` magenta), `18/18` Scenic (including visually verified mid-air jump tuck in `03-jump.png` and gradual forest shadows in `scenic-02-timberline.png`), and `11/11` EnvQA passed.
+
+## 2026-12-28 · v0.7 Massive Open-World Mountain Expansion & Environmental Reconstruction
+
+### Motivation & geographical design
+
+Transformed Backcountry from the bounded `1.04 × 1.72 km` (`467 m` relief) Juniper Massif vertical slice into a unified, freely explorable **8.2 × 8.2 km (`67.1 km²`)** alpine destination — the **Juniper–Cascade Alpine Range** — with **1,771 m** of peak-to-village vertical relief (`3,745 m → 1,974 m ASL`), continuous multi-kilometer peak-to-village descents, natural valley run-outs eliminating abrupt run cutoffs, and cohesive resort infrastructure.
+
+Researched real-world alpine destinations (Whistler Blackcomb, Big Sky, Jackson Hole, Alta/Snowbird, Revelstoke, Verbier/Four Valleys, Chamonix, Zermatt) and authored [`Documentation/MountainMasterPlan.md`](Documentation/MountainMasterPlan.md) plus a high-resolution master plan map (`Documentation/WorldMasterPlanMap.png`) before generating the world.
+
+### World generation, streaming architecture & resort infrastructure
+
+- **8.2 × 8.2 km alpine world generator (`Tools/build_alpine_world.py`)**: Vectorized NumPy heightfield synthesis combining connected glacial ridge-and-valley drainage skeletons, clamped real-world USGS 3DEP `GrandTetonDEM_512.bytes` micro-geology, 20 passes of thermal talus and hydraulic gully erosion, side-hill benched spline runs, and organic sinuous valley floors while preserving exact classic `Juniper Boulevard` (`z = 0..1280`) regression parity. Emits compact binary assets under `Assets/Backcountry/Art/Terrain/` (Git LFS tracked):
+  - `WorldHeightmap.bytes` (`2049 × 2049` `uint16`, `4 m` base posting, `8 MB`)
+  - `WorldMaskmap.bytes` (`1025 × 1025` RGBA8 groomed / forest / rock / flags, `4 MB`)
+  - `WorldTrailmap.bytes` (`1025 × 1025` RGBA8 trail ID / region ID / trail-cross / trail-along, `4 MB`)
+  - `WorldMasterPlan.json` & `WorldTopoMap.png` (`1024 × 1024` rendered trail map)
+- **Coherent mountain geography**:
+  - **6 interconnected peaks**: *Glacier Horn* (`3,745 m`), *Mount Juniper* (`3,605 m`), *Silverhorn Peak* (`3,538 m`), *Northwind Spire* (`3,353 m`), *Cedar Crest* (`2,840 m`), and *Sunridge Overlook* (`2,744 m`).
+  - **10 sculpted alpine bowls**, **48 named groomed ski runs** (`113.1 km` combined length: 12 Green, 17 Blue, 12 Black, 6 Double-Black, 1 Park), **12 distinct off-piste backcountry regions**, **4 rhythmic mogul fields**, and **2 dedicated freestyle terrain parks** (*Cascade Terrain Park* with 3 progression tabletop kickers, rollers/berms, and a concave snow halfpipe gully; *Silverhorn Progression Park* with 2 kickers and banked rollers).
+  - **Realistic run endings**: Every major descent terminates naturally into *Juniper Base Village* (`1,974 m`), *Silverhorn Base Village* (`2,145 m`), *Juniper Mid-Mountain Crossroads* (`2,660 m`), *Silverhorn Mid-Lodge* (`2,565 m`), or *Pine Hollow Valley* (`2,055 m`) with spacious flattened snow aprons.
+- **Exact 2 m physics-locked quadtree terrain streaming (`WorldData.cs`, `WorldTerrainStreamer.cs`, `Snowfield.cs`, `AlpineRange.cs`)**:
+  - `WorldData` blends the `4 m` base heightfield with deterministic `O(1)` `2 m` micro-features (moguls, tabletop kickers, rollers, berms, halfpipe), keeping `Snowfield.Height` (`u + v <= 1` cell diagonal) locked to the millimeter with `WorldTerrainStreamer` `LOD0` (`128 m` tiles, `2 m` grid).
+  - 64-root quadtree (`1024 → 512 → 256 → 128 m`, 4–5 LODs, edge skirts eliminating T-junction cracks, LRU mesh cache, selective steep shadow casting) wrapped seamlessly by an elevation-locked **42 × 42 km** `AlpineRange` Grand Teton DEM horizon.
+  - Added organic multi-scale distant evergreen canopy shading (`dist > 420 m`) in `SnowTerrain.shader` so forested flanks 1–8 km away read seamlessly against sunlit trails and bowls.
+- **Cell-streamed forest, architecture kit & O(1) collisions (`Tools/build_alpine_architecture.py`, `AlpineBuilding.shader`, `InstancedForest.cs`, `ObstacleField.cs`)**:
+  - Authored 7 cohesive Pacific-Northwest timber-and-stone snow-roofed FBX buildings in Blender 5.3.1 (`AlpineLodge`, `AlpineChalet`, `BackcountryCabin`, `LiftTerminal`, `LiftTower`, `TrailMapKiosk`, `MaintenanceBarn`) with deep `-1.8 m .. -2.4 m` stone foundation skirts and custom GPU-instanced `AlpineBuilding.shader` (warm glowing interior windows, stone masonry, weathered timber, standing-seam metal, sculpted `ConiferSnow` roofs).
+  - Split `InstancedForest` into **Tier A** persistent global landmarks (Juniper & Silverhorn base villages, mid-mountain hubs, summit stations, 3 remote backcountry cabins, 6 future chairlift tower corridors, junction signposts, non-blocking orange/slate terrain-park kicker & halfpipe marker poles, automatic building tree-clearing zones, and the preserved regression trunk at `(-103.6993, -30.5595)`) and **Tier B** deterministic `128 m` streamed elevation-aware conifer/rock/shrub/log cells (`StreamIn 860 m`, `StreamOut 1080 m`) with cell-local `SpatialObstacleIndex` for constant-time `O(1)` 120 Hz collisions across `67.1 km²`.
+- **Interactive 8.2 km trail map & live run telemetry (`MenuSystem.cs`, `RunHud.cs`, `SkiRun.cs`)**:
+  - Upgraded `MenuSystem` Mountain Selection (`M`) with mouse-wheel/button zoom (`1.0×–3.5×`), drag-pan, 14 drop points across 2 pages (`1–9, 0` quick-drop keys), de-overlapped map pins, and a live player position pin.
+  - Upgraded `RunHud` with trail difficulty symbols (`●`, `■`, `◆`, `◆◆`, `★`), live run distance (`KM`) and vertical drop (`-M`), plus active terrain chunks and visible building counts in `F3` Diagnostics.
+
+### Measured gameplay descent & freestyle verification
+
+- **Continuous flagship descent (`SkiTests.ExpandedOpenWorldHasEightKmScaleMultiPeaksTrailsAndLongContinuousDescent`)**: Simulated a full 120 Hz `SkiMotor` descent from *Mount Juniper Summit* (`3,605 m`) down *Juniper Summit Run → Juniper Boulevard → Cascade Highway → Juniper Parkway* directly into *Juniper Base Village* (`1,974 m`): **6,462 m** continuous distance, **1,622 m** vertical drop, **413.2 s (`6m 53s`)** uninterrupted skiing.
+- **Playable freestyle terrain park (`SkiTests.TerrainParkKickersLaunchAirborneCleanly`)**: Verified natural `ClearsCrest()` airborne launch off *Cascade Terrain Park* Kicker #1: **91 ticks (`0.76 s`)** clean flight without manual jump input.
+
+### Visual QA (2 iterative rounds) & verification
+
+- **Round 1 visual & smoke audit** inspected all 16 `WorldQA` Metal screenshots (`Tools/unity.sh worldqa`) + smoke captures and identified 7 concrete fixes:
+  1. Classic Juniper Boulevard `z = 725` signpost landed at `x = -0.26` colliding with the unsteered straight smoke descent (`06-finish`) → moved strictly outside `|x| > 14 m` with corridor guard.
+  2. Blender `+Y` front facades exported to Unity `-Z`, facing lodges/chalets/lift canopies backwards at `yaw ≈ 180°` → introduced `FaceTarget(bx, bz, tx, tz)` so every lodge porch/cathedral dormer, chalet balcony, cabin doorway, and open lift bullwheel canopy faces into its plaza or lift corridor.
+  3. Streamed spruce trees grew inside a Mid-Mountain lift terminal and around Northwind Alpine Hut → added automatic `buildingClearZones` exclusion around every placed building, cabin, and pylon.
+  4. `WorldQaTour` triggered `"Run complete"` overlays and stretched ski tracks on raw `Motor.Reset` teleports → added `SkiRun.TeleportFreeExplore` and enabled `FreeExplore` for `WorldQaMode`.
+  5. Elevation-locked `AlpineRange` inner collar to `WorldData.Current.SampleBaseHeight` along the `8.2 km` perimeter, eliminating aerial border seams.
+  6. Softened distant aerial forest/trail contrast in `SnowTerrain.shader` and added safety-amber park kicker/halfpipe guide poles.
+  7. De-overlapped clustered classic pins `1–5` at `1.0×` zoom in `MenuSystem.cs`.
+- **Round 2 full verification (`Tools/unity.sh verify` + all 4 visual QA suites)**:
+  - **Edit Mode**: **32 / 32 passed** (`0.57 s`).
+  - **Play Mode**: **8 / 8 passed** (`28.46 s`, including `BaseVillageLodgeBlocksWithoutTunneling`).
+  - **Signed arm64 Mac Build**: `codesign --verify --deep` valid.
+  - **Smoke & Physics Lab**: **10 / 10 passed** (`0` magenta samples; `06-finish` arrives at *Mid-Mountain Crossroads* with lodge ahead), **1,200 / 1,200** Preset B replay ticks matched.
+  - **Visual QA suites**: `worldqa` (**16/16**), `scenic` (**18/18**), `envqa` (**11/11**), `lodqa` (**6/6**) all passed and visually inspected.
+
+### Measured standalone Metal performance (Apple Silicon M5, 8.2 × 8.2 km world)
+
+*Uncapped standalone arm64 Metal (`Tools/unity.sh bench 1920 1080 4 -backcountryUncapped`, Adaptive preset, SSAO ON):*
+
+| Scenario | Avg FPS | 1% Low FPS | P50 ms | P95 ms | Max ms | Tris / Frame | RAM | GC | > 20 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `01_Groomed_HighSpeed_1st` | **134.2** | 91.8 | 7.31 | 10.08 | 11.04 | 2,658K | 317 MB | 0.0 | **0 / 210** |
+| `02_DenseForest_Glades_1st` | **147.3** | 105.5 | 6.69 | 8.23 | 9.68 | 3,089K | 327 MB | 0.0 | **0 / 210** |
+| `03_ForestTrail_Timber_3rd` | **128.5** | 97.5 | 7.70 | 9.65 | 10.31 | 2,856K | 330 MB | 0.0 | **0 / 210** |
+| `04_Rocky_WestBowl_1st` | **130.8** | 97.7 | 7.58 | 9.16 | 10.36 | 2,655K | 332 MB | 0.0 | **0 / 210** |
+| `05_Moguls_Backcountry_3rd` | **140.2** | 102.1 | 7.02 | 8.88 | 10.33 | 3,301K | 347 MB | 0.0 | **0 / 210** |
+| `06_Sustained_Descent_1st` | **133.9** | 87.4 | 7.32 | 9.46 | 11.88 | 2,769K | 368 MB | 0.0 | **0 / 450** |
+
+*Additional measured configs*:
+- `2560 × 1440 Adaptive` (SSAO ON, `rs=0.71`): **80.2–93.0 fps** across dense glades, Timberline Cut, West Bowl, Bumps Alley, and sustained descent (`p50 10.9–12.5 ms`, `0.0 gc`, `318–369 MB` RAM).
+- `1280 × 720 VSync 60` (`Tools/unity.sh profile`, 1,800 frames): Chase **58.91 fps** (`p50 16.68 ms`, `p95 16.90 ms`), First-Person **58.95 fps** (`p50 16.68 ms`, `p95 16.85 ms`, `p99 17.59 ms`).

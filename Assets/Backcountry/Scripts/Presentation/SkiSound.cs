@@ -48,7 +48,7 @@ namespace Backcountry
             float strength = Mathf.Clamp01((speed * (0.35f + 0.65f * impactCos)) / 14f);
             if (strength < 0.08f) return;
             pendingImpact = Mathf.Max(pendingImpact, Mathf.Clamp01(0.28f + strength * 0.72f));
-            if (kind == ObstacleKind.Rock || kind == ObstacleKind.SignPost)
+            if (kind == ObstacleKind.Rock || kind == ObstacleKind.SignPost || kind == ObstacleKind.Building || kind == ObstacleKind.LiftTower)
                 pendingPoleClick = Mathf.Max(pendingPoleClick, Mathf.Clamp01(0.35f + strength * 0.55f));
         }
 

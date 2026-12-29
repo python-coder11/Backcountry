@@ -160,6 +160,25 @@ namespace Backcountry.Tests
         }
 
         [UnityTest]
+        public IEnumerator BaseVillageLodgeBlocksWithoutTunneling()
+        {
+            run.EnterFreeSki(13); // Juniper Base Village (120, 5060)
+            run.Motor.FreeExplore = true;
+            // Approach Juniper Base Main Lodge (center 120, 5218; north wall ~5209.1) directly from (120, 5205)
+            run.Motor.Reset(120f, 5205f, 0f);
+            InputSystem.QueueStateEvent(pad, new GamepadState { rightTrigger = 1f });
+            bool contactedBuilding = false;
+            for (int i = 0; i < 320; i++)
+            {
+                yield return new WaitForFixedUpdate();
+                if (run.Motor.LastObstacleContact.Hit && run.Motor.LastObstacleContact.Kind == ObstacleKind.Building)
+                    contactedBuilding = true;
+            }
+            Assert.IsTrue(contactedBuilding, "Skiing into Juniper Base Main Lodge must register solid Building collision");
+            Assert.Less(run.Motor.Position.z, 5216f, "Skier must not tunnel through solid lodge walls");
+        }
+
+        [UnityTest]
         public IEnumerator PresetsSurviveReloadAndComparisonLeavesRunAlone()
         {
             string folder = System.IO.Path.Combine(Application.temporaryCachePath, System.Guid.NewGuid().ToString());

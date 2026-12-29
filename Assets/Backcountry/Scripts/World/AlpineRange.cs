@@ -5,11 +5,11 @@ using UnityEngine.Rendering;
 namespace Backcountry
 {
     /// <summary>
-    /// Builds a dramatic, geologically authentic 18.4 km x 18.4 km distant alpine mountain panorama
+    /// Builds a dramatic, geologically authentic 42 km x 42 km distant alpine mountain panorama
     /// combining real-world USGS 3DEP / Mapzen Terrarium 16-bit Grand Teton elevation data with
-    /// crisp multi-octave ridged alpine crags & couloirs. Frames a sweeping sunlit glacial valley
-    /// pass toward the low alpine sun so the blazing solar disc & golden rays shine cleanly over
-    /// the saddle while towering jagged Teton spires soar on both flanks!
+    /// crisp multi-octave ridged alpine crags & couloirs. Wraps seamlessly outside the 8.2 km x 8.2 km
+    /// playable Juniper–Cascade Alpine Range while opening a sweeping sunlit glacial valley pass
+    /// toward the blazing morning sun on the south-southeast horizon!
     /// </summary>
     static class AlpineRange
     {
@@ -54,16 +54,18 @@ namespace Backcountry
 
         static void BuildTetonPanorama(Transform parent, Material material, ushort[] dem)
         {
-            const int res = 480;
-            const float span = 18400f;
-            const float centerZ = 640f;
+            const int res = 420;
+            const float span = 42000f;
+            const float centerX = 0f;
+            const float centerZ = 2296f; // Exact midpoint of [-1800 .. +6392]
 
             int vCount = (res + 1) * (res + 1);
             var verts = new Vector3[vCount];
-            var uvs = new Vector2[vCount];
+            var uvs = new Vector3[vCount];
             var colors = new Color32[vCount];
             var tris = new int[res * res * 6];
 
+            var world = WorldData.Current;
             int idx = 0;
             for (int j = 0; j <= res; j++)
             {
@@ -72,55 +74,62 @@ namespace Backcountry
                 for (int i = 0; i <= res; i++)
                 {
                     float ux = (float)i / res;
-                    float wx = (ux - 0.5f) * span;
+                    float wx = centerX + (ux - 0.5f) * span;
 
-                    // Elliptical alpine basin around the playable Juniper Massif (pushed further back for true scale!)
-                    float dx = wx / 840f;
-                    float dz = (wz - 640f) / 1280f;
-                    float rEll = Mathf.Sqrt(dx * dx + dz * dz);
+                    // Seamless elevation-locked collar matching the exact perimeter of the 8,192 m x 8,192 m massif!
+                    float dxPlay = Mathf.Max(0f, Mathf.Abs(wx) - (WorldData.WorldMaxX - 180f));
+                    float dzPlay = Mathf.Max(0f, Mathf.Max(WorldData.WorldMinZ + 180f - wz, wz - (WorldData.WorldMaxZ - 180f)));
+                    float distOut = Mathf.Sqrt(dxPlay * dxPlay + dzPlay * dzPlay);
 
-                    float innerMask = Smooth(0.95f, 2.75f, rEll);
+                    float innerMask = Smooth(80f, 3400f, distOut);
                     float outerDist = Mathf.Max(Mathf.Abs(ux - 0.5f), Mathf.Abs(vz - 0.5f)) * 2f;
                     float outerMask = 1f - Smooth(0.84f, 1.0f, outerDist);
 
                     float elev01;
                     if (dem != null)
                     {
-                        float du = 0.18f + ux * 0.68f;
-                        float dv = 0.12f + vz * 0.76f;
+                        float du = 0.08f + ux * 0.84f;
+                        float dv = 0.08f + vz * 0.84f;
                         elev01 = SampleDem(dem, du, dv);
                     }
                     else
                     {
-                        elev01 = TerrainBlueprint.RidgedFbm(wx * 0.00045f, wz * 0.00045f, 5, 17f);
+                        elev01 = TerrainBlueprint.RidgedFbm(wx * 0.00025f, wz * 0.00025f, 5, 17f);
                     }
 
-                    // Layer crisp multi-octave alpine crags, sharp arêtes, and glacial couloirs onto the real DEM
-                    float ridgeA = TerrainBlueprint.RidgedFbm(wx * 0.00078f + 13.7f, wz * 0.00078f - 8.3f, 4, 29f);
-                    float ridgeB = TerrainBlueprint.RidgedFbm(wx * 0.00210f - 4.1f, wz * 0.00210f + 19.2f, 3, 53f);
+                    // Crisp multi-octave alpine crags, sharp arêtes, and glacial couloirs on real Teton DEM
+                    float ridgeA = TerrainBlueprint.RidgedFbm(wx * 0.00042f + 13.7f, wz * 0.00042f - 8.3f, 4, 29f);
+                    float ridgeB = TerrainBlueprint.RidgedFbm(wx * 0.00125f - 4.1f, wz * 0.00125f + 19.2f, 3, 53f);
                     float sharpRidge = Mathf.Pow(Mathf.Clamp01(ridgeA), 1.35f) * 0.74f + ridgeB * 0.26f;
-                    float cragBoost = sharpRidge * Smooth(0.16f, 0.68f, elev01);
+                    float cragBoost = sharpRidge * Smooth(0.14f, 0.65f, elev01);
 
-                    // Carve a sweeping sunlit glacial valley pass along the downrange solar corridor (+22 deg right of +Z)
+                    // Open a sweeping sunlit glacial valley pass along the downrange solar corridor (+22 deg right of +Z)
                     float relZ = wz - centerZ;
                     float ang = Mathf.Atan2(wx, relZ);
                     float sunPassDiff = Mathf.Abs(Mathf.DeltaAngle(ang * Mathf.Rad2Deg, 22f));
-                    float sunCorridor = 1f - 0.42f * (1f - Smooth(6f, 25f, sunPassDiff)) * Smooth(900f, 3200f, relZ);
+                    float sunCorridor = 1f - 0.48f * (1f - Smooth(6f, 26f, sunPassDiff)) * Smooth(3600f, 9500f, relZ);
                     float centerPassDiff = Mathf.Abs(Mathf.DeltaAngle(ang * Mathf.Rad2Deg, 0f));
-                    float valleyOpen = 1f - 0.24f * (1f - Smooth(8f, 30f, centerPassDiff)) * Smooth(900f, 3600f, relZ);
+                    float valleyOpen = 1f - 0.28f * (1f - Smooth(8f, 32f, centerPassDiff)) * Smooth(3600f, 10500f, relZ);
 
                     float distFromCenter = Mathf.Sqrt(wx * wx + relZ * relZ);
-                    float farScale = Mathf.Lerp(0.70f, 1.22f, Smooth(1600f, 6800f, distFromCenter));
+                    float farScale = Mathf.Lerp(0.78f, 1.32f, Smooth(5200f, 15500f, distFromCenter));
 
-                    float baseValley = -820f;
-                    float rawRelief = (elev01 * 1760f + cragBoost * 540f) * farScale * sunCorridor * valleyOpen;
-                    float y = Mathf.Lerp(baseValley - 260f, baseValley + rawRelief, innerMask * outerMask);
+                    // Match the exact playable world edge height at distOut = 0, eliminating any perimeter cliff or seam!
+                    float edgeY = world != null
+                        ? world.SampleBaseHeight(Mathf.Clamp(wx, WorldData.WorldMinX, WorldData.WorldMaxX),
+                                                 Mathf.Clamp(wz, WorldData.WorldMinZ, WorldData.WorldMaxZ)) - 6f
+                        : (wz < 1200f ? -650f : -1180f);
+                    float baseSkirt = wz < 1200f ? -620f : -1220f;
+                    float rawRelief = (elev01 * 2180f + cragBoost * 680f) * farScale * sunCorridor * valleyOpen;
+                    float farY = Mathf.Lerp(baseSkirt - 180f, baseSkirt + rawRelief, outerMask);
+                    float y = Mathf.Lerp(edgeY, farY, innerMask);
 
                     verts[idx] = new Vector3(wx, y, wz);
-                    uvs[idx] = new Vector2(wx * 0.005f, wz * 0.005f);
+                    // Distant valley flanks below 2,900 m get organic snow-dusted evergreen forest tint via uv.z!
+                    float distantForest = Smooth(-220f, -920f, y) * Smooth(0.15f, 0.55f, 1f - ridgeA) * 0.58f;
+                    uvs[idx] = new Vector3(wx * 0.005f, wz * 0.005f, distantForest);
 
-                    // Keep distant peaks bright & snow-dominant; shader exposes sharp dark granite on steep ridges!
-                    float highRock = Smooth(0.68f, 0.96f, elev01 * 0.6f + ridgeA * 0.4f) * 0.22f;
+                    float highRock = Smooth(0.62f, 0.94f, elev01 * 0.58f + ridgeA * 0.42f) * 0.28f;
                     float var = Mathf.Clamp01(0.45f + 0.45f * elev01);
                     colors[idx] = new Color(0f, 0f, highRock, var);
                     idx++;
@@ -136,9 +145,12 @@ namespace Backcountry
                 int b = a + 1;
                 int c = a + stride;
                 int d = c + 1;
-                float wx = (i / (float)res - 0.5f) * span;
+                float wx = centerX + (i / (float)res - 0.5f) * span;
                 float wz = centerZ + (j / (float)res - 0.5f) * span;
-                if (Mathf.Abs(wx) < 420f && wz > -160f && wz < 1420f) continue;
+                // Cut clean interior hole inside the playable 8.2 x 8.2 km massif (leaving ~180 m overlap under rim!)
+                if (wx > WorldData.WorldMinX + 180f && wx < WorldData.WorldMaxX - 180f
+                    && wz > WorldData.WorldMinZ + 180f && wz < WorldData.WorldMaxZ - 180f)
+                    continue;
 
                 tris[tri++] = a; tris[tri++] = c; tris[tri++] = b;
                 tris[tri++] = b; tris[tri++] = c; tris[tri++] = d;

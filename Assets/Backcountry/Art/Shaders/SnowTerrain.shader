@@ -208,6 +208,22 @@ Shader "Backcountry/SnowTerrain"
                 snowAlbedo = lerp(snowAlbedo, iceAlbedo, iceW);
                 snowAlbedo *= (0.90 + 0.15 * variation);
 
+                // Seamless distant conifer forest canopy biome shading (beyond active 3D tree distance > 480 m):
+                // forested flanks 1–8 km away read as organic snow-dusted pine canopy with natural dappled glades
+                // and soft aerial contrast against winding ski trails and open alpine bowls!
+                half canopyCov = saturate(p.uv.z);
+                half aerialSoften = lerp(1.0, 0.64, smoothstep(1400.0, 4800.0, dist));
+                half farForestBlend = smoothstep(420.0, 1020.0, dist) * canopyCov * (1.0 - groomedW * 0.88) * (1.0 - rockW * 0.85);
+                if (farForestBlend > 0.01)
+                {
+                    float macroClump = BackcountryNoise(p.world.xz * 0.014) * 0.45 + BackcountryNoise(p.world.xz * 0.048) * 0.35 + BackcountryNoise(p.world.xz * 0.145) * 0.20;
+                    half canopyPatch = smoothstep(0.26, 0.76, macroClump + canopyCov * 0.24);
+                    half3 deepPine = half3(0.11, 0.175, 0.145);
+                    half3 snowCrown = half3(0.46, 0.52, 0.56);
+                    half3 evergreenCol = lerp(deepPine, snowCrown, smoothstep(0.36, 0.84, macroClump));
+                    snowAlbedo = lerp(snowAlbedo, evergreenCol, farForestBlend * canopyPatch * 0.78 * aerialSoften);
+                }
+
                 if (cordFade > 0.01)
                 {
                     float cordPhase = p.uv.x * 0.74 * 12.0 * 6.2831853;

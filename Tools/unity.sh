@@ -27,8 +27,8 @@ test_play() {
 }
 
 build_mac() {
-    # Guard against iCloud Drive duplicate conflict copies inside Library/BuildPlayerData causing TypeDB errors
-    rm -rf Library/BuildPlayerData
+    # Guard against iCloud Drive duplicate/evicted cache files causing TypeDB or Burst hash errors
+    rm -rf Library/BuildPlayerData Library/BurstCache
     editor build -quit -executeMethod Backcountry.Editor.MacBuild.Run
     local app=Builds/Backcountry.app
     file "$app/Contents/MacOS/Backcountry"
@@ -75,6 +75,15 @@ lodqa_run() {
     grep -q '^LODQA PASSED' Logs/lodqa.log
 }
 
+worldqa_run() {
+    local out="${2:-$PWD/Captures/WorldQA}"
+    mkdir -p "$out"
+    Builds/Backcountry.app/Contents/MacOS/Backcountry -screen-fullscreen 0 -screen-width 1280 -screen-height 720 \
+        -logFile "$PWD/Logs/worldqa.log" -backcountryCapture "$out" -backcountryWorldQA > Logs/worldqa-startup.log
+    grep -E '^Capture |^WORLDQA' Logs/worldqa.log
+    grep -q '^WORLDQA PASSED' Logs/worldqa.log
+}
+
 bench_run() {
     local width="${2:-1920}"
     local height="${3:-1080}"
@@ -95,9 +104,10 @@ case "${1:-}" in
     scenic) scenic_run ;;
     envqa) envqa_run ;;
     lodqa) lodqa_run "$@" ;;
+    worldqa) worldqa_run "$@" ;;
     bench) bench_run "$@" ;;
     profile) profile_run ;;
     review) python3 Tools/review.py ;;
     verify) test_skiing; test_play; build_mac; capture_run; python3 Tools/review.py ;;
-    *) echo 'Usage: Tools/unity.sh import|test|play|build|capture|scenic|envqa|lodqa|bench|profile|review|verify' >&2; exit 2 ;;
+    *) echo 'Usage: Tools/unity.sh import|test|play|build|capture|scenic|envqa|lodqa|worldqa|bench|profile|review|verify' >&2; exit 2 ;;
 esac

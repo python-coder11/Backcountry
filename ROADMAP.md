@@ -37,19 +37,22 @@ Reconstructed winter conifer snow realism, alpine rock geometry/shaders, and phy
 - **GPU/shader/terrain optimization & frame pacing**: Guarded cliff FBM sampling in `SnowTerrain.shader`, added selective steep-chunk shadow casting in `Mountain.cs`, added dynamic `_BackcountryShadowFade` and fast 2-octave cloud shading at lower atmosphere quality, clamped `Maximum Allowed Timestep` to `0.05 s`, and clamped interpolation in `SkiRun.LateUpdate()`.
 - **Adaptive Performance & differentiated presets**: Introduced `PerformanceMonitor`, `AdaptivePerformanceController` (GPU-vs-CPU bottleneck classification, smooth render-scale/shadow/atmosphere/SSAO/LOD-bias scaling, hysteresis, cooldowns, gradual recovery), five meaningfully differentiated presets (`Performance`, `Balanced`, `High`, `Ultra`, `Adaptive` default), Target FPS + Adaptive Graphics + SSAO toggles in Settings, an upgraded `F3` Developer Diagnostics panel with a live 174-frame bar graph, and repeatable standalone benchmarks (`Tools/unity.sh bench`, `Tools/unity.sh lodqa`).
 
-## Next priorities (v0.7+)
+### v0.7 — Massive 8.2 × 8.2 km Open-World Mountain Expansion & Resort Infrastructure
+Transformed Backcountry into a geographically coherent, freely explorable alpine mountain destination while achieving `128–147 FPS` at 1080p Adaptive (`80–93 FPS` at 1440p Adaptive, `0` frames > 20 ms, `0.0` GC) on Apple Silicon M5:
+- **Juniper–Cascade Alpine Range (`Tools/build_alpine_world.py`, `Documentation/MountainMasterPlan.md`)**: 8.2 × 8.2 km (`67.1 km²`) eroded glacial mountain range with **1,771 m** vertical relief (`3,745 m → 1,974 m ASL`), **6 distinct summits** (*Glacier Horn*, *Mount Juniper*, *Silverhorn Peak*, *Northwind Spire*, *Cedar Crest*, *Sunridge Overlook*), **10 alpine bowls**, **48 named groomed ski runs** (`113.1 km`), **12 backcountry regions**, **4 mogul fields**, **2 playable freestyle terrain parks** (progression tabletop kickers, rollers, banked berms, snow halfpipe), and **6.4+ km / 6+ min** continuous peak-to-village descents ending naturally in spacious base aprons.
+- **Exact 2 m quadtree terrain & cell-based forest streaming (`WorldData.cs`, `WorldTerrainStreamer.cs`, `InstancedForest.cs`)**: 64-root quadtree (`1024 → 128 m`) locked to the millimeter with 120 Hz physics, elevation-locked **42 × 42 km** Grand Teton DEM horizon (`AlpineRange.cs`), distant evergreen canopy biome shading (`SnowTerrain.shader`), and `128 m` streamed forest/rock cells with cell-local `O(1)` spatial obstacle grids.
+- **Cohesive Pacific-Northwest timber-and-stone architecture (`Tools/build_alpine_architecture.py`, `AlpineBuilding.shader`)**: 7 snow-roofed FBX building assets populating *Juniper Base Village*, *Silverhorn Base Village*, *Juniper Mid-Mountain Crossroads*, *Silverhorn Mid-Lodge*, summit patrol/lift stations, 3 remote backcountry cabins, 6 future chairlift tower corridors, trail map kiosks, and terrain-park feature markers with automatic tree-clearing zones and solid building collisions.
+- **Interactive 8.2 km ski trail map & run telemetry (`MenuSystem.cs`, `RunHud.cs`)**: Zoomable (`1.0×–3.5×`) & pannable 8.2 km trail map with 14 drop points (`1–9, 0` quick-drops), live skier pin, trail difficulty badges (`● ■ ◆ ◆◆ ★`), live distance/vertical drop HUD, and `Tools/unity.sh worldqa` 16-frame open-world QA.
 
-### Movement validation
-- Compare assisted and manual landings on changing grades. Check grab reach, reverse visibility, head clearance during flips and high-speed impacts in dense trees.
-- Extend F4 traces with trick input and orientation. Add full per-action rebinding, separate left/right grips and dedicated switch poses after controller playtesting.
+## Next priorities (v0.8+)
 
-### Human playtest sign-off & ski feel refinement
-- Collect human playtest feedback across keyboard, trackpad, and physical Xbox-compatible controllers on first-person comfort, carving feel, mogul absorption, touring/bootpacking transitions, and audio balance.
-- Refine `SkiTuning.asset` defaults via Physics Lab A/B trials based on playtest feedback.
+### Rideable chairlifts, gondolas & village life
+- Activate the 6 staged chairlift and Peak-to-Peak gondola corridors with rideable chairs/cabins extending `TraversalMode` (boarding, scenic ride-up, unloading, return loops), moving haul ropes, and ambient resort audio around base villages.
 
-### Expanded mountain world, infrastructure & dynamic weather
-- Add interactive ski-map zoom/pan, custom waypoints, and real-world DEM chunk streaming for multi-square-kilometer alpine regions.
-- Add recessed bootprint decals in `OnFoot` mode and interactive binding/input rebinding UI inside Settings -> Controls.
-- Stage one functional chairlift (boarding, riding state extending `TraversalMode`, unloading, return loop) and subtle summit/base alpine shelter architecture.
-- Add dynamic weather & time-of-day presets (clearing storm, active snowfall, overcast flat light, golden alpenglow, fresh powder accumulation).
-- Expand modular equipment customization (freeride powder skis, carving skis, touring setups, apparel palettes) and authored animation blends over the v0.4 skinned rig.
+### Freestyle scoring, trick feedback & movement validation
+- Build optional terrain-park trick detection, grab/spin/flip callouts, and line challenges over *Cascade Terrain Park* and *Silverhorn Progression Park*.
+- Compare assisted and manual landings on changing grades, extend F4 telemetry traces with trick input/orientation, and add interactive per-action input rebinding inside Settings → Controls.
+
+### Dynamic weather, time-of-day & human playtest tuning
+- Add dynamic alpine weather and time-of-day presets (clearing storm, active snowfall, overcast flat light, golden alpenglow, fresh powder accumulation) plus recessed bootprint decals in `OnFoot` mode.
+- Collect human playtest feedback across keyboard, trackpad, and physical controllers to tune `SkiTuning.asset` defaults and expand modular ski/apparel equipment loadouts.

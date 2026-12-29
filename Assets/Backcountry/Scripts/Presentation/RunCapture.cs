@@ -50,14 +50,17 @@ namespace Backcountry
                 ScenicMode = Array.IndexOf(args, "-backcountryScenic") >= 0;
                 envQaMode = Array.IndexOf(args, "-backcountryEnvQA") >= 0;
                 lodQaMode = Array.IndexOf(args, "-backcountryLodQA") >= 0;
+                worldQaMode = Array.IndexOf(args, "-backcountryWorldQA") >= 0;
                 Time.captureFramerate = 30;
             }
         }
 
         public bool ScenicMode { get; }
+        public bool WorldQaMode => worldQaMode;
         public bool BenchMode => benchMode;
         readonly bool envQaMode;
         readonly bool lodQaMode;
+        readonly bool worldQaMode;
         readonly bool benchMode;
         readonly bool benchUncapped;
         readonly int benchPreset;
@@ -186,6 +189,163 @@ namespace Backcountry
             run.EnterFreeSki(sc.spawn);
             run.ApplyPerspective(sc.firstPerson);
             previousTime = Time.realtimeSinceStartupAsDouble;
+        }
+
+        void WorldQaTour()
+        {
+            // Comprehensive 16-frame Open-World Visual QA tour covering all 6 peaks, bowls,
+            // forests, terrain parks, backcountry cabins, chairlift corridors, villages & aerial vista!
+            int step = frame - 10;
+            if (step < 0) return;
+            var snow = run.MainSnow;
+            float H(float x, float z) => snow.Height(x, z);
+
+            void Aim(Vector3 pos, Vector3 target, float fov = 60f)
+            {
+                run.EnvCameraOverride = true;
+                run.EnvCamPos = pos;
+                run.EnvCamRot = Quaternion.LookRotation((target - pos).normalized, Vector3.up);
+                run.chase.fieldOfView = fov;
+            }
+
+            switch (step)
+            {
+                case 1:
+                    run.OpenMenuScreen(MenuScreen.MountainSelect);
+                    break;
+                case 8: Check("world-01-trailmap-ui", run.MenuOpen); break;
+
+                // 2. Mount Juniper Main Summit (3,605 m) elevated ridge vista framing Patrol Hut, Kiosk, Lift Station & vast valley!
+                case 12:
+                    run.EnterFreeSki(6);
+                    if (run.Settings != null) run.Settings.hideHud = false;
+                    Aim(new Vector3(-42f, H(-42f, -772f) + 14f, -772f), new Vector3(120f, H(120f, 350f) + 90f, 350f), 62f);
+                    break;
+                case 20: Check("world-02-mount-juniper-summit", true); break;
+
+                // 3. Glacier Horn Summit (3,745 m) sweeping panoramic vista across Glacier Cirque & entire 8 km range!
+                case 24:
+                    run.EnterFreeSki(7);
+                    Aim(new Vector3(-1560f, H(-1560f, -920f) + 18f, -920f), new Vector3(-600f, H(-600f, 350f) + 15f, 350f), 64f);
+                    break;
+                case 32: Check("world-03-glacier-horn-panorama", true); break;
+
+                // 4. Skiing wide open Glacier Cirque Bowl
+                case 36:
+                    run.EnvCameraOverride = false;
+                    run.TeleportFreeExplore(-1400f, -220f, 18f);
+                    run.ApplyPerspective(false);
+                    break;
+                case 52: Check("world-04-glacier-cirque-bowl", true); break;
+
+                // 5. Juniper Mid-Mountain Crossroads Lodge (front timber ski deck & dormer!), Chalet & Lift Terminals!
+                case 56:
+                    run.TeleportFreeExplore(85f, 1340f, 15f);
+                    if (run.Settings != null) run.Settings.hideHud = true;
+                    Aim(new Vector3(58f, H(58f, 1322f) + 16f, 1322f), new Vector3(114f, H(114f, 1418f) + 5f, 1418f), 58f);
+                    break;
+                case 64: Check("world-05-mid-mountain-lodge", true); break;
+
+                // 6. Cascade Main Terrain Park sculpted progression kickers, orange gate poles, rollers & halfpipe gully!
+                case 68:
+                    run.EnterFreeSki(12);
+                    Aim(new Vector3(448f, H(448f, 2505f) + 16f, 2505f), new Vector3(436f, H(436f, 2860f) + 2f, 2860f), 60f);
+                    break;
+                case 76: Check("world-06-cascade-terrain-park", true); break;
+
+                // 7. Cedar Crest Forest Mountain — dense snow-draped old-growth spruce glades!
+                case 80:
+                    run.EnvCameraOverride = false;
+                    run.EnterFreeSki(9);
+                    run.ApplyPerspective(true);
+                    if (run.Settings != null) run.Settings.hideHud = false;
+                    break;
+                case 96: Check("world-07-cedar-crest-glades", true); break;
+
+                // 8. Silverhorn Peak (3,538 m) Secondary Resort looking down Silverhorn Main Bowl & Sun Bowl!
+                case 100:
+                    run.EnterFreeSki(8);
+                    if (run.Settings != null) run.Settings.hideHud = true;
+                    Aim(new Vector3(2445f, H(2445f, -275f) + 18f, -275f), new Vector3(2320f, H(2320f, 650f) - 10f, 650f), 62f);
+                    break;
+                case 108: Check("world-08-silverhorn-peak-bowl", true); break;
+
+                // 9. Silverhorn Base Village — alpine lodge porch/dormer, curved chalets & open express lift canopy!
+                case 112:
+                    run.TeleportFreeExplore(2240f, 4295f, 0f);
+                    Aim(new Vector3(2232f, H(2232f, 4286f) + 17f, 4286f), new Vector3(2262f, H(2262f, 4428f) + 5f, 4428f), 58f);
+                    break;
+                case 120: Check("world-09-silverhorn-base-village", true); break;
+
+                // 10. Remote Northwind Spire Backcountry & Ghost Basin!
+                case 124:
+                    run.EnterFreeSki(10);
+                    Aim(new Vector3(-2670f, H(-2670f, 595f) + 16f, 595f), new Vector3(-2820f, H(-2820f, 1450f) - 10f, 1450f), 62f);
+                    break;
+                case 132: Check("world-10-northwind-backcountry", true); break;
+
+                // 11. Remote Northwind Alpine Hut glowing warmly in an open snow clearing surrounded by backcountry spruce!
+                case 136:
+                    run.TeleportFreeExplore(-2310f, 1646f, 0f);
+                    Aim(new Vector3(-2296f, H(-2296f, 1648f) + 5.2f, 1648f), new Vector3(-2320f, H(-2320f, 1680f) + 2.8f, 1680f), 54f);
+                    break;
+                case 144: Check("world-11-northwind-alpine-hut", true); break;
+
+                // 12. Sunridge Overlook sweeping scenic ridge panorama!
+                case 148:
+                    run.EnterFreeSki(11);
+                    Aim(new Vector3(-975f, H(-975f, 2150f) + 16f, 2150f), new Vector3(120f, H(120f, 3800f) + 20f, 3800f), 64f);
+                    break;
+                case 156: Check("world-12-sunridge-panorama", true); break;
+
+                // 13. Arriving down Juniper Parkway toward Juniper Base Village!
+                case 160:
+                    run.EnterFreeSki(13);
+                    if (run.Settings != null) run.Settings.hideHud = false;
+                    Aim(new Vector3(125f, H(125f, 4890f) + 22f, 4890f), new Vector3(120f, H(120f, 5210f) + 4f, 5210f), 58f);
+                    break;
+                case 168: Check("world-13-juniper-base-approach", true); break;
+
+                // 14. Juniper Base Village close-up: Grand Lodge ski deck & dormer, curved chalets, gondola & glowing windows!
+                case 172:
+                    if (run.Settings != null) run.Settings.hideHud = true;
+                    Aim(new Vector3(92f, H(92f, 5118f) + 13f, 5118f), new Vector3(126f, H(126f, 5212f) + 5.5f, 5212f), 58f);
+                    break;
+                case 180: Check("world-14-juniper-base-village", true); break;
+
+                // 15. Chairlift tower corridor marching up Mount Juniper!
+                case 184:
+                    run.TeleportFreeExplore(150f, 4550f, 180f);
+                    Aim(new Vector3(196f, H(196f, 4660f) + 14f, 4660f), new Vector3(152f, H(152f, 4120f) + 18f, 4120f), 56f);
+                    break;
+                case 192: Check("world-15-lift-corridor-vista", true); break;
+
+                // 16. High Aerial Overview of the coherent 8.2 x 8.2 km Juniper–Cascade Alpine Range!
+                case 196:
+                    run.TeleportFreeExplore(120f, 5060f, 180f);
+                    Aim(new Vector3(-180f, 1080f, 6100f), new Vector3(150f, -240f, 1200f), 62f);
+                    break;
+                case 206: Check("world-16-aerial-massif-overview", true); break;
+
+                case 214:
+                    Debug.Log(failed ? "WORLDQA FAILED" : "WORLDQA PASSED");
+                    Application.Quit(failed ? 1 : 0);
+                    break;
+            }
+
+            if (step >= 40 && step < 52)
+            {
+                var keys = new KeyboardState();
+                keys.Set(Key.W, true);
+                keys.Set(Key.D, step > 46);
+                InputSystem.QueueStateEvent(Keys, keys);
+            }
+            else if (step >= 84 && step < 96)
+            {
+                var keys = new KeyboardState();
+                keys.Set(Key.W, true);
+                InputSystem.QueueStateEvent(Keys, keys);
+            }
         }
 
         void LodQaTour()
@@ -537,6 +697,11 @@ namespace Backcountry
             if (lodQaMode)
             {
                 LodQaTour();
+                return;
+            }
+            if (worldQaMode)
+            {
+                WorldQaTour();
                 return;
             }
             if (frame < 60) return;

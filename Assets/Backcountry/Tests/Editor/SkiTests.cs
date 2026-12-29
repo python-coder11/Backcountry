@@ -663,5 +663,87 @@ namespace Backcountry.Tests
             Assert.Greater(peakCasualSpin, 10f, "Casual air steering should still allow natural alignment trim");
             Assert.Less(peakCasualSpin, 90f, "Casual jump without Shift must not spin continuously");
         }
+
+        [Test]
+        public void ExpandedOpenWorldHasEightKmScaleMultiPeaksTrailsAndLongContinuousDescent()
+        {
+            var field = new Snowfield(false);
+            Assert.IsTrue(field.IsOpenWorld, "Open-world Snowfield should back onto WorldData");
+            Assert.GreaterOrEqual(field.MaxX - field.MinX, 8000, "World X span should be >= 8 km");
+            Assert.GreaterOrEqual(field.MaxZ - field.MinZ, 8000, "World Z span should be >= 8 km");
+
+            var plan = field.World.Plan;
+            Assert.GreaterOrEqual(plan.peaks.Length, 5, "Master plan must define >= 5 distinct summits/peaks");
+            Assert.GreaterOrEqual(plan.bowls.Length, 8, "Master plan must define >= 8 alpine bowls");
+            Assert.GreaterOrEqual(plan.trails.Length, 40, "Master plan must define >= 40 named ski runs");
+            Assert.GreaterOrEqual(plan.backcountryRegions.Length, 10, "Master plan must define >= 10 backcountry regions");
+            Assert.GreaterOrEqual(plan.villages.Length, 5, "Master plan must define base villages, lodges & backcountry cabins");
+            Assert.GreaterOrEqual(plan.lifts.Length, 5, "Master plan must define future chairlift corridors");
+
+            // Verify real vertical relief between highest summit (Glacier Horn) and Juniper Base Village!
+            float glacierElev = WorldData.ElevDatum + field.Height(-1550f, -920f);
+            float baseElev = WorldData.ElevDatum + field.Height(120f, 5180f);
+            float relief = glacierElev - baseElev;
+            TestContext.WriteLine($"Glacier Horn {glacierElev:F1} m -> Juniper Base {baseElev:F1} m (Relief: {relief:F1} m)");
+            Assert.That(relief, Is.InRange(1200f, 2000f), "Playable summit-to-base relief must be 1,200..2,000 m");
+
+            // Measure an actual continuous flagship descent using SkiMotor at 120 Hz from Mount Juniper Summit
+            // down Upper Juniper Express -> Juniper Boulevard -> Mid-Mountain Lodge -> Cascade Highway -> Juniper Base Village!
+            Vector2[] flagshipRoute = {
+                new(0f, -740f), new(190f, -610f), new(260f, -430f), new(110f, -250f), new(-65f, -110f),
+                new(0f, 0f), new(0f, 1280f),
+                new(-85f, 1700f), new(65f, 2120f), new(180f, 2560f), new(75f, 3060f),
+                new(210f, 3580f), new(110f, 4140f), new(165f, 4660f), new(120f, 5140f)
+            };
+            int wp = 1;
+            var motor = new SkiMotor(field, tuning) { FreeExplore = true };
+            motor.Reset(0f, -740f, 36f);
+            float startY = motor.Position.y;
+            float totalDist = 0f;
+            float elapsed = 0f;
+            Vector3 prev = motor.Position;
+            for (int tick = 0; tick < 72000 && motor.Position.z < 5080f; tick++)
+            {
+                while (wp < flagshipRoute.Length - 1 && motor.Position.z > flagshipRoute[wp].y) wp++;
+                float lookZ = Mathf.Min(flagshipRoute[wp].y, motor.Position.z + 55f);
+                float lookT = Mathf.Clamp01((lookZ - flagshipRoute[wp - 1].y) / Mathf.Max(1f, flagshipRoute[wp].y - flagshipRoute[wp - 1].y));
+                float targetX = motor.Position.z >= 0f && motor.Position.z < 1280f
+                    ? TerrainBlueprint.MainTrailX(motor.Position.z + 40f)
+                    : Mathf.Lerp(flagshipRoute[wp - 1].x, flagshipRoute[wp].x, lookT);
+                float routeDeg = Mathf.Atan2(targetX - motor.Position.x, 55f) * Mathf.Rad2Deg;
+                float desiredHeading = Mathf.Clamp(routeDeg, -62f, 62f);
+                float turnCmd = Mathf.Clamp(Mathf.DeltaAngle(motor.Heading, desiredHeading) / 20f, -0.85f, 0.85f);
+                // Relaxed cruising pace (~16–23 m/s) with mild braking on steep pitches
+                float brakeCmd = motor.Speed > 23f ? 0.35f : 0f;
+                float tuckCmd = motor.Speed < 16f ? 0.70f : 0f;
+                motor.Step(new SkiInput { Turn = turnCmd, Brake = brakeCmd, Tuck = tuckCmd }, Dt);
+                totalDist += Vector3.Distance(prev, motor.Position);
+                prev = motor.Position;
+                elapsed += Dt;
+            }
+            float drop = startY - motor.Position.y;
+            TestContext.WriteLine($"Flagship Mount Juniper Descent: dist={totalDist:F0} m, drop={drop:F0} m, time={elapsed:F1} s, endPos={motor.Position}");
+            Assert.Greater(totalDist, 5400f, "Flagship summit-to-village descent must exceed 5.4 km continuous skiing");
+            Assert.Greater(drop, 1250f, "Flagship descent must exceed 1,250 m continuous vertical drop");
+            Assert.Greater(elapsed, 180f, "Flagship descent at cruising speed should provide 3+ minutes of continuous skiing");
+        }
+
+        [Test]
+        public void TerrainParkKickersLaunchAirborneCleanly()
+        {
+            var field = new Snowfield(false);
+            var motor = new SkiMotor(field, tuning) { FreeExplore = true };
+            // Drop cleanly into Cascade Terrain Park Progression Kicker Lane A (lx ~ -22 m -> x ~ 431 m, z = 2505)
+            motor.Reset(431f, 2505f, 0f);
+            int maxAirTicks = 0, curAir = 0;
+            for (int i = 0; i < 1800 && motor.Position.z < 2680f; i++)
+            {
+                motor.Step(new SkiInput { Tuck = 0.85f }, Dt);
+                if (!motor.Grounded) { curAir++; maxAirTicks = Mathf.Max(maxAirTicks, curAir); }
+                else curAir = 0;
+            }
+            TestContext.WriteLine($"Cascade Park Kicker #1 max air ticks: {maxAirTicks} ({maxAirTicks * Dt:F2} s)");
+            Assert.Greater(maxAirTicks, 20, "Sculpted Cascade Terrain Park kicker lip should naturally launch skier cleanly into flight");
+        }
     }
 }

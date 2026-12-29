@@ -7,15 +7,21 @@ namespace Backcountry
         // Preserved v0.2 corridor constants for Practice course, Physics Lab & regression compatibility.
         public const int HalfWidth = 240, Start = -80, Finish = 1280, End = 1440, Cell = 2;
 
-        // Expanded interconnected open-world Juniper Massif bounds (1,040 m x 1,720 m playable mountain).
-        public const int OpenHalfWidth = 520, OpenStart = -220, OpenEnd = 1500;
+        // Expanded 8.2 km x 8.2 km open-world Juniper–Cascade Alpine Range bounds!
+        public const int OpenMinX = WorldData.WorldMinX;
+        public const int OpenMaxX = WorldData.WorldMaxX;
+        public const int OpenMinZ = WorldData.WorldMinZ;
+        public const int OpenMaxZ = WorldData.WorldMaxZ;
 
         readonly float[,] heights;
+        readonly WorldData world;
+        public WorldData World => world;
         public int MinX { get; }
         public int MaxX { get; }
         public int MinZ { get; }
         public int MaxZ { get; }
         public bool IsPractice { get; }
+        public bool IsOpenWorld => world != null && !IsPractice;
 
         public static float Trail(float z) => TerrainBlueprint.MainTrailX(z);
         public static float Roughness(float x, float z) =>
@@ -24,17 +30,18 @@ namespace Backcountry
         public Surface SurfaceAt(float x, float z)
         {
             if (IsPractice) return Practice.SurfaceAt(z);
-            var zone = TerrainBlueprint.EvaluateZone(x, z, NormalY(x, z));
-            // Steep exposed granite terrain patches respond as firm scraped hardpack rather than soft powder
+            var zone = ZoneDataAt(x, z);
             if (zone.rockWeight > 0.62f && zone.groomedWeight < 0.15f) return Surface.Ice;
             return zone.surface;
         }
 
         public TerrainZoneData ZoneDataAt(float x, float z)
         {
-            if (IsPractice)
+            if (IsPractice || world == null)
             {
-                var surf = Practice.SurfaceAt(z);
+                var surf = IsPractice
+                    ? Practice.SurfaceAt(z)
+                    : (TerrainBlueprint.MainTrailMask(x, z) > 0.45f ? Surface.Groomed : Surface.Powder);
                 float groomed = surf == Surface.Groomed ? 1f : 0f;
                 float ice = surf == Surface.Ice ? 1f : 0f;
                 return new TerrainZoneData {
@@ -49,7 +56,7 @@ namespace Backcountry
                     trailAlong = z
                 };
             }
-            return TerrainBlueprint.EvaluateZone(x, z, NormalY(x, z));
+            return TerrainBlueprint.EvaluateWorldZone(world, x, z, NormalY(x, z));
         }
 
         public float NormalY(float x, float z)
@@ -66,7 +73,7 @@ namespace Backcountry
             return new Vector3(dx, 3f, dz).normalized;
         }
 
-        public Snowfield(bool practice = false)
+        public Snowfield(bool practice = false, VisualsConfig visuals = null)
         {
             IsPractice = practice;
             if (practice)
@@ -82,15 +89,15 @@ namespace Backcountry
             }
             else
             {
-                MinX = -OpenHalfWidth;
-                MaxX = OpenHalfWidth;
-                MinZ = OpenStart;
-                MaxZ = OpenEnd;
-                heights = TerrainBlueprint.GenerateJuniperMassif(MinX, MaxX, MinZ, MaxZ, Cell);
+                world = WorldData.EnsureLoaded(visuals);
+                MinX = OpenMinX;
+                MaxX = OpenMaxX;
+                MinZ = OpenMinZ;
+                MaxZ = OpenMaxZ;
             }
         }
 
-        // Reusable constructor for external/real-world DEM elevation heightfields.
+        // Reusable constructor for external/real-world DEM elevation heightfields & flat test grids.
         public Snowfield(float[,] customHeights, int minX, int minZ)
         {
             IsPractice = false;
@@ -101,19 +108,37 @@ namespace Backcountry
             MaxZ = minZ + (customHeights.GetLength(1) - 1) * Cell;
         }
 
-        // Match the rendered cell's diagonal exactly across the entire open-world heightfield.
+        /// <summary>
+        /// Exact height at a discrete 2 m grid vertex (MinX + i * Cell, MinZ + j * Cell).
+        /// Shared identically by Height() physics interpolation and WorldTerrainStreamer LOD0 meshes.
+        /// </summary>
+        public float GridVertexHeight(int i, int j)
+        {
+            if (heights != null) return heights[i, j];
+            if (world != null) return world.SampleVertexHeight(MinX + i * Cell, MinZ + j * Cell);
+            return -0.37f * (MinZ + j * Cell);
+        }
+
+        // Match the rendered 2 m cell's diagonal (u + v <= 1) exactly across the entire 8.2 x 8.2 km world!
         public float Height(float x, float z)
         {
-            float u = Mathf.Clamp((x - MinX) / Cell, 0, heights.GetLength(0) - 1);
-            float v = Mathf.Clamp((z - MinZ) / Cell, 0, heights.GetLength(1) - 1);
-            int i = Mathf.Min((int)u, heights.GetLength(0) - 2);
-            int j = Mathf.Min((int)v, heights.GetLength(1) - 2);
+            int maxI = (MaxX - MinX) / Cell;
+            int maxJ = (MaxZ - MinZ) / Cell;
+            float u = Mathf.Clamp((x - MinX) / Cell, 0f, maxI);
+            float v = Mathf.Clamp((z - MinZ) / Cell, 0f, maxJ);
+            int i = Mathf.Min((int)u, maxI - 1);
+            int j = Mathf.Min((int)v, maxJ - 1);
             u -= i;
             v -= j;
-            float b = heights[i + 1, j], c = heights[i, j + 1];
-            return u + v <= 1
-                ? heights[i, j] * (1 - u - v) + b * u + c * v
-                : heights[i + 1, j + 1] * (u + v - 1) + b * (1 - v) + c * (1 - u);
+            float b = GridVertexHeight(i + 1, j);
+            float c = GridVertexHeight(i, j + 1);
+            if (u + v <= 1f)
+            {
+                float a = GridVertexHeight(i, j);
+                return a * (1f - u - v) + b * u + c * v;
+            }
+            float d = GridVertexHeight(i + 1, j + 1);
+            return d * (u + v - 1f) + b * (1f - v) + c * (1f - u);
         }
     }
 }

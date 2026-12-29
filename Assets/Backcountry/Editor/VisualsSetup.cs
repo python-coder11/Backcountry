@@ -93,6 +93,18 @@ namespace Backcountry.Editor
             foreach (var p in srgbPaths) ConfigureSrgbTex(p, false);
 
             ConfigureSrgbTex($"{TexDir}/ConiferBranchAlbedo.png", alphaCutout: true);
+
+            // Crisp UI Topographic Ski Trail Map (1024x1024, no mipmap blur)
+            var topoImp = AssetImporter.GetAtPath("Assets/Backcountry/Art/Terrain/WorldTopoMap.png") as TextureImporter;
+            if (topoImp != null)
+            {
+                topoImp.textureType = TextureImporterType.Default;
+                topoImp.sRGBTexture = true;
+                topoImp.mipmapEnabled = false;
+                topoImp.wrapMode = TextureWrapMode.Clamp;
+                topoImp.maxTextureSize = 1024;
+                topoImp.SaveAndReimport();
+            }
         }
 
         static void ConfigureModels()
@@ -196,6 +208,13 @@ namespace Backcountry.Editor
             woodMat.SetFloat("_BaseDrift", 0.0f);
             woodMat.SetFloat("_TriScale", 0.55f);
 
+            var buildMat = CreateOrUpdateMat("AlpineBuilding", "Backcountry/AlpineBuilding", instancing: true);
+            buildMat.SetTexture("_WoodAlbedo", LoadTex($"{TexDir}/WoodSignAlbedo.png"));
+            buildMat.SetTexture("_WoodNormal", LoadTex($"{TexDir}/WoodSignNormal.png"));
+            buildMat.SetTexture("_StoneAlbedo", LoadTex($"{Cc0Dir}/rock_face_03_Albedo.jpg"));
+            buildMat.SetTexture("_StoneNormal", LoadTex($"{Cc0Dir}/rock_face_03_Normal.jpg"));
+            buildMat.SetFloat("_WindowGlow", 2.15f);
+
             var equipMat = CreateOrUpdateMat("EquipmentPBR", "Backcountry/EquipmentPBR");
             equipMat.SetTexture("_ShellDetail", LoadTex($"{TexDir}/ShellDetail.png"));
             equipMat.SetTexture("_FabricNoise", LoadTex($"{Cc0Dir}/fabric_pattern_05_Normal.jpg"));
@@ -219,10 +238,16 @@ namespace Backcountry.Editor
             cfg.coniferSnow = coniferSnowMat;
             cfg.alpineRock = rockMat;
             cfg.alpineWood = woodMat;
+            cfg.alpineBuilding = buildMat;
             cfg.equipmentPbr = equipMat;
             cfg.skiTopsheet = skiTopMat;
             cfg.skiTracks = trackMat;
             cfg.snowSpray = sprayMat;
+            cfg.worldHeightmap = AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Backcountry/Art/Terrain/WorldHeightmap.bytes");
+            cfg.worldMaskmap = AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Backcountry/Art/Terrain/WorldMaskmap.bytes");
+            cfg.worldTrailmap = AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Backcountry/Art/Terrain/WorldTrailmap.bytes");
+            cfg.worldMasterPlan = AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Backcountry/Art/Terrain/WorldMasterPlan.json");
+            cfg.worldTopoMap = LoadTex("Assets/Backcountry/Art/Terrain/WorldTopoMap.png");
             cfg.tetonDem = AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/Backcountry/Art/Terrain/GrandTetonDEM_512.bytes");
 
             cfg.spruceTall = new LodMeshSet {
@@ -269,6 +294,14 @@ namespace Backcountry.Editor
             cfg.alpineSign = LoadMesh("AlpineSign.fbx");
             cfg.alpineShrub = LoadMesh("AlpineShrub.fbx");
             cfg.fallenLog = LoadMesh("FallenLog.fbx");
+
+            cfg.alpineLodge = LoadMesh("Architecture/AlpineLodge.fbx");
+            cfg.alpineChalet = LoadMesh("Architecture/AlpineChalet.fbx");
+            cfg.backcountryCabin = LoadMesh("Architecture/BackcountryCabin.fbx");
+            cfg.liftTerminal = LoadMesh("Architecture/LiftTerminal.fbx");
+            cfg.liftTower = LoadMesh("Architecture/LiftTower.fbx");
+            cfg.trailMapKiosk = LoadMesh("Architecture/TrailMapKiosk.fbx");
+            cfg.maintenanceBarn = LoadMesh("Architecture/MaintenanceBarn.fbx");
 
             cfg.skierRigPrefab = AssetDatabase.LoadAssetAtPath<GameObject>($"{ModDir}/Skier/Skier_Rigged.fbx");
             cfg.freerideSki = LoadMesh("Skier/Ski_Freeride.fbx");
@@ -426,7 +459,7 @@ namespace Backcountry.Editor
             {
                 cam.allowHDR = true;
                 cam.allowMSAA = true;
-                cam.farClipPlane = 14000f;
+                cam.farClipPlane = 26000f;
                 var urpCam = cam.GetUniversalAdditionalCameraData();
                 if (urpCam != null)
                 {
@@ -476,7 +509,7 @@ namespace Backcountry.Editor
                 probe.refreshMode = ReflectionProbeRefreshMode.OnAwake;
                 probe.timeSlicingMode = ReflectionProbeTimeSlicingMode.AllFacesAtOnce;
                 probe.resolution = 256;
-                probe.size = new Vector3(3000f, 1800f, 3000f);
+                probe.size = new Vector3(12000f, 4000f, 12000f);
                 probe.cullingMask = 0; // Skybox-only crisp HDR alpine sky reflections (zero geometry cost!)
                 probe.clearFlags = ReflectionProbeClearFlags.Skybox;
             }

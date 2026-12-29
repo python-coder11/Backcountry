@@ -9,6 +9,7 @@ namespace Backcountry
         public Snowfield Snow { get; }
         public GameObject Root { get; }
         readonly InstancedForest forest;
+        readonly WorldTerrainStreamer terrainStreamer;
 
         public Mountain(Transform parent, Snowfield field, Material propMaterial, VisualsConfig visuals)
         {
@@ -21,25 +22,33 @@ namespace Backcountry
 
             Transform rootT = Root.transform;
             forest = new InstancedForest(field, visuals);
-            var shade = field.IsPractice ? null : forest.BakeCanopyShade(field);
-            const int chunkSize = 120;
 
-            // Build chunked, frustum-culled PBR snow & granite terrain meshes
-            for (int z0 = field.MinZ; z0 < field.MaxZ; z0 += chunkSize)
+            if (field.IsOpenWorld)
             {
-                int z1 = Mathf.Min(z0 + chunkSize, field.MaxZ);
-                for (int x0 = field.MinX; x0 < field.MaxX; x0 += chunkSize)
+                // Seamless quadtree multi-LOD terrain streaming for the 8.2 km x 8.2 km massif!
+                terrainStreamer = new WorldTerrainStreamer(rootT, field, terrainMat);
+                terrainStreamer.Warmup(new Vector3(0f, field.Height(0f, 0f), 0f), 225f);
+                forest.WarmupStreaming(new Vector3(0f, field.Height(0f, 0f), 0f));
+            }
+            else
+            {
+                const int chunkSize = 120;
+                for (int z0 = field.MinZ; z0 < field.MaxZ; z0 += chunkSize)
                 {
-                    int x1 = Mathf.Min(x0 + chunkSize, field.MaxX);
-                    BuildTerrainChunk(rootT, terrainMat, field, shade, x0, x1, z0, z1);
+                    int z1 = Mathf.Min(z0 + chunkSize, field.MaxZ);
+                    for (int x0 = field.MinX; x0 < field.MaxX; x0 += chunkSize)
+                    {
+                        int x1 = Mathf.Min(x0 + chunkSize, field.MaxX);
+                        BuildPracticeChunk(rootT, terrainMat, field, x0, x1, z0, z1);
+                    }
                 }
             }
 
-            // Build clean piste boundary markers along main boulevard, narrow forest trail & practice lanes
+            // Build piste boundary markers along classic Juniper Boulevard, Timberline Cut & practice lanes
             BuildMarkers(rootT, propMaterial, field);
         }
 
-        static void BuildTerrainChunk(Transform parent, Material material, Snowfield field, float[,] shade,
+        static void BuildPracticeChunk(Transform parent, Material material, Snowfield field,
             int x0, int x1, int z0, int z1)
         {
             int nx = (x1 - x0) / Cell + 1;
@@ -52,7 +61,6 @@ namespace Backcountry
             var tris = new int[(nx - 1) * (nz - 1) * 6];
 
             int idx = 0;
-            float minNormalY = 1f;
             for (int j = 0; j < nz; j++)
             {
                 int z = z0 + j * Cell;
@@ -60,19 +68,14 @@ namespace Backcountry
                 {
                     int x = x0 + i * Cell;
                     verts[idx] = new Vector3(x, field.Height(x, z), z);
-                    // Compute smooth seamless normals directly from the global heightfield so chunk borders NEVER show seams!
-                    var n = field.Normal(x, z);
-                    normals[idx] = n;
-                    if (n.y < minNormalY) minNormalY = n.y;
+                    normals[idx] = field.Normal(x, z);
                     var zone = field.ZoneDataAt(x, z);
-                    float canopy = shade == null ? 0f : shade[(x - field.MinX) / Cell, (z - field.MinZ) / Cell];
-                    uvs[idx] = new Vector3(zone.trailCross, zone.trailAlong, canopy);
+                    uvs[idx] = new Vector3(zone.trailCross, zone.trailAlong, 0f);
                     colors[idx] = new Color(zone.groomedWeight, zone.iceWeight, zone.rockWeight, zone.snowVariation);
                     idx++;
                 }
             }
 
-            // Preserve the exact cell diagonal used by Snowfield.Height for 100% visual/physics alignment!
             int tri = 0;
             for (int j = 0; j < nz - 1; j++)
             for (int i = 0; i < nx - 1; i++)
@@ -81,7 +84,6 @@ namespace Backcountry
                 int br = bl + 1;
                 int tl = bl + nx;
                 int tr = tl + 1;
-                // Diagonal from br to tl matches u + v <= 1 in Snowfield.Height
                 tris[tri++] = bl; tris[tri++] = tl; tris[tri++] = br;
                 tris[tri++] = br; tris[tri++] = tl; tris[tri++] = tr;
             }
@@ -100,10 +102,7 @@ namespace Backcountry
             obj.GetComponent<MeshFilter>().sharedMesh = mesh;
             var renderer = obj.GetComponent<MeshRenderer>();
             renderer.sharedMaterial = material;
-            // Only steep cirque walls & ridges (slope > ~26 deg) can cast terrain self-shadows onto snow bowls;
-            // disabling shadow casting on gentle snow chunks cuts terrain shadow draw calls & tris by ~45%!
-            bool steepChunk = !field.IsPractice && minNormalY < 0.895f;
-            renderer.shadowCastingMode = steepChunk ? ShadowCastingMode.On : ShadowCastingMode.Off;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
         }
 
         void BuildMarkers(Transform parent, Material material, Snowfield field)
@@ -123,12 +122,10 @@ namespace Backcountry
                         }
                         else if (step % 80 == 0 || step % 80 == 40)
                         {
-                            // Clean alpine piste poles framing the main groomed boulevard
                             Marker(flags, Trail(step + 12) + 15.8f * side, step + 12, side, false);
                         }
                     }
 
-                    // Subtle trail-edge guide poles along the narrower forested trail ("Timberline Cut")
                     if (!field.IsPractice && step >= 240 && step <= 1040 && step % 80 == 0)
                     {
                         float fx = TerrainBlueprint.ForestTrailX(step + 24);
@@ -138,7 +135,6 @@ namespace Backcountry
 
                     if (field.IsPractice)
                     {
-                        // Ten-metre calibration marks give the open lab lanes a speed reference.
                         for (int j = step; j < step + 40; j += 10)
                         {
                             for (int side = -1; side <= 1; side += 2)
@@ -172,14 +168,25 @@ namespace Backcountry
             }
             else
             {
-                // Clean blue-square alpine timberline trail marker top band
                 mesh.Tube(p + up * (h - 0.36f), p + up * (h - 0.04f), .038f, .034f, bandCol, 6);
             }
         }
 
-        public IObstacleField Obstacles => forest;
+        public void WarmupStreaming(Vector3 focusPos, float shadowDist = 225f)
+        {
+            terrainStreamer?.Warmup(focusPos, shadowDist);
+            forest.WarmupStreaming(focusPos);
+        }
 
+        public void UpdateStreaming(Vector3 focusPos, float shadowDist)
+        {
+            terrainStreamer?.Update(focusPos, shadowDist, maxBuildsPerFrame: 3);
+            forest.UpdateStreaming(focusPos, maxCellsPerFrame: 3);
+        }
+
+        public IObstacleField Obstacles => forest;
         public InstancedForest Forest => forest;
+        public int ActiveTerrainChunks => terrainStreamer != null ? terrainStreamer.ActiveDrawChunks : 0;
 
         public bool HitTree(Vector3 from, Vector3 to) => forest.HitObstacle(from, to);
 
@@ -187,5 +194,11 @@ namespace Backcountry
 
         public void RenderForest(Camera cam, float lodBias, float shadowDistance = 225f, bool lod1Shadows = true)
             => forest.Render(cam, lodBias, shadowDistance, lod1Shadows);
+
+        public void Dispose()
+        {
+            terrainStreamer?.Dispose();
+            forest?.Dispose();
+        }
     }
 }

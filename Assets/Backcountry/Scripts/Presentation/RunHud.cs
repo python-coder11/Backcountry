@@ -245,16 +245,19 @@ namespace Backcountry
                 // Top-center restrained alpine compass tape
                 DrawCompass(w, run.CompassHeading);
 
-                // Minimal alpine location + elevation badge
-                Box(28, 22, 248, 56, Ink);
-                Box(28, 22, 3, 56, Amber);
-                int elevM = Mathf.RoundToInt(3120f + motor.Position.y);
+                // Minimal alpine location + elevation + run telemetry badge
+                Box(28, 22, 288, 58, Ink);
+                Box(28, 22, 3, 58, Amber);
+                int elevM = Mathf.RoundToInt(WorldData.ElevDatum + motor.Position.y);
                 string modeTag = motor.Mode == TraversalMode.OnFoot ? "FOOT" : motor.Mode == TraversalMode.SkiTouring ? "TOUR" : "SKI";
+                string distTag = run.StartIndex < 0 && run.RunDistanceMeters > 25f
+                    ? $"  •  {run.RunDistanceMeters * 0.001f:F1} KM  (-{Mathf.RoundToInt(run.RunVerticalDropMeters)} M)"
+                    : $"  •  {(run.FirstPerson ? "1ST" : "3RD")}";
                 string sub = run.StartIndex < 0
-                    ? $"{modeTag}  •  {elevM:N0} M  •  {(run.FirstPerson ? "1ST" : "3RD")}"
+                    ? $"{modeTag}  •  {elevM:N0} M{distTag}"
                     : $"PHYSICS LAB  /  {run.StartIndex + 1:00}";
-                Text(42, 27, 224, 18, sub, 11, Ice);
-                Text(42, 44, 224, 26, run.CourseName, 19, Color.white);
+                Text(42, 27, 266, 18, sub, 11, Ice);
+                Text(42, 46, 266, 26, run.CourseName, 18, Color.white);
 
                 // Clean minimal speed readout
                 float sx = run.Lab.Open ? 28 : w - 186, sy = h - 108;
@@ -272,7 +275,7 @@ namespace Backcountry
                     Box(left, h - 110, 3, 84, Ice);
                     Text(left + 16, h - 103, 550, 24, "W / RT  Push off, pole & tuck      A D / Stick  Carve      S / LT  Brake", 14, Color.white);
                     Text(left + 16, h - 77, 550, 20, "Space  Jump    B  Touring Skins    E  Bootpack    C  Camera    H  Hide HUD", 13, Ice);
-                    Text(left + 16, h - 54, 550, 18, "Esc  Pause & Mountain Map    1–6  Quick Spawns    Right Drag  Free Look", 12, Muted, TextAnchor.MiddleLeft, bold: false);
+                    Text(left + 16, h - 54, 550, 18, "Esc  Pause   M  8.2 km Trail Map   1–9, 0  Quick Drops   Right Drag  Free Look", 12, Muted, TextAnchor.MiddleLeft, bold: false);
                 }
             }
 
@@ -322,7 +325,7 @@ namespace Backcountry
                 string ssaoTag = q != null && q.EffectiveSsao ? "SSAO" : "NoAO";
                 Text(42, 189, 348, 18, $"Preset {q?.Preset}  •  Scale {effScale:F0}%  •  {ssaoTag}  •  {adaptTag}", 11, Ice);
                 Text(42, 208, 348, 18, $"Draws {perf.drawCalls}   Tris {perf.triangles / 1000f:F0}K   Mem {perf.totalUsedMemoryMb:F0} MB   GC {perf.gcAllocCount}", 11, Muted);
-                Text(42, 227, 348, 18, $"Forest L0/L1/L2 {fs.lod0}/{fs.lod1}/{fs.lod2}   Rocks {fs.rocks}   Bias {q?.LodBias:F2}", 11, Muted);
+                Text(42, 227, 348, 18, $"L0/1/2 {fs.lod0}/{fs.lod1}/{fs.lod2}  R {fs.rocks}  Chk {fs.chunks}  Bldg {fs.bldgs}", 11, Muted);
 
                 Box(42, 249, 348, 1, Hairline);
                 Text(42, 255, 348, 19, $"PHYS  •  {motor.Surface} / {(motor.Grounded ? motor.Mode.ToString() : "Air")}", 12, Ice);

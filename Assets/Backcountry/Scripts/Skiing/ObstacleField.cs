@@ -9,7 +9,9 @@ namespace Backcountry
         TreeTrunk = 1,
         Rock = 2,
         FallenLog = 3,
-        SignPost = 4
+        SignPost = 4,
+        Building = 5,
+        LiftTower = 6
     }
 
     /// <summary>

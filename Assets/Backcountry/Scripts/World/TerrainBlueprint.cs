@@ -2,7 +2,11 @@ using UnityEngine;
 
 namespace Backcountry
 {
-    public enum MountainZone { Summit, GroomedMain, ForestTrail, PowderBowl, TreeGlades, MogulField, BackcountryRidge, ValleyBase }
+    public enum MountainZone
+    {
+        Summit, GroomedMain, ForestTrail, PowderBowl, TreeGlades, MogulField, BackcountryRidge, ValleyBase,
+        AlpinePeak, GlacierBowl, SilverhornResort, CedarForest, TerrainPark, BaseVillage, BackcountryPeak
+    }
 
     public struct TerrainZoneData
     {
@@ -15,42 +19,60 @@ namespace Backcountry
         public float forestDensity;
         public float trailCross;
         public float trailAlong;
+        public byte trailId;
+        public byte regionId;
+        public bool isVillagePlaza;
+        public bool isTerrainPark;
     }
 
     public readonly struct MountainSpawn
     {
         public readonly string name;
         public readonly float x, z, heading;
-        public MountainSpawn(string name, float x, float z, float heading = 0)
+        public readonly string tag;
+        public readonly string description;
+
+        public MountainSpawn(string name, float x, float z, float heading = 0f, string tag = "", string description = "")
         {
             this.name = name;
             this.x = x;
             this.z = z;
             this.heading = heading;
+            this.tag = tag;
+            this.description = description;
         }
     }
 
     /// <summary>
-    /// Reusable alpine mountain terrain generator & zone mask toolset.
-    /// Combines ridged multifractal mountain relief, glacial cirque bowl sculpting,
-    /// thermal talus + hydraulic gully erosion, spline-carved trails, mogul fields,
-    /// and a 16-bit DEM heightmap import path for future large-scale mountains.
+    /// Open-world alpine mountain zone evaluator, spawn catalog, and 16-bit DEM utility.
+    /// Integrates the 8.2 km x 8.2 km Juniper–Cascade Alpine Range (WorldData) while preserving
+    /// exact classic Juniper Boulevard / Timberline Cut / West Bowl / Bumps Alley regression parity!
     /// </summary>
     public static class TerrainBlueprint
     {
+        // Indices 0..5 preserve exact v0.6 spawns for automated verification, Scenic, EnvQA, LodQA & Bench parity.
+        // Indices 6..13 unlock all major new peaks, bowls, forest mountain, terrain park, backcountry & base village!
         public static readonly MountainSpawn[] Spawns = {
-            new("Summit", 0f, 0f, 0f),
-            new("West Bowl", -118f, 185f, 16f),
-            new("Timberline Cut", ForestTrailX(355f), 355f, 12f),
-            new("Spruce Glades", 118f, 255f, -6f),
-            new("Bumps Alley", -74f, 835f, 6f),
-            new("Valley Base", 0f, 1245f, 180f)
+            new("Juniper Ridge",       0f,      0f,     0f,   "GROOMED  •  CENTRAL SPINE",       "Classic Juniper Boulevard drop-in continuing 5+ km past Mid-Mountain Lodge to Base Village."),
+            new("West Cirque Bowl",   -118f,    185f,   16f,  "DEEP POWDER  •  CIRQUE BOWL",     "Open glacial cirque filled with untouched wind-drifted powder snow beside Juniper Boulevard."),
+            new("Timberline Cut",     ForestTrailX(355f), 355f, 12f, "NARROW TRAIL  •  FORESTED","Winding blue trail carved straight through dense snow-draped old-growth spruce."),
+            new("Spruce Glades",       118f,    255f,  -6f,   "TREE SKIING  •  OFF-PISTE",       "Naturally spaced evergreen glades for agile off-piste tree turns."),
+            new("Bumps Alley",        -74f,     835f,   6f,   "MOGULS  •  TECHNICAL",            "Rhythmic steep mogul face testing knee absorption and quick edge changes."),
+            new("Mid-Mountain Lodge",  0f,      1245f,  180f, "CROSSROADS  •  TOURING & HUB",    "Juniper Mid-Mountain hub facing uphill — tour up or ski 4 km down to Juniper Base Village."),
+            new("Mount Juniper Summit",0f,     -740f,   36f,  "MAIN SUMMIT  •  6.2 KM DESCENT",  "True 3,605 m central summit launching a 1,630 m vertical peak-to-village flagship run."),
+            new("Glacier Horn Summit",-1520f,  -880f,   18f,  "ALPINE PEAK  •  7.1 KM DESCENT",  "Highest 3,730 m exposed alpine horn above Glacier Cirque, Thunderhead Bowl & Grand Cascade."),
+            new("Silverhorn Peak",     2450f,  -240f,  -6f,   "EAST RESORT  •  5.9 KM DESCENT",  "Secondary resort mountain across Timber Creek Gorge with Sun Bowl & wide carving cruisers."),
+            new("Cedar Crest Glades",  1480f,   1380f, -10f,  "FOREST MOUNTAIN  •  GLADES",      "Heavily forested mid-mountain hub packed with long technical glades & winding forest runs."),
+            new("Northwind Spire",    -2660f,   620f,   14f,  "BACKCOUNTRY PEAK  •  6.7 KM",     "Wild remote backcountry peak above Ghost Basin, alpine huts & Pine Hollow Valley."),
+            new("Sunridge Overlook",  -960f,    2180f,  22f,  "SCENIC RIDGE  •  PANORAMA",       "Sweeping 3 km scenic ridge connecting Cascade Park east with Sunridge Bowl west."),
+            new("Cascade Terrain Park",440f,    2460f,  0f,   "FREESTYLE  •  JUMPS & ROLLERS",   "Dedicated freestyle snow park with 3 progression tabletop kickers, rollers & halfpipe gully."),
+            new("Juniper Base Village",120f,    5060f,  180f, "BASE VILLAGE  •  1,975 M VALLEY", "Main timber-and-stone alpine base village, gondolas, lodges & spacious valley run-out.")
         };
 
-        // Main groomed boulevard centerline — kept identical to v0.2 Snowfield.Trail for regression parity.
+        // Main groomed boulevard centerline — kept identical to v0.2–v0.6 for regression parity.
         public static float MainTrailX(float z) => 13f * Mathf.Sin(z * .011f) + 5f * Mathf.Sin(z * .027f);
 
-        // Winding narrow forested trail ("Timberline Cut") branching east off the main run and rejoining near the valley.
+        // Winding narrow forested trail ("Timberline Cut") branching east off the main run.
         public static float ForestTrailX(float z)
         {
             float t = Mathf.Clamp01((z - 210f) / 890f);
@@ -75,9 +97,10 @@ namespace Backcountry
 
         public static float MainTrailMask(float x, float z)
         {
+            if (z < -40f || z > 1360f) return 0f;
             float width = z > 1060f ? Mathf.Lerp(17f, 34f, Smooth(1060f, 1340f, z)) : 16.5f;
             float d = Mathf.Abs(x - MainTrailX(z));
-            return 1f - Smooth(width - 2.5f, width + 11f, d);
+            return (1f - Smooth(width - 2.5f, width + 11f, d)) * Smooth(-40f, 0f, z) * (1f - Smooth(1310f, 1360f, z));
         }
 
         public static float PowderBowlMask(float x, float z)
@@ -88,13 +111,7 @@ namespace Backcountry
             return 1f - Smooth(0.55f, 1.12f, r);
         }
 
-        public static float MogulFieldMask(float x, float z)
-        {
-            float mx = (x + 76f) / 56f;
-            float mz = (z - 920f) / 185f;
-            float r = Mathf.Sqrt(mx * mx + mz * mz);
-            return (1f - Smooth(0.52f, 1.05f, r)) * (1f - MainTrailMask(x, z));
-        }
+        public static float MogulFieldMask(float x, float z) => WorldData.EvaluateMogulMask(x, z);
 
         public static float TreeGladesMask(float x, float z)
         {
@@ -135,52 +152,7 @@ namespace Backcountry
         }
 
         /// <summary>
-        /// Build an interconnected open-world alpine massif heightfield with glacial cirque bowl,
-        /// natural gradient changes, erosion gullies, sculpted groomed boulevard, forest cut,
-        /// mogul field, and backcountry summit/east ridges.
-        /// </summary>
-        public static float[,] GenerateJuniperMassif(int minX, int maxX, int minZ, int maxZ, int cell)
-        {
-            int nx = (maxX - minX) / cell + 1;
-            int nz = (maxZ - minZ) / cell + 1;
-            var h = new float[nx, nz];
-
-            for (int i = 0; i < nx; i++)
-            for (int j = 0; j < nz; j++)
-            {
-                float x = minX + i * cell;
-                float z = minZ + j * cell;
-                h[i, j] = EvaluateBaseHeight(x, z);
-            }
-
-            // Apply light thermal talus & hydraulic smoothing passes away from the main regression centerline
-            // so ridges sharpen and valleys carve natural drainage gullies without altering centerline parity.
-            ApplyAlpineErosion(h, minX, minZ, cell, iterations: 4);
-
-            // Stamp crisp moguls & subtle groomed micro-rolls after erosion so features remain well-defined.
-            for (int i = 0; i < nx; i++)
-            for (int j = 0; j < nz; j++)
-            {
-                float x = minX + i * cell;
-                float z = minZ + j * cell;
-                float mogulW = MogulFieldMask(x, z);
-                if (mogulW > 0.001f)
-                {
-                    // Natural irregular rhythmic mogul bumps + rolling terrain swells
-                    float warp = (Mathf.PerlinNoise(x * 0.055f + 12f, z * 0.055f + 7f) - 0.5f) * 2.4f;
-                    float m1 = Mathf.Sin((x + warp) * 0.62f) * Mathf.Cos((z + warp * 0.8f) * 0.52f);
-                    float m2 = Mathf.Sin((x - warp * 0.6f) * 0.34f + 1.1f) * Mathf.Sin(z * 0.28f);
-                    float roll = 1.95f * Mathf.Sin((z - 720f) * 0.048f);
-                    h[i, j] += mogulW * (roll + 0.82f * m1 + 0.48f * m2);
-                }
-            }
-
-            return h;
-        }
-
-        /// <summary>
-        /// Reusable real-world 16-bit DEM heightmap importer for future mountain regions.
-        /// Normalizes a 16-bit elevation grid onto the engine's metric coordinate system.
+        /// Reusable real-world 16-bit DEM heightmap importer for external mountain datasets.
         /// </summary>
         public static float[,] FromDemHeightmap(ushort[,] dem, float minElevationMeters, float maxElevationMeters)
         {
@@ -194,159 +166,66 @@ namespace Backcountry
             return h;
         }
 
-        static float EvaluateBaseHeight(float x, float z)
+        public static TerrainZoneData EvaluateWorldZone(WorldData world, float x, float z, float slopeNormalY)
         {
-            // Base spine descent: preserves Juniper Ridge's ~467 m vertical drop over 1,280 m along Z
-            // while adding natural alpine pitch transitions (summit crest, mid bench, steep cruiser, valley floor).
-            float baseDrop = -0.37f * z;
-            // Gentle pitch modulation along the mountain (still averages ~-0.37 across 0..1280)
-            float pitchWaves = 4.2f * Mathf.Sin(z * 0.0095f) - 5.2f * Mathf.Sin(z * 0.014f) + 2.3f * Mathf.Sin(z * 0.044f);
-            // Natural wide alpine valley runout floor past z=1260 so players glide smoothly into an open meadow
-            float valleyFloor = z > 1250f ? 0.26f * Mathf.Pow(Mathf.Min(z - 1250f, 260f), 1.04f) : 0f;
+            world.SampleMasks(x, z, out float groomedW, out float forestD, out float rockW, out byte flags);
+            world.SampleTrailData(x, z, out float tCross, out float tAlong, out byte trailId, out byte regionId);
 
-            // North summit knoll rising above the start (z < -25) for uphill ski-touring & bootpacking!
-            float northPeak = 0f;
-            if (z < -10f)
-            {
-                float nz = Smooth(-10f, -155f, z);
-                float ridge = RidgedFbm(x * 0.0045f, z * 0.0045f, 4, 210f);
-                northPeak = nz * (24f + 54f * ridge);
-            }
-
-            // Centerline regression safety envelope: within |x - MainTrailX(z)| < 18, keep cross-slope balanced
-            // so an unsteered straight descent from (0, 0) stays within |x| < 12 and reaches z >= 1280 cleanly.
-            float trailDist = Mathf.Abs(x - MainTrailX(z));
-            float mainW = MainTrailMask(x, z);
-            float forestW = ForestTrailMask(x, z);
-            float bowlW = PowderBowlMask(x, z);
-            float corridorMask = Smooth(14f, 38f, trailDist);
-
-            // Large-scale alpine massif ribs, ridges & cirque amphitheater walls
-            float macroRidge = RidgedFbm(x * 0.0028f + 4.1f, z * 0.0024f + 2.7f, 4, 15f);
-            float medTerrain = Fbm(x * 0.0095f + 17f, z * 0.0085f + 9f, 4, 41f);
-            float microDrift = Mathf.PerlinNoise(x * 0.072f + 90f, z * 0.064f + 13f) * 0.95f;
-
-            // West Cirque Bowl: dramatic concave glacial amphitheater ringed by sculpted rocky west ridge
-            float westWall = 0f;
-            if (x < -15f)
-            {
-                float wx = Mathf.Max(0f, -x - 18f);
-                float bowlScoop = -14f * bowlW;
-                // Sculpted alpine ridge with craggy rock shoulders rather than an abrupt sheer grey wall
-                float crag = RidgedFbm(x * 0.009f + 2.1f, z * 0.008f + 5.7f, 4, 311f);
-                float rimRise = Mathf.Pow(Mathf.Max(0f, -x - 195f) / 210f, 1.45f) * (58f + 78f * macroRidge + 34f * crag);
-                float gentleBank = wx * (0.048f + 0.14f * medTerrain);
-                westWall = (gentleBank + bowlScoop + rimRise) * corridorMask;
-            }
-
-            // East Spruce Glades & Backcountry East Ridge/Saddle: rolling undulating glades rising to a skiable ridge
-            float eastFlank = 0f;
-            if (x > 15f)
-            {
-                float ex = Mathf.Max(0f, x - 18f);
-                // Undulating glades up to x~220, a scenic backcountry ridge crest around x~310, dipping into east saddle!
-                float ridgeArch = Mathf.Exp(-Mathf.Pow((x - 315f) / 135f, 2f)) * (48f + 46f * macroRidge);
-                float farWall = Mathf.Pow(Mathf.Max(0f, x - 370f) / 160f, 1.55f) * (82f + 60f * macroRidge);
-                float gentleSlope = ex * (0.048f + 0.14f * medTerrain);
-                eastFlank = (gentleSlope + ridgeArch + farWall) * corridorMask;
-            }
-
-            // Flatten & bench the narrow forested trail ("Timberline Cut") gently into the east hillside
-            float trailCarve = forestW > 0.01f ? -forestW * 2.4f : 0f;
-
-            // Subtle natural cross-roll on main trail (matches v0.2 feel without pushing unsteered skier off-line)
-            float subtleMainWave = 0.34f * Mathf.Sin(x * 0.13f + z * 0.059f);
-            float offPisteDetail = (1f - Mathf.Max(mainW, forestW)) * (microDrift + medTerrain * 4.2f);
-
-            return baseDrop + pitchWaves + valleyFloor + northPeak + westWall + eastFlank
-                 + trailCarve + subtleMainWave + offPisteDetail;
-        }
-
-        static void ApplyAlpineErosion(float[,] h, int minX, int minZ, int cell, int iterations)
-        {
-            int nx = h.GetLength(0);
-            int nz = h.GetLength(1);
-            var temp = new float[nx, nz];
-            float talusLimit = cell * 1.08f; // ~47 deg rocky talus repose angle
-
-            for (int it = 0; it < iterations; it++)
-            {
-                for (int i = 1; i < nx - 1; i++)
-                for (int j = 1; j < nz - 1; j++)
-                {
-                    float x = minX + i * cell;
-                    float z = minZ + j * cell;
-                    // Preserve crisp groomed main corridor untouched during thermal talus passes
-                    if (Mathf.Abs(x - MainTrailX(z)) < 18f)
-                    {
-                        temp[i, j] = h[i, j];
-                        continue;
-                    }
-                    float c = h[i, j];
-                    float avg = 0.25f * (h[i - 1, j] + h[i + 1, j] + h[i, j - 1] + h[i, j + 1]);
-                    float maxDiff = Mathf.Max(
-                        Mathf.Max(Mathf.Abs(c - h[i - 1, j]), Mathf.Abs(c - h[i + 1, j])),
-                        Mathf.Max(Mathf.Abs(c - h[i, j - 1]), Mathf.Abs(c - h[i, j + 1])));
-                    // Smooth talus aprons below cliffs while preserving sharp crests
-                    float relax = maxDiff > talusLimit ? 0.32f : 0.10f;
-                    temp[i, j] = Mathf.Lerp(c, avg, relax);
-                }
-                for (int i = 1; i < nx - 1; i++)
-                for (int j = 1; j < nz - 1; j++)
-                    h[i, j] = temp[i, j];
-            }
-        }
-
-        public static TerrainZoneData EvaluateZone(float x, float z, float slopeNormalY)
-        {
-            float mainW = MainTrailMask(x, z);
-            float forestW = ForestTrailMask(x, z);
-            float bowlW = PowderBowlMask(x, z);
-            float mogulW = MogulFieldMask(x, z);
+            // Preserve exact crisp classic Juniper Boulevard & Timberline Cut masks in the central upper corridor
+            float classicMain = MainTrailMask(x, z);
+            float classicForest = ForestTrailMask(x, z);
+            float classicBowl = PowderBowlMask(x, z);
+            float mogulW = WorldData.EvaluateMogulMask(x, z);
             float gladesW = TreeGladesMask(x, z);
 
-            float groomedW = Mathf.Clamp01(Mathf.Max(mainW, forestW));
-            // Wind-scoured exposed hardpack/ice patches on high wind-exposed crests & narrow ridge shoulders
+            if (classicMain > 0.01f || classicForest > 0.01f)
+            {
+                groomedW = Mathf.Max(groomedW, Mathf.Max(classicMain, classicForest));
+                if (classicMain >= classicForest && classicMain > 0.25f)
+                {
+                    tCross = x - MainTrailX(z);
+                    tAlong = z;
+                }
+                else if (classicForest > 0.25f)
+                {
+                    tCross = x - ForestTrailX(z);
+                    tAlong = z;
+                }
+            }
+
+            bool isVillage = flags >= 224;
+            bool isPark = flags >= 192 && flags < 224;
+            bool isBowl = flags >= 128 && flags < 192;
+            bool isWindIce = flags >= 64 && flags < 128;
+
             float windNoise = Mathf.PerlinNoise(x * 0.025f + 77f, z * 0.021f + 33f);
-            float iceW = (1f - groomedW) * Smooth(0.76f, 0.90f, windNoise) * (1f - bowlW * 0.85f);
-            if (z < -35f) iceW = Mathf.Max(iceW, 0.28f * Smooth(0.55f, 0.85f, windNoise));
+            float iceW = isWindIce ? Mathf.Clamp01(0.45f + 0.45f * Smooth(0.55f, 0.85f, windNoise)) : 0f;
+            if (!isBowl && !isVillage && groomedW < 0.2f)
+                iceW = Mathf.Max(iceW, (1f - groomedW) * Smooth(0.78f, 0.92f, windNoise) * (1f - classicBowl * 0.85f));
 
-            // Exposed alpine granite rock weight on steep cirque headwalls, high west rim & rocky outcrops
-            float rockNoise = Mathf.PerlinNoise(x * 0.032f + 13f, z * 0.029f + 61f);
-            float rimRock = Smooth(-210f, -310f, x) * Smooth(0.35f, 0.72f, rockNoise);
             float steepRock = Smooth(0.81f, 0.62f, slopeNormalY);
-            float rockW = Mathf.Clamp01(Mathf.Max(rimRock, steepRock) * (1f - groomedW * 0.92f));
-
-            // Forest density map: dense old-growth bordering trails, open glades in Spruce Glades,
-            // zero trees on groomed pistes, open powder bowl, mogul field, or rocky alpine cliffs above treeline.
-            float clump = Fbm(x * 0.014f + 5.2f, z * 0.014f + 11.4f, 3, 73f);
-            float clearing = Smooth(0.32f, 0.68f, clump);
-            float treeline = Smooth(-140f, 30f, z) * (1f - Smooth(0.35f, 0.65f, rockW));
-            float openBowlClear = 1f - Smooth(0.10f, 0.45f, bowlW);
-            float mogulClear = 1f - Smooth(0.15f, 0.55f, mogulW);
-            float trailClear = 1f - Smooth(0.05f, 0.35f, groomedW);
-            float gladeSpacing = Mathf.Lerp(1f, 0.72f, gladesW); // Lush yet cleanly skiable tree glades!
-            float forestDensity = Mathf.Clamp01(clearing * treeline * openBowlClear * mogulClear * trailClear * gladeSpacing);
-
-            // Nearest groomed trail UVs so corduroy ribs curve seamlessly along both Main Boulevard & Timberline Cut
-            float trailCross = x - MainTrailX(z);
-            float trailAlong = z;
-            if (forestW > mainW)
-                trailCross = x - ForestTrailX(z);
+            rockW = Mathf.Clamp01(Mathf.Max(rockW, steepRock) * (1f - groomedW * 0.92f) * (isVillage ? 0f : 1f));
 
             Surface surface = Surface.Powder;
-            if (groomedW > 0.45f) surface = Surface.Groomed;
+            if (groomedW > 0.42f || isVillage || isPark) surface = Surface.Groomed;
             else if (iceW > 0.48f) surface = Surface.Ice;
-            else if (mogulW > 0.45f) surface = Surface.Groomed; // Firm packed snow on mogul bumps
+            else if (mogulW > 0.42f) surface = Surface.Groomed;
 
             MountainZone zone = MountainZone.BackcountryRidge;
-            if (z < 45f && Mathf.Abs(x) < 60f) zone = MountainZone.Summit;
-            else if (z > 1180f && Mathf.Abs(x) < 120f) zone = MountainZone.ValleyBase;
-            else if (mainW > 0.45f) zone = MountainZone.GroomedMain;
-            else if (forestW > 0.45f) zone = MountainZone.ForestTrail;
+            if (isVillage) zone = MountainZone.BaseVillage;
+            else if (isPark) zone = MountainZone.TerrainPark;
+            else if (z < 45f && z > -55f && Mathf.Abs(x) < 60f) zone = MountainZone.Summit;
+            else if (z > 1180f && z < 1460f && Mathf.Abs(x) < 130f) zone = MountainZone.ValleyBase;
+            else if (classicMain > 0.45f) zone = MountainZone.GroomedMain;
+            else if (classicForest > 0.45f) zone = MountainZone.ForestTrail;
             else if (mogulW > 0.40f) zone = MountainZone.MogulField;
-            else if (bowlW > 0.35f) zone = MountainZone.PowderBowl;
+            else if (classicBowl > 0.35f) zone = MountainZone.PowderBowl;
             else if (gladesW > 0.35f) zone = MountainZone.TreeGlades;
+            else if (isBowl) zone = MountainZone.GlacierBowl;
+            else if (regionId >= 1 && regionId <= 6) zone = regionId == 3 ? MountainZone.BackcountryPeak : (regionId == 5 ? MountainZone.CedarForest : MountainZone.AlpinePeak);
+            else if (regionId >= 7 && regionId <= 16) zone = MountainZone.PowderBowl;
+            else if (groomedW > 0.42f) zone = x > 1600f ? MountainZone.SilverhornResort : MountainZone.GroomedMain;
+            else if (forestD > 0.35f) zone = x > 1100f && x < 1900f ? MountainZone.CedarForest : MountainZone.TreeGlades;
 
             return new TerrainZoneData {
                 zone = zone,
@@ -355,10 +234,37 @@ namespace Backcountry
                 iceWeight = iceW,
                 rockWeight = rockW,
                 snowVariation = Mathf.PerlinNoise(x * 0.052f + 31f, z * 0.088f + 17f),
-                forestDensity = forestDensity,
-                trailCross = trailCross,
-                trailAlong = trailAlong
+                forestDensity = forestD,
+                trailCross = tCross,
+                trailAlong = tAlong,
+                trailId = trailId,
+                regionId = regionId,
+                isVillagePlaza = isVillage,
+                isTerrainPark = isPark
             };
+        }
+
+        public static string FormatLocationLabel(WorldData world, in TerrainZoneData data)
+        {
+            if (world != null && data.trailId > 0)
+            {
+                var tr = world.GetTrail(data.trailId);
+                if (tr != null)
+                {
+                    string sym = tr.difficulty switch {
+                        0 => "●",
+                        1 => "■",
+                        2 => "◆",
+                        3 => "◆◆",
+                        4 => "★",
+                        _ => "▲"
+                    };
+                    return $"{sym} {tr.name}";
+                }
+            }
+            if (world != null && data.regionId > 0)
+                return world.GetRegionName(data.regionId);
+            return ZoneDisplayName(data.zone);
         }
 
         public static string ZoneDisplayName(MountainZone zone) => zone switch
@@ -369,7 +275,14 @@ namespace Backcountry
             MountainZone.PowderBowl => "West Cirque Bowl",
             MountainZone.TreeGlades => "Spruce Glades",
             MountainZone.MogulField => "Bumps Alley",
-            MountainZone.ValleyBase => "Alpine Valley",
+            MountainZone.ValleyBase => "Mid-Mountain Crossroads",
+            MountainZone.AlpinePeak => "High Alpine Peak",
+            MountainZone.GlacierBowl => "Alpine Bowl",
+            MountainZone.SilverhornResort => "Silverhorn Resort",
+            MountainZone.CedarForest => "Cedar Crest Forest",
+            MountainZone.TerrainPark => "Terrain Park",
+            MountainZone.BaseVillage => "Alpine Base Village",
+            MountainZone.BackcountryPeak => "Northwind Backcountry",
             _ => "Backcountry Ridge"
         };
     }

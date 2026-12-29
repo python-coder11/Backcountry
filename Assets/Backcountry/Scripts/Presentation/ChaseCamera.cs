@@ -16,18 +16,17 @@ namespace Backcountry
         public ChaseCamera(Camera camera) => this.camera = camera;
 
         /// <summary>
-        /// Live cinematic sweeping camera over sunlit Juniper Summit, snow-draped conifers,
-        /// and the blazing Grand Teton panorama for the Main Menu!
+        /// Live cinematic sweeping camera over sunlit Mount Juniper Ridge, snow-draped conifers,
+        /// alpine bowls, mid-mountain lodge, distant base valley, and the Grand Teton panorama!
         /// </summary>
         public void FollowMenu(ISnow field, float time)
         {
-            // Gentle sweeping alpine crane arc above the upper ridge looking downrange toward the blazing sun!
-            float sway = Mathf.Sin(time * 0.14f);
-            float driftZ = Mathf.Cos(time * 0.10f) * 14f;
-            Vector3 eye = new Vector3(-24f + sway * 18f, 0f, -18f + driftZ);
-            eye.y = field.Height(eye.x, eye.z) + 11.5f + Mathf.Sin(time * 0.19f) * 1.4f;
+            float sway = Mathf.Sin(time * 0.13f);
+            float driftZ = Mathf.Cos(time * 0.09f) * 18f;
+            Vector3 eye = new Vector3(-28f + sway * 24f, 0f, -24f + driftZ);
+            eye.y = field.Height(eye.x, eye.z) + 14.5f + Mathf.Sin(time * 0.18f) * 1.6f;
 
-            Vector3 target = new Vector3(14f + sway * 10f, field.Height(14f, 160f) + 49f, 160f);
+            Vector3 target = new Vector3(18f + sway * 16f, field.Height(18f, 220f) + 52f, 220f);
             camera.fieldOfView = Mathf.Lerp(camera.fieldOfView, 52f, Time.unscaledDeltaTime * 3f);
             camera.transform.SetPositionAndRotation(eye, Quaternion.LookRotation((target - eye).normalized, Vector3.up));
         }
