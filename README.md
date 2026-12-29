@@ -1,6 +1,6 @@
 # Backcountry
 
-Backcountry is a first-person skiing game for Apple Silicon Macs, built in Unity 6 URP. The Juniper–Cascade range has **60 named runs across 135.2 km of trails**, 21 drop points, six peaks, ten bowls and two terrain parks within an 8.2 × 8.2 km open world.
+Backcountry is a first-person skiing and alpine exploration game for Apple Silicon Macs, built in Unity 6 URP. Set across a once-famous mountain destination gradually being reclaimed by winter and evergreens ([Abandoned Resort Master Plan](Documentation/AbandonedResortMasterPlan.md)), the Juniper–Cascade range features **60 named runs across 134.7 km**, **1,959 m of playable vertical relief** (`3,720 m → 1,758 m`), 21 drop points, six peaks, ten sculpted bowls, and two terrain parks within an 8.2 × 8.2 km open world. Only 10% of the trail network is flat green terrain — 90% delivers steep headwalls, banked cruisers, technical glades, mogul faces, and alpine couloirs.
 
 Press **M → Back Valleys**. Start at **Glacier Backside** to ski northwest behind the summit, follow Lost Creek into the woods and finish in Pine Hollow. For a blue run on the opposite side of the range, take **North Star** behind Silverhorn and follow Fox Run toward East Fork. The lift lines are scenery. Use the map to change starting points or climb back up with skins.
 
@@ -84,7 +84,8 @@ Press **T** to enter the test area, **]** to select Moderate, and **F2** to open
 
 Close the project in the editor before using batch mode. With a logged-in graphical Mac session:
 
-- `Tools/unity.sh verify` runs all 38 Edit Mode and 8 Play Mode tests, builds the strict arm64 Mac player, plays the 10-frame scripted smoke run + Physics Lab trace check, and assembles [Captures/review.jpg](Captures/review.jpg).
+- `Tools/unity.sh verify` runs all 39 Edit Mode and 8 Play Mode tests, builds the strict arm64 Mac player, plays the 10-frame scripted smoke run + Physics Lab trace check, and assembles [Captures/review.jpg](Captures/review.jpg).
+- `Tools/unity.sh goldrun [w] [h] [preset]` runs the permanent 3–5+ minute Gold-Standard first-person benchmark descent from Mount Juniper Summit (`3,637 m`) down Upper Juniper Express, Juniper Boulevard, Juniper Junction, and Cascade Gorge toward Juniper Base (`1,758 m`), saving chronological screenshots under `Captures/GoldRun/` alongside slope distribution and frame-pacing metrics.
 - `Tools/unity.sh perfbench <w> <h> <preset> [-backcountryUncapped] [-backcountrySaveFrames]` runs the permanent 6-route matched FreeExplore standalone Metal benchmark (ridge high-speed, Spruce Glades, Glacier Cirque bowl, Bumps Alley moguls, summit descent, ridge chase) with per-subsystem CPU/GPU/streaming/GC/draw/triangle CSV summaries under `Captures/PerfBench/`.
 - `Tools/unity.sh endurance <minutes> <w> <h> <preset>` runs a continuous multi-route sustained endurance benchmark (e.g., 30 minutes) logging per-minute pacing, active CPU/GPU ms, streaming ceilings, memory, GC, and Adaptive stability to `Captures/Endurance/`.
 - `Tools/unity.sh worldqa` runs a 20-frame tour of the trail map, peaks, bowls, junctions, terrain park, glades, base areas, lift corridor, aerial overview and both back valleys.

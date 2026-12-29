@@ -220,54 +220,60 @@ def load_teton_micro_geology(gx, gz):
 # ==============================================================================
 
 PEAKS = [
-    {"id": "glacier_horn", "name": "Glacier Horn", "role": "Alpine Peak", "x": -1550.0, "z": -920.0, "targetY": 540.0,
-     "desc": "Highest exposed alpine summit with jagged granite arêtes and sweeping glacial bowls."},
-    {"id": "mount_juniper", "name": "Mount Juniper", "role": "Main Summit", "x": 0.0, "z": -760.0, "targetY": 420.0,
-     "desc": "Central resort summit commanding 360° panoramas and flagship summit-to-base descents."},
-    {"id": "northwind_spire", "name": "Northwind Spire", "role": "Remote Backcountry Peak", "x": -2680.0, "z": 580.0, "targetY": 350.0,
-     "desc": "Wild undeveloped western backcountry peak dropping into Ghost Basin and Pine Hollow."},
-    {"id": "silverhorn_peak", "name": "Silverhorn Peak", "role": "Secondary Resort Peak", "x": 2450.0, "z": -280.0, "targetY": 300.0,
-     "desc": "Eastern twin resort summit across Timber Creek Gorge with Sun Bowl and wide cruisers."},
-    {"id": "cedar_crest", "name": "Cedar Crest", "role": "Forest Mountain", "x": 1480.0, "z": 1350.0, "targetY": -145.0,
-     "desc": "Broad, heavily forested mid-mountain hub famous for spaced old-growth glades and winding cuts."},
-    {"id": "sunridge_spine", "name": "Sunridge Overlook", "role": "Scenic Ridge Region", "x": -980.0, "z": 2150.0, "targetY": -250.0,
-     "desc": "Sweeping 3 km scenic ridgeline linking Juniper Valley with Sunridge Bowl and Hidden Pines."},
+    {"id": "glacier_horn", "name": "Glacier Horn", "role": "Alpine Peak", "x": -1550.0, "z": -920.0, "targetY": 555.0,
+     "desc": "Highest exposed alpine summit with jagged granite arêtes, steep cirque headwalls, and sweeping glacial bowls."},
+    {"id": "mount_juniper", "name": "Mount Juniper", "role": "Main Summit", "x": 0.0, "z": -760.0, "targetY": 485.0,
+     "desc": "Central abandoned-resort summit commanding panoramic views and dramatic summit-to-valley descents."},
+    {"id": "northwind_spire", "name": "Northwind Spire", "role": "Remote Backcountry Peak", "x": -2680.0, "z": 580.0, "targetY": 430.0,
+     "desc": "Wild untouched western backcountry peak plunging into Ghost Basin and Pine Hollow."},
+    {"id": "silverhorn_peak", "name": "Silverhorn Peak", "role": "Secondary Resort Peak", "x": 2450.0, "z": -280.0, "targetY": 385.0,
+     "desc": "Eastern twin alpine peak across Timber Creek Gorge with steep bowls, granite ribs, and rolling ridge drops."},
+    {"id": "cedar_crest", "name": "Cedar Crest", "role": "Forest Mountain", "x": 1480.0, "z": 1350.0, "targetY": -95.0,
+     "desc": "Broad, steep-flanked forested mountain packed with reclaimed old-growth glades, gullies, and winding chutes."},
+    {"id": "sunridge_spine", "name": "Sunridge Overlook", "role": "Scenic Ridge & Observatory Site", "x": -980.0, "z": 2150.0, "targetY": -190.0,
+     "desc": "Commanding 3 km scenic ridgeline (future Observatory site) plunging into Juniper Valley and Sunridge Bowl."},
 ]
 
+# Ten architecturally distinct glacial bowls across 4 geological archetypes:
+#  - cirque_chute: steep concave headwall + asymmetric rock entry ribs + narrowed throat
+#  - open_basin: sweeping high-alpine powder amphitheater with diagonal wind spines
+#  - ribbed_freeride: granite buttresses splitting steep parallel fall-line chutes
+#  - subalpine_cauldron: sheltered treeline powder pocket funneling into technical glades
 BOWLS = [
-    # (name, cx, cz, rx, rz, angle_deg, scoop_m, region_name)
-    ("West Cirque Bowl",       -155.0,  405.0, 220.0, 340.0,  10.0, 26.0, "West Cirque"),
-    ("Glacier Cirque Bowl",   -1420.0, -140.0, 480.0, 490.0, -14.0, 62.0, "Glacier Horn"),
-    ("Thunderhead Bowl",       -780.0, -240.0, 410.0, 430.0,  16.0, 52.0, "Skyline Ridge"),
-    ("Avalanche Basin",       -1960.0,  460.0, 460.0, 480.0, -24.0, 58.0, "Avalanche Basin"),
-    ("Sentinel North Bowl",     480.0, -260.0, 420.0, 440.0,  22.0, 48.0, "Mount Juniper"),
-    ("Silverhorn Main Bowl",   2380.0,  420.0, 490.0, 520.0,  -8.0, 56.0, "Silverhorn Peak"),
-    ("Sun Bowl",               3020.0, 1180.0, 470.0, 520.0,  18.0, 52.0, "Silverhorn East"),
-    ("Timberline Amphitheater", 980.0,  680.0, 340.0, 380.0,  10.0, 36.0, "Timber Creek"),
-    ("Ghost Basin",           -2860.0, 1380.0, 520.0, 560.0, -16.0, 64.0, "Ghost Basin"),
-    ("Sunridge Powder Bowl",  -1380.0, 2760.0, 420.0, 490.0, -20.0, 46.0, "Sunridge Backside"),
+    # (name, cx, cz, rx, rz, angle_deg, scoop_m, region_name, archetype)
+    ("West Cirque Bowl",       -155.0,  405.0, 225.0, 345.0,  10.0, 34.0, "West Cirque",       "subalpine_cauldron"),
+    ("Glacier Cirque Bowl",   -1420.0, -140.0, 500.0, 510.0, -14.0, 82.0, "Glacier Horn",      "cirque_chute"),
+    ("Thunderhead Bowl",       -780.0, -240.0, 430.0, 450.0,  16.0, 64.0, "Skyline Ridge",     "open_basin"),
+    ("Avalanche Basin",       -1960.0,  460.0, 470.0, 490.0, -24.0, 74.0, "Avalanche Basin",   "ribbed_freeride"),
+    ("Sentinel North Bowl",     480.0, -260.0, 430.0, 450.0,  22.0, 64.0, "Mount Juniper",     "ribbed_freeride"),
+    ("Silverhorn Main Bowl",   2380.0,  420.0, 500.0, 530.0,  -8.0, 68.0, "Silverhorn Peak",   "open_basin"),
+    ("Sun Bowl",               3020.0, 1180.0, 480.0, 520.0,  18.0, 62.0, "Silverhorn East",   "subalpine_cauldron"),
+    ("Timberline Amphitheater", 980.0,  680.0, 355.0, 395.0,  10.0, 48.0, "Timber Creek",      "subalpine_cauldron"),
+    ("Ghost Basin",           -2860.0, 1380.0, 530.0, 570.0, -16.0, 84.0, "Ghost Basin",       "cirque_chute"),
+    ("Sunridge Powder Bowl",  -1380.0, 2760.0, 440.0, 500.0, -20.0, 60.0, "Sunridge Backside", "subalpine_cauldron"),
 ]
 
-# The two backsides turn away from the common south slope. These shared control
-# points define both the glacial trough (x, z, elevation) and the home run.
+# The two back valleys drop dramatically through glacial bench steps into deep U-shaped valleys:
+# Upper Backside (20-30 deg) -> Mid Canyon (15-21 deg) -> Brisk Forest Return (10-15 deg, zero flats!).
 WEST_FORK = [
-    (-1520, -880, 607), (-1780, -1120, 485), (-2040, -1330, 388),
-    (-2360, -1390, 309), (-2730, -1290, 213), (-3150, -1110, 108),
-    (-3440, -805, 10), (-3540, -370, -94), (-3450, 70, -187),
-    (-3540, 565, -301), (-3690, 1120, -421), (-3640, 1510, -499),
-    (-3460, 1930, -562), (-3190, 2310, -665), (-3000, 2890, -787),
-    (-2790, 3440, -899), (-2370, 3940, -997), (-2140, 4540, -1067),
+    (-1520, -880, 550), (-1780, -1120, 442), (-2040, -1330, 336),
+    (-2360, -1390, 228), (-2730, -1290, 114), (-3150, -1110, -12),
+    (-3440, -805, -130), (-3540, -370, -256), (-3450, 70, -376),
+    (-3540, 565, -498), (-3690, 1120, -616), (-3640, 1510, -688),
+    (-3460, 1930, -752), (-3190, 2310, -864), (-3000, 2890, -1012),
+    (-2790, 3440, -1142), (-2370, 3940, -1258), (-2140, 4540, -1368),
 ]
 EAST_FORK = [
-    (2450, -240, 392), (2540, -565, 301), (2680, -805, 219),
-    (2950, -950, 138), (3270, -885, 63), (3540, -565, -40),
-    (3640, -150, -131), (3530, 365, -253), (3630, 860, -362),
-    (3760, 1260, -441), (3680, 1800, -545), (3460, 2190, -629),
-    (3470, 2610, -705), (3320, 3090, -778), (3010, 3560, -853),
-    (2640, 3900, -936), (2270, 4380, -995),
+    (2450, -240, 395), (2540, -565, 298), (2680, -805, 206),
+    (2950, -950, 110), (3270, -885, 2), (3540, -565, -116),
+    (3640, -150, -234), (3530, 365, -356), (3630, 860, -472),
+    (3760, 1260, -560), (3680, 1800, -650), (3460, 2190, -714),
+    (3470, 2610, -818), (3320, 3090, -936), (3010, 3560, -1056),
+    (2640, 3900, -1166), (2270, 4380, -1278),
 ]
 
-# Named interconnected ski trails
+# Named interconnected ski trails (60 runs — Jackson Hole / Revelstoke inspired distribution:
+# ~10% gentle Green cruisers & run-outs, ~90% engaging Blue / Black / Double-Black / Park terrain!)
 # Format: (name, difficulty, width_m, region, control_points[(x, z)...])
 # difficulty: 0=Green, 1=Blue, 2=Black, 3=DoubleBlack, 4=Park
 def build_trail_definitions():
@@ -281,80 +287,81 @@ def build_trail_definitions():
     west = [(x, z) for x, z, _ in WEST_FORK]
     east = [(x, z) for x, z, _ in EAST_FORK]
     return [
-        # --- MOUNT JUNIPER CORE & FLAGSHIP CENTRAL SPINE (14 trails) ---
+        # --- MOUNT JUNIPER GOLD-STANDARD CORRIDOR & CENTRAL MASSIF (14 trails) ---
         ("Juniper Boulevard",      1, 20.0, "Mount Juniper",   jb_pts),
         ("Timberline Cut",         1, 13.0, "Mount Juniper",   tc_pts),
-        ("Upper Juniper Express",  1, 24.0, "Mount Juniper",   [(0, -740), (54, -620), (158, -478), (136, -365), (32, -234), (-42, -108), (0, 20)]),
-        ("Sentinel Face",          2, 22.0, "Mount Juniper",   [(54, -620), (255, -536), (378, -336), (535, -128), (493, 126), (350, 355), (310, 620), (185, 1080), (95, 1370)]),
+        ("Upper Juniper Express",  1, 22.0, "Mount Juniper",   [(0, -740), (54, -620), (158, -478), (136, -365), (32, -234), (-42, -108), (0, 20)]),
+        ("Sentinel Face",          2, 20.0, "Mount Juniper",   [(54, -620), (255, -536), (378, -336), (535, -128), (493, 126), (350, 355), (310, 620), (185, 1080), (95, 1370)]),
         ("Sentinel Spire Line",    3, 15.0, "Mount Juniper",   [(-30, -750), (-250, -540), (-360, -220), (-280, 120), (-155, 420), (-220, 860), (-75, 1310)]),
-        ("Mid-Mountain Bypass",    0, 28.0, "Juniper Valley",  [(95, 1385), (290, 1560), (410, 1860), (290, 2180), (140, 2500)]),
-        ("Cascade Highway",        1, 28.0, "Juniper Valley",  [(15, 1350), (-85, 1700), (65, 2120), (180, 2560), (75, 3060), (210, 3580), (110, 4140), (165, 4660), (120, 5140)]),
-        ("Juniper Parkway",        0, 34.0, "Juniper Valley",  [(110, 1395), (360, 1660), (620, 2080), (680, 2600), (590, 3180), (480, 3780), (330, 4380), (210, 4880), (125, 5140)]),
+        ("Cascade Headwall",       1, 22.0, "Juniper Valley",  [(95, 1385), (275, 1570), (365, 1870), (265, 2190), (165, 2500)]),
+        ("Cascade Highway",        1, 24.0, "Juniper Valley",  [(15, 1350), (-115, 1710), (75, 2130), (195, 2560), (65, 3060), (235, 3580), (125, 4140), (180, 4660), (120, 5140)]),
+        ("Juniper Parkway",        0, 28.0, "Juniper Valley",  [(110, 1395), (390, 1690), (650, 2120), (710, 2640), (610, 3220), (470, 3820), (310, 4420), (200, 4880), (125, 5140)]),
         ("Bumps Alley",            2, 22.0, "Mount Juniper",   [(-76, 730), (-82, 860), (-74, 990), (-58, 1140), (-18, 1340)]),
-        ("Cascade Bumps",          2, 22.0, "Juniper Valley",  [(-85, 1700), (-100, 1820), (-96, 1985), (-127, 2220), (-225, 2440), (-165, 2880), (-95, 3340), (45, 3780)]),
-        ("Easy Street",            0, 32.0, "Juniper Base",    [(110, 4140), (-160, 4360), (-290, 4660), (-120, 4960), (95, 5150)]),
-        ("Meadow Green",          0, 36.0, "Juniper Base",    [(330, 4380), (460, 4660), (380, 4960), (165, 5150)]),
-        ("Base Boulevard",         0, 36.0, "Juniper Base",    [(-95, 3340), (-310, 3700), (-440, 4160), (-370, 4640), (-135, 5010), (95, 5150)]),
-        ("Lower River Run",        0, 32.0, "Lower Valley",    [(120, 5160), (40, 5420), (-240, 5620), (-640, 5740)]),
+        ("Cascade Bumps",          2, 19.0, "Juniper Valley",  [(-420, 2080), (-395, 2420), (-320, 2780), (-235, 3160), (-145, 3540), (40, 3920)]),
+        ("Easy Street",            0, 26.0, "Juniper Base",    [(-520, 3920), (-410, 4280), (-260, 4620), (-95, 4940), (95, 5150)]),
+        ("Cedar South Plunge",     1, 21.0, "Juniper Base",    [(920, 3580), (740, 3960), (540, 4340), (340, 4740), (165, 5150)]),
+        ("Sunridge Gorge",         1, 22.0, "Juniper Valley",  [(-680, 2940), (-540, 3380), (-420, 3880), (-310, 4380), (-125, 4880), (95, 5150)]),
+        ("Village Canyon Drop",    1, 20.0, "Juniper Base",    [(-620, 4120), (-430, 4460), (-220, 4780), (15, 5020), (120, 5160)]),
 
         # --- GLACIER HORN & HIGH-ALPINE SKYLINE (9 trails) ---
-        ("Glacier Traverse",       1, 22.0, "Glacier Horn",    [(-1520, -880), (-1330, -752), (-1060, -665), (-835, -472), (-620, -440), (-485, -308), (-395, -85), (-410, 120)]),
+        ("Glacier Traverse",       1, 20.0, "Glacier Horn",    [(-1520, -880), (-1330, -752), (-1060, -665), (-835, -472), (-620, -440), (-485, -308), (-395, -85), (-410, 120)]),
         ("Glacier Horn Couloir",   3, 15.0, "Glacier Horn",    [(-1520, -880), (-1480, -740), (-1520, -555), (-1460, -395), (-1400, -220), (-1445, 60), (-1330, 310), (-1170, 630), (-1070, 1040), (-890, 1310), (-780, 1620)]),
         ("Headwall Chute",         3, 15.0, "Glacier Horn",    [(-1330, -752), (-1245, -515), (-1190, -240), (-1040, -20), (-1010, 305), (-828, 566), (-720, 880), (-540, 1160), (-70, 1320)]),
-        ("Thunderhead Direct",     2, 24.0, "Skyline Ridge",   [(-835, -472), (-791, -260), (-713, -130), (-730, 82), (-576, 338), (-490, 520), (-290, 920), (-70, 1320)]),
-        ("Glacier Drop",           2, 22.0, "Glacier Horn",    [(-1400, -220), (-1250, 35), (-1148, 310), (-985, 548), (-952, 895), (-820, 1220), (-780, 1620)]),
-        ("West Shoulder",          1, 22.0, "West Cirque",     [(-340, -260), (-410, 120), (-340, 540), (-250, 960), (-105, 1345)]),
+        ("Thunderhead Direct",     2, 22.0, "Skyline Ridge",   [(-835, -472), (-791, -260), (-713, -130), (-730, 82), (-576, 338), (-490, 520), (-290, 920), (-70, 1320)]),
+        ("Glacier Drop",           2, 20.0, "Glacier Horn",    [(-1400, -220), (-1250, 35), (-1148, 310), (-985, 548), (-952, 895), (-820, 1220), (-780, 1620)]),
+        ("West Shoulder",          1, 20.0, "West Cirque",     [(-340, -260), (-410, 120), (-340, 540), (-250, 960), (-105, 1345)]),
         ("Avalanche Chute",        3, 16.0, "Avalanche Basin", [(-1520, -880), (-1620, -580), (-1710, -333), (-1760, -110), (-1790, 95), (-1900, 275), (-1960, 640), (-1840, 1220), (-1660, 1820), (-1480, 2460)]),
         ("Devil's Notch",          3, 14.0, "Glacier Horn",    [(-1320, -800), (-1120, -460), (-940, -80), (-790, 340), (-610, 820), (-380, 1260)]),
-        ("Alpine Promenade",       1, 24.0, "Skyline Ridge",   [(-780, 1620), (-520, 1740), (-228, 1820), (-96, 1985), (65, 2120)]),
+        ("Alpine Promenade",       1, 22.0, "Skyline Ridge",   [(-780, 1620), (-520, 1740), (-228, 1820), (-96, 1985), (65, 2120)]),
 
-        # --- SUNRIDGE SPINE & WEST-CENTRAL INTERCONNECTS (6 trails) ---
-        ("Sunridge Traverse",      0, 24.0, "Sunridge Ridge",  [(-780, 1620), (-895, 1830), (-820, 2100), (-876, 2440), (-940, 2740), (-850, 3180), (-760, 3580)]),
-        ("Eagle Ridge Run",        1, 24.0, "Sunridge Ridge",  [(-990, 2220), (-740, 2500), (-510, 2880), (-350, 3320), (-195, 3800), (45, 4240), (140, 4680)]),
-        ("Sunridge Drop",          2, 22.0, "Sunridge Ridge",  [(-990, 2360), (-1240, 2680), (-1440, 3080), (-1580, 3540), (-1840, 3960), (-2110, 4250), (-2140, 4540)]),
-        ("Eagle Plunge",           2, 18.0, "Sunridge Ridge",  [(-850, 3180), (-620, 3500), (-470, 3880), (-365, 4280), (-230, 4740), (-95, 5040)]),
-        ("Meadow Loop",            0, 28.0, "Lower Valley",    [(-760, 3580), (-680, 4020), (-520, 4480), (-290, 4880), (-95, 5040)]),
-        ("Hollow Creek Return",    0, 30.0, "Pine Hollow",     [(-2140, 4540), (-1720, 4780), (-1240, 4980), (-720, 5120), (-240, 5160), (95, 5150)]),
+        # --- SUNRIDGE SPINE & OBSERVATORY INTERCONNECTS (6 trails) ---
+        ("Sunridge Ridge Line",    1, 22.0, "Sunridge Ridge",  [(-985, 2226), (-955, 2620), (-920, 3060), (-815, 3520), (-640, 4020), (-390, 4560)]),
+        ("Eagle Ridge Run",        1, 22.0, "Sunridge Ridge",  [(-990, 2220), (-740, 2500), (-510, 2880), (-350, 3320), (-195, 3800), (45, 4240), (140, 4680)]),
+        ("Sunridge Drop",          2, 20.0, "Sunridge Ridge",  [(-990, 2360), (-1240, 2680), (-1440, 3080), (-1580, 3540), (-1840, 3960), (-2110, 4250), (-2140, 4540)]),
+        ("Eagle Plunge",           2, 18.0, "Sunridge Ridge",  [(-920, 3140), (-680, 3480), (-510, 3860), (-375, 4260), (-230, 4720), (-95, 5040)]),
+        ("Meadow Loop",            0, 24.0, "Lower Valley",    [(-480, 3480), (-420, 3920), (-340, 4380), (-210, 4780), (-95, 5040)]),
+        ("Pine Ridge Plunge",      2, 18.0, "Pine Hollow",     [(-1420, 3360), (-1620, 3700), (-1810, 4040), (-1980, 4340), (-2140, 4540)]),
 
         # --- CEDAR CREST FOREST MOUNTAIN & TIMBER CREEK (8 trails) ---
-        ("Timber Creek Trail",     1, 22.0, "Timber Creek",    [(255, -536), (490, -476), (580, -360), (620, -195), (735, -18), (875, 156), (1010, 660), (1020, 1180), (910, 1760), (810, 2420), (700, 3120), (560, 3840), (360, 4500), (195, 4960)]),
-        ("Spruce Winding",         1, 18.0, "Cedar Crest",     [(1480, 1380), (1510, 1540), (1430, 1690), (1455, 1880), (1320, 2080), (1270, 2250), (1160, 2380), (1185, 2540), (1060, 2750), (1050, 2900), (860, 3460), (610, 4020), (360, 4500)]),
-        ("Cedar Promenade",        1, 20.0, "Cedar Crest",     [(1490, 1420), (1650, 1820), (1560, 2300), (1390, 2820), (1210, 3380), (970, 3960), (690, 4480), (380, 4880), (185, 5140)]),
+        ("Timber Creek Trail",     1, 20.0, "Timber Creek",    [(255, -536), (490, -476), (580, -360), (620, -195), (735, -18), (875, 156), (1010, 660), (1020, 1180), (910, 1760), (810, 2420), (700, 3120), (560, 3840), (360, 4500), (195, 4960)]),
+        ("Spruce Winding",         1, 17.0, "Cedar Crest",     [(1480, 1380), (1510, 1540), (1430, 1690), (1455, 1880), (1320, 2080), (1270, 2250), (1160, 2380), (1185, 2540), (1060, 2750), (1050, 2900), (860, 3460), (610, 4020), (360, 4500)]),
+        ("Cedar Promenade",        1, 19.0, "Cedar Crest",     [(1490, 1420), (1650, 1820), (1560, 2300), (1390, 2820), (1210, 3380), (970, 3960), (690, 4480), (380, 4880), (185, 5140)]),
         ("Cedar Chutes",           2, 16.0, "Cedar Crest",     [(1480, 1380), (1330, 1740), (1120, 2140), (920, 2580), (740, 3080)]),
-        ("Dark Timber Cut",        2, 15.0, "Cedar Crest",     [(1650, 1820), (1770, 2190), (1660, 2480), (1720, 2670), (1605, 2950), (1560, 3300), (1460, 3820), (1190, 4320)]),
-        ("Ridgeway Traverse",      1, 22.0, "Timber Creek",    [(1480, 1380), (1585, 1540), (1795, 1670), (1950, 1780), (2135, 1940)]),
-        ("Mid-Mountain Flyer",     1, 22.0, "Juniper Valley",  [(110, 1395), (460, 1800), (770, 2260), (860, 2800), (690, 3380), (440, 3980)]),
-        ("Pine Meadow Cruise",     0, 28.0, "Lower Valley",    [(970, 3960), (1190, 4320), (1020, 4680), (620, 4950), (210, 5140)]),
+        ("Dark Timber Cut",        2, 15.0, "Cedar Crest",     [(1520, 2480), (1620, 2780), (1560, 3140), (1460, 3540), (1310, 3960), (1080, 4380)]),
+        ("Ridgeway Traverse",      1, 20.0, "Timber Creek",    [(1480, 1380), (1585, 1540), (1795, 1670), (1950, 1780), (2135, 1940)]),
+        ("Mid-Mountain Flyer",     1, 20.0, "Juniper Valley",  [(110, 1395), (460, 1800), (770, 2260), (860, 2800), (690, 3380), (440, 3980)]),
+        ("Cedar Lower Glades",     1, 21.0, "Cedar Crest",     [(1260, 3320), (1140, 3760), (960, 4220), (640, 4680), (210, 5140)]),
 
         # --- SILVERHORN PEAK (SECONDARY RESORT MOUNTAIN) (9 trails) ---
-        ("Silverline Express",     1, 26.0, "Silverhorn Peak", [(2450, -240), (2380, -65), (2300, 166), (2330, 330), (2480, 562), (2450, 810), (2290, 1040), (2240, 1280), (2140, 1930), (2210, 2580), (2290, 3260), (2340, 3880), (2260, 4380)]),
+        ("Silverline Express",     1, 24.0, "Silverhorn Peak", [(2450, -240), (2380, -65), (2300, 166), (2330, 330), (2480, 562), (2450, 810), (2290, 1040), (2240, 1280), (2140, 1930), (2210, 2580), (2290, 3260), (2340, 3880), (2260, 4380)]),
         ("Silverhorn Cornice",     3, 15.0, "Silverhorn Peak", [(2420, -260), (2120, 80), (1920, 520), (1850, 1020), (1920, 1520), (2125, 1935)]),
-        ("Silverhorn Pitch",       2, 22.0, "Silverhorn Peak", [(2490, -230), (2680, 220), (2740, 740), (2570, 1300), (2350, 1780), (2160, 1940)]),
-        ("Sun Bowl Cruiser",       1, 28.0, "Silverhorn East", [(2680, 220), (3020, 700), (3120, 1260), (2960, 1860), (2690, 2440), (2460, 3060), (2390, 3700), (2270, 4380)]),
-        ("Gold Rush",              1, 26.0, "Silverhorn Peak", [(2150, 1945), (2510, 2280), (2740, 2780), (2760, 3360), (2580, 3940), (2280, 4390)]),
-        ("Granite Wall",           2, 18.0, "Silverhorn East", [(3120, 1260), (3290, 1800), (3220, 2400), (3010, 3000), (2810, 3600), (2560, 4100), (2290, 4390)]),
-        ("East Ridge Bumps",       2, 22.0, "Silverhorn Peak", [(2120, 1945), (1910, 2300), (1810, 2720), (1840, 3180), (1960, 3680), (2140, 4140), (2245, 4390)]),
-        ("Silver Valley Way",      0, 30.0, "Silverhorn Base", [(2580, 3940), (2760, 4220), (2610, 4470), (2270, 4405)]),
-        ("Creek Valley Connector", 0, 32.0, "Lower Valley",    [(2250, 4400), (1820, 4590), (1380, 4780), (920, 4950), (480, 5080), (165, 5150)]),
+        ("Silverhorn Pitch",       2, 20.0, "Silverhorn Peak", [(2490, -230), (2680, 220), (2740, 740), (2570, 1300), (2350, 1780), (2160, 1940)]),
+        ("Sun Bowl Cruiser",       1, 24.0, "Silverhorn East", [(2680, 220), (3020, 700), (3120, 1260), (2960, 1860), (2690, 2440), (2460, 3060), (2390, 3700), (2270, 4380)]),
+        ("Gold Rush",              1, 22.0, "Silverhorn Peak", [(2460, 1780), (2660, 2260), (2840, 2780), (2820, 3360), (2610, 3940), (2280, 4390)]),
+        ("Granite Wall",           2, 18.0, "Silverhorn East", [(3120, 1260), (3320, 1800), (3280, 2420), (3120, 3020), (2910, 3600), (2620, 4100), (2290, 4390)]),
+        ("East Ridge Bumps",       2, 20.0, "Silverhorn Peak", [(1960, 1980), (1760, 2360), (1680, 2780), (1740, 3220), (1910, 3700), (2110, 4140), (2245, 4390)]),
+        ("Silver Valley Way",      0, 25.0, "Silverhorn Base", [(2720, 3620), (2680, 3960), (2510, 4260), (2270, 4405)]),
+        ("Timber Gorge Drop",      1, 22.0, "Timber Creek",    [(1420, 3460), (1240, 3880), (1040, 4320), (740, 4740), (380, 5040), (165, 5150)]),
 
         # --- FREESTYLE TERRAIN PARK LINES & JUNCTION CONNECTORS (2 trails) ---
-        ("Cascade Park Line",      4, 34.0, "Cascade Park",    [(420, 2440), (455, 2700), (440, 2980), (415, 3260), (350, 3680), (255, 4160)]),
-        ("Spruce Run",              1, 24.0, "Silverhorn Park", [(2030, 2580), (2005, 2900), (2045, 3260), (2150, 3780), (2245, 4360)]),
+        ("Cascade Park Line",      4, 30.0, "Cascade Park",    [(420, 2440), (455, 2700), (440, 2980), (415, 3280)]),
+        ("Spruce Run",             1, 22.0, "Silverhorn Park", [(2030, 2580), (2005, 2900), (2045, 3260), (2150, 3780), (2245, 4360)]),
 
-        # West-facing chutes and sheltered return through the Northwind woods.
-        ("Behind the Horn", 2, 22, "Hidden Fork", west[:6]),
-        ("Lost Creek", 1, 23, "Hidden Fork", west[5:13]),
-        ("Pine Hollow Way", 0, 27, "Pine Hollow", west[12:]),
-        ("Ghost Trees", 2, 17, "Hidden Fork", [(-2660, 620), (-2890, 736), (-3070, 950), (-3300, 1130), (-3510, 1350), (-3640, 1510)]),
-        ("Raven's Wing", 3, 14, "Hidden Fork", [(-2660, 620), (-2860, 660), (-3070, 480), (-3260, 320), (-3540, 565)]),
-        ("Hollow Express", 1, 21, "Pine Hollow", [(-2660, 620), (-2550, 990), (-2620, 1400), (-2470, 1780), (-2430, 2270), (-2610, 2700), (-2590, 3210), (-2370, 3940)]),
-        ("Lynx Traverse", 1, 19, "Pine Hollow", [(-1480, 2460), (-1690, 2740), (-1850, 3160), (-2130, 3600), (-2370, 3940)]),
-        # A north-facing bowl below Silverhorn wraps east around the granite divide.
-        ("North Star", 1, 25, "East Fork", east[:6]),
-        ("Fox Run", 1, 20, "East Fork", east[5:12]),
-        ("East Fork Return", 0, 28, "East Fork", east[11:]),
-        ("Bluebird Chute", 3, 16, "East Fork", [(2970, 180), (3160, 311), (3330, 520), (3460, 650), (3630, 860)]),
-        ("High Divide", 2, 18, "Silverhorn East", [(2970, 180), (3000, 450), (3020, 700)]),
+        # --- WEST BACK VALLEY (HIDDEN FORK -> PINE HOLLOW) ---
+        ("Behind the Horn",        2, 20.0, "Hidden Fork",     west[:6]),
+        ("Lost Creek",             1, 21.0, "Hidden Fork",     west[5:13]),
+        ("Pine Hollow Way",        0, 24.0, "Pine Hollow",     west[12:]),
+        ("Ghost Trees",            2, 17.0, "Hidden Fork",     [(-2660, 620), (-2890, 736), (-3070, 950), (-3300, 1130), (-3510, 1350), (-3640, 1510)]),
+        ("Raven's Wing",           3, 14.0, "Hidden Fork",     [(-2660, 620), (-2860, 660), (-3070, 480), (-3260, 320), (-3540, 565)]),
+        ("Hollow Express",         1, 20.0, "Pine Hollow",     [(-2660, 620), (-2550, 990), (-2620, 1400), (-2470, 1780), (-2430, 2270), (-2610, 2700), (-2590, 3210), (-2370, 3940)]),
+        ("Lynx Traverse",          1, 18.0, "Pine Hollow",     [(-1480, 2460), (-1690, 2740), (-1850, 3160), (-2130, 3600), (-2370, 3940)]),
+
+        # --- EAST BACK VALLEY (NORTH STAR -> EAST FORK -> SILVERHORN BASE) ---
+        ("North Star",             1, 22.0, "East Fork",       east[:6]),
+        ("Fox Run",                1, 19.0, "East Fork",       east[5:12]),
+        ("East Fork Return",       0, 24.0, "East Fork",       east[11:]),
+        ("Bluebird Chute",         3, 16.0, "East Fork",       [(2970, 180), (3160, 311), (3330, 520), (3460, 650), (3630, 860)]),
+        ("High Divide",            2, 18.0, "Silverhorn East", [(2970, 180), (3000, 450), (3020, 700)]),
     ]
 
 
@@ -434,47 +441,44 @@ SPAWNS = [
 
 def generate_macro_heightfield(gx, gz):
     """Build one geographically coherent 8.2 km x 8.2 km alpine massif from interconnected
-    mountain ridges radiating into three continuous downhill glacial drainage valleys."""
-    print("  [1/6] Building macro ridge-and-valley tectonic skeleton...")
+    mountain ridges radiating into deep U-shaped stepped glacial valleys."""
+    print("  [1/6] Building high-relief stepped glacial ridge-and-valley tectonic skeleton...")
 
-    # --- A. Continuous North-to-South Valley Floor Datum ---
-    # Ensures every valley drains monotonically downhill from north alpine crest (~+300..+540 m)
-    # to the broad southern river valley (~-1,160 m at z >= 5200 m).
-    # Keep z=0..1280 slope matching classic Juniper Ridge (-0.37 * z -> 0 to -473 m),
-    # then glide smoothly from -473 m (z=1280) down to -1140 m (z=5150), flattening into valley floor!
-    z_norm = np.clip((gz - 1280.0) / 3870.0, 0.0, 1.0)
-    # Smooth convex-to-concave alpine profile: steeper mid-mountain (-0.23), gentle valley apron (-0.08)
-    lower_drop = -667.0 * (1.28 * z_norm - 0.28 * (z_norm ** 2.3))
-    # Valley floor gently levels out past z=5150 (organic river valley gradient, zero cliff edge!)
-    river_flat = np.where(gz > 5150.0, -0.025 * np.minimum(gz - 5150.0, 900.0), 0.0)
-    # North of z=0, rise smoothly at a natural skiable alpine slope (~22 deg avg -> +315 m at z=-760)
-    upper_rise = np.where(gz < 0.0, 290.0 * np.tanh(-gz / 760.0), 0.0)
+    # --- A. Continuous Stepped Glacial Profile (Eliminates the flat 4 km lower apron!) ---
+    # Classic Juniper Ridge (z=0..1280) stays locked at -0.37*z (0 -> -473 m, ~20.3 deg).
+    # Below z=1280, drop 885 m steadily down to -1,358 m at z=5180 (~12.8 deg valley floor
+    # with flanking walls rising 250-350 m above, ZERO flat lower apron & ZERO viaduct cuts!).
+    z_norm = np.clip((gz - 1280.0) / 3900.0, 0.0, 1.0)
+    lower_linear = -885.0 * (1.03 * z_norm - 0.03 * (z_norm ** 3.2))
+    glacial_steps = (
+        -16.0 * np.sin(z_norm * math.pi * 2.0) * (1.0 - smoothstep(0.84, 1.0, z_norm))
+        + 12.0 * np.sin(z_norm * math.pi * 4.5 + 0.6) * (1.0 - smoothstep(0.82, 1.0, z_norm))
+    )
+    lower_drop = lower_linear + glacial_steps
+    river_flat = np.where(gz > 5180.0, -0.025 * np.minimum(gz - 5180.0, 900.0), 0.0)
+    upper_rise = np.where(gz < 0.0, 285.0 * np.tanh(-gz / 760.0), 0.0)
     mid_drop = np.where(gz >= 0.0, -0.37 * np.minimum(gz, 1280.0), 0.0)
     valley_base_y = upper_rise + mid_drop + lower_drop + river_flat
 
-    # --- B. Three Dendritic Glacial Drainage Valleys (carved below ridges) ---
-    # 1. Central Juniper Valley
+    # --- B. Deep U-Shaped Dendritic Glacial Drainage Valleys (Steady Grade to Base!) ---
     v_central = [
-        (0.0, -760.0, 260.0), (0.0, 0.0, 0.0), (0.0, 1280.0, -472.0),
-        (120.0, 2600.0, -765.0), (140.0, 3900.0, -995.0),
-        (120.0, 5150.0, -1140.0), (0.0, 6100.0, -1165.0)
+        (0.0, -760.0, 270.0), (0.0, 0.0, 0.0), (0.0, 1280.0, -472.0),
+        (110.0, 2250.0, -708.0), (140.0, 3200.0, -935.0), (140.0, 4250.0, -1172.0),
+        (120.0, 5180.0, -1358.0), (0.0, 6100.0, -1380.0)
     ]
-    # 2. Eastern Silverhorn Valley (curving smoothly into Central Valley floor at z=5150)
     v_east = [
-        (2450.0, -280.0, 210.0), (2260.0, 900.0, -320.0), (2140.0, 1940.0, -565.0),
-        (2250.0, 3200.0, -845.0), (2260.0, 4400.0, -1042.0),
-        (1400.0, 4880.0, -1115.0), (160.0, 5200.0, -1142.0)
+        (2450.0, -280.0, 225.0), (2260.0, 900.0, -330.0), (2140.0, 1940.0, -610.0),
+        (2250.0, 3200.0, -935.0), (2260.0, 4400.0, -1210.0),
+        (1400.0, 4880.0, -1300.0), (160.0, 5200.0, -1358.0)
     ]
-    # 3. Western Pine Hollow Backcountry Valley (curving into main river valley at z=5250)
     v_west = [
-        (-1650.0, -120.0, 160.0), (-1980.0, 1100.0, -310.0), (-2120.0, 2400.0, -640.0),
-        (-2200.0, 3600.0, -920.0), (-2150.0, 4520.0, -1152.0),
-        (-1150.0, 5040.0, -1158.0), (40.0, 5240.0, -1145.0)
+        (-1650.0, -120.0, 170.0), (-1980.0, 1100.0, -385.0), (-2120.0, 2400.0, -745.0),
+        (-2200.0, 3600.0, -1065.0), (-2150.0, 4540.0, -1298.0),
+        (-1150.0, 5040.0, -1342.0), (40.0, 5240.0, -1360.0)
     ]
-    # 4. Timber Creek Gorge (sub-valley separating Mount Juniper/Cedar Crest from Silverhorn)
     v_creek = [
-        (680.0, -220.0, 120.0), (1020.0, 720.0, -340.0), (960.0, 1950.0, -640.0),
-        (760.0, 3200.0, -900.0), (420.0, 4400.0, -1075.0), (140.0, 5150.0, -1140.0)
+        (680.0, -220.0, 135.0), (1020.0, 720.0, -370.0), (960.0, 1950.0, -680.0),
+        (760.0, 3200.0, -968.0), (420.0, 4400.0, -1218.0), (140.0, 5180.0, -1358.0)
     ]
 
     d_vc, y_vc = min_dist_to_polyline_3d(gx, gz, v_central)
@@ -482,42 +486,39 @@ def generate_macro_heightfield(gx, gz):
     d_vw, y_vw = min_dist_to_polyline_3d(gx, gz, v_west)
     d_vk, y_vk = min_dist_to_polyline_3d(gx, gz, v_creek)
 
-    # Smooth inverse-distance blend of valley floor elevations (zero creases!)
-    w_vc = 1.0 / (d_vc ** 2 + 180000.0)
-    w_ve = 1.0 / (d_ve ** 2 + 220000.0)
-    w_vw = 1.0 / (d_vw ** 2 + 220000.0)
-    w_vk = 0.65 / (d_vk ** 2 + 160000.0)
+    w_vc = 1.0 / (d_vc ** 2 + 160000.0)
+    w_ve = 1.0 / (d_ve ** 2 + 200000.0)
+    w_vw = 1.0 / (d_vw ** 2 + 200000.0)
+    w_vk = 0.72 / (d_vk ** 2 + 145000.0)
     w_sum = w_vc + w_ve + w_vw + w_vk
     valley_floor = (y_vc * w_vc + y_ve * w_ve + y_vw * w_vw + y_vk * w_vk) / w_sum
-    # Anchor valley floor cleanly near the smooth base gradient
-    valley_floor = 0.55 * valley_floor + 0.45 * valley_base_y
+    valley_floor = 0.62 * valley_floor + 0.38 * valley_base_y
 
-    # --- C. Interconnected Alpine Ridgelines & Mountain Spines ---
-    # Each ridge polyline adds realistic structural alpine height above the valley floor!
+    # --- C. Bold Interconnected Alpine Ridgelines & Steep Lower Valley Walls ---
+    # Keep flanking ridges & shoulders HIGH all the way down to z ~ 3800-4300 so lower-mountain
+    # trails plunge steeply off real alpine walls instead of crawling down a low flat cone!
     ridges = [
-        # 1. Main High Alpine Crest (Far West -> Glacier Horn -> Skyline Ridge -> Mount Juniper -> East Pass -> Silverhorn -> Far East)
-        ([(-3950, -1100, 290), (-2600, -1080, 340), (-1550, -920, 395), (-820, -820, 235),
-          (0, -760, 310), (1050, -620, 210), (2450, -280, 275), (3650, -180, 310), (4100, -100, 345)], 700.0),
-        # 2. Sunridge Spine (Glacier Horn -> West Cirque Rim -> Sunridge Overlook -> Eagle Point -> dies cleanly at valley!)
-        ([(-1550, -920, 370), (-1150, -260, 260), (-640, 320, 175), (-980, 1450, 215),
-          (-1020, 2200, 235), (-860, 3100, 180), (-620, 3950, 92), (-320, 4680, 12)], 440.0),
-        # 3. Northwind Backcountry Massif (Glacier Horn -> West Pass -> Northwind Spire -> Far West Rim)
-        ([(-1550, -920, 355), (-2180, -160, 250), (-2680, 580, 415), (-3180, 1480, 345),
-          (-3450, 2650, 295), (-3520, 3900, 240), (-3350, 5200, 180)], 590.0),
-        # 4. Cedar Crest Forested Shoulder (Mount Juniper East -> Spruce Saddle -> Cedar Crest -> Mid-Lower Forest Spur)
-        ([(0, -760, 225), (480, -120, 180), (880, 520, 145), (1480, 1350, 220),
-          (1460, 2450, 155), (1240, 3520, 92), (820, 4360, 24)], 470.0),
-        # 5. Silverhorn Eastern Outer Rim (Silverhorn Peak -> Sun Bowl Rim -> Far East Backcountry Wall)
-        ([(2450, -280, 270), (3180, 360, 295), (3580, 1320, 310), (3540, 2560, 275),
-          (3420, 3780, 225), (3180, 4950, 165)], 560.0),
-        # 6. Northern Boundary Backdrop Ridge (natural steep alpine boundary wall north of summits)
-        ([(-4096, -1720, 380), (-2200, -1680, 420), (0, -1650, 360), (2200, -1620, 340), (4096, -1580, 360)], 540.0),
+        # 1. Main High Alpine Crest (Glacier Horn -> Skyline -> Mount Juniper -> Silverhorn)
+        ([(-3950, -1100, 310), (-2600, -1080, 355), (-1550, -920, 405), (-820, -820, 265),
+          (0, -760, 335), (1050, -620, 240), (2450, -280, 325), (3650, -180, 340), (4100, -100, 370)], 680.0),
+        # 2. Sunridge Spine (High dramatic dividing wall towering above Juniper Valley & Pine Hollow!)
+        ([(-1550, -920, 385), (-1150, -260, 285), (-640, 320, 210), (-980, 1450, 275),
+          (-1020, 2200, 325), (-920, 3100, 310), (-740, 3950, 245), (-480, 4620, 105), (-220, 5020, 10)], 440.0),
+        # 3. Northwind Backcountry Massif
+        ([(-1550, -920, 370), (-2180, -160, 275), (-2680, 580, 455), (-3180, 1480, 395),
+          (-3450, 2650, 360), (-3520, 3900, 300), (-3350, 5200, 215)], 570.0),
+        # 4. Cedar Crest Forested Massif (Tall steep-walled forested mountain reaching down to z=4300!)
+        ([(0, -760, 240), (480, -120, 205), (880, 520, 185), (1480, 1350, 305),
+          (1520, 2450, 295), (1380, 3450, 250), (1080, 4250, 155), (680, 4820, 24)], 455.0),
+        # 5. Silverhorn Eastern Outer Rim (Steep eastern canyon wall framing Sun Bowl & Granite Wall)
+        ([(2450, -280, 310), (3180, 360, 340), (3580, 1320, 365), (3540, 2560, 345),
+          (3360, 3650, 285), (2980, 4580, 165)], 540.0),
+        # 6. Northern Boundary Backdrop Ridge
+        ([(-4096, -1720, 390), (-2200, -1680, 430), (0, -1650, 375), (2200, -1620, 360), (4096, -1580, 380)], 540.0),
     ]
 
-    # Warp coordinates gently with macro noise so ridges meander organically while staying locked to every planned peak!
     wx_warp = (fbm_2d(gx * 0.00065, gz * 0.00065, octaves=3, seed=7) - 0.5) * 95.0
     wz_warp = (fbm_2d(gx * 0.00065 + 19.4, gz * 0.00065 + 8.1, octaves=3, seed=19) - 0.5) * 95.0
-    # Damp warp near classic corridor AND near all 6 planned peak crests so every summit spawn sits cleanly on its peak!
     classic_box = (1.0 - smoothstep(140.0, 320.0, np.abs(gx))) * smoothstep(-160.0, -20.0, gz) * (1.0 - smoothstep(1260.0, 1460.0, gz))
     peak_lock = np.zeros_like(gx, dtype=np.float32)
     for pk in PEAKS:
@@ -530,126 +531,148 @@ def generate_macro_heightfield(gx, gz):
     ridge_lift = np.zeros_like(gx, dtype=np.float32)
     for poly, width in ridges:
         d, lift_val = min_dist_to_polyline_3d(g_wx, g_wz, poly)
-        # Sharp alpine arête falloff with broad skiable mountain shoulders
         t = np.clip(d / width, 0.0, 3.5)
-        profile = np.exp(-0.85 * (t ** 1.35))
+        profile = np.exp(-0.88 * (t ** 1.38))
         ridge_lift = np.maximum(ridge_lift, lift_val * profile)
 
-    # Sculpt smooth summit caps right under each planned Peak so drops radiate downhill in every direction (zero backside bumps!)
     for pk in PEAKS:
         pd = np.sqrt((gx - pk["x"]) ** 2 + (gz - pk["z"]) ** 2)
         if pk["id"] == "mount_juniper":
-            # Smooth natural summit dome peaking at (0, -760) (~+340 m / 3,460 m ASL), sloping steadily south toward (0, 0)!
-            ridge_lift = np.maximum(ridge_lift, 140.0 * np.exp(-((pd / 380.0) ** 1.8)))
+            ridge_lift = np.maximum(ridge_lift, 165.0 * np.exp(-((pd / 380.0) ** 1.8)))
         elif pk["id"] == "cedar_crest":
-            ridge_lift = np.maximum(ridge_lift, 245.0 * np.exp(-((pd / 460.0) ** 1.7)))
+            ridge_lift = np.maximum(ridge_lift, 290.0 * np.exp(-((pd / 460.0) ** 1.65)))
 
-    # --- D. Real USGS Teton Geological Relief + Multi-Octave Alpine Crags ---
+    # --- D. Real USGS Teton Geological Relief + Multi-Octave Alpine Spurs & Gullies ---
     teton_detail = load_teton_micro_geology(gx, gz)
-    ridged_macro = ridged_fbm_2d(gx * 0.00095, gz * 0.00095, octaves=4, seed=57)
-    ridged_med = ridged_fbm_2d(gx * 0.0028, gz * 0.0028, octaves=3, seed=103)
-    rolling_mid = fbm_2d(gx * 0.0045, gz * 0.0045, octaves=4, seed=211) - 0.5
+    ridged_macro = ridged_fbm_2d(gx * 0.00105, gz * 0.00105, octaves=4, seed=57)
+    ridged_med = ridged_fbm_2d(gx * 0.0030, gz * 0.0030, octaves=3, seed=103)
+    rolling_mid = fbm_2d(gx * 0.0046, gz * 0.0046, octaves=4, seed=211) - 0.5
+    # Distinct lower-mountain glacial hummocks & undulating terrain shoulders (breaks smooth cone!)
+    lower_ribs = (ridged_fbm_2d(gx * 0.0022 + 5.1, gz * 0.0016 - 3.4, octaves=3, seed=317) - 0.44)
 
-    # High-elevation peaks & ridges get crisp rocky relief while the macro ridge-and-valley skeleton
-    # stays strictly in charge of drainage & peak elevations (preventing stray uphill walls!).
-    alpine_factor = smoothstep(-780.0, 80.0, valley_floor + ridge_lift)
-    valley_calm = 1.0 - smoothstep(4350.0, 5200.0, gz)
-    # Keep Mount Juniper's direct south summit spine smoothly skiable into Juniper Ridge
-    summit_spine_calm = 1.0 - 0.65 * (1.0 - smoothstep(90.0, 260.0, np.abs(gx))) * smoothstep(-820.0, -700.0, gz) * (1.0 - smoothstep(-60.0, 60.0, gz))
+    alpine_factor = smoothstep(-920.0, 120.0, valley_floor + ridge_lift)
+    valley_calm = 1.0 - smoothstep(4680.0, 5220.0, gz)
+    summit_spine_calm = 1.0 - 0.62 * (1.0 - smoothstep(90.0, 260.0, np.abs(gx))) * smoothstep(-820.0, -700.0, gz) * (1.0 - smoothstep(-60.0, 60.0, gz))
 
     geo_detail = (
-        teton_detail * (16.0 + 22.0 * alpine_factor) * valley_calm * summit_spine_calm
-        + (ridged_macro - 0.42) * (28.0 + 38.0 * alpine_factor) * valley_calm * summit_spine_calm
-        + (ridged_med - 0.40) * (14.0 + 22.0 * alpine_factor) * valley_calm
-        + rolling_mid * (16.0 * valley_calm + 5.0)
+        teton_detail * (20.0 + 26.0 * alpine_factor) * valley_calm * summit_spine_calm
+        + (ridged_macro - 0.42) * (34.0 + 44.0 * alpine_factor) * valley_calm * summit_spine_calm
+        + (ridged_med - 0.40) * (18.0 + 26.0 * alpine_factor) * valley_calm
+        + lower_ribs * (26.0 * smoothstep(1300.0, 2200.0, gz) * valley_calm)
+        + rolling_mid * (22.0 * valley_calm + 6.0)
     )
 
     h = valley_floor + ridge_lift + geo_detail
 
-    # --- E. Broad Sinuous Southern Glacial River Valley (z > 4800) ---
-    # Organic meandering river corridor (ZERO rectangular edges!) where all 3 valleys converge cleanly!
-    river_curve_z = 5360.0 + 230.0 * np.sin(gx * 0.00072 + 0.45) - 180.0 * np.cos(gx * 0.00042)
+    # --- E. Broad Sinuous Southern Glacial River Valley (z > 4900) ---
+    river_curve_z = 5420.0 + 210.0 * np.sin(gx * 0.00072 + 0.45) - 165.0 * np.cos(gx * 0.00042)
     dist_river = np.abs(gz - river_curve_z) + 0.12 * np.maximum(0.0, np.abs(gx - 150.0) - 2100.0)
-    valley_open = np.exp(-((dist_river / 620.0) ** 2.2)) * smoothstep(4550.0, 5050.0, gz)
-    target_floor = -1140.0 - 0.018 * (gz - 5150.0) + rolling_mid * 18.0 + (fbm_2d(gx * 0.0014, gz * 0.0014, 3, 307) - 0.5) * 26.0
-    h = h * (1.0 - valley_open * 0.72) + target_floor * (valley_open * 0.72)
+    valley_open = np.exp(-((dist_river / 560.0) ** 2.3)) * smoothstep(4820.0, 5220.0, gz)
+    target_floor = -1358.0 - 0.020 * (gz - 5180.0) + rolling_mid * 16.0 + (fbm_2d(gx * 0.0014, gz * 0.0014, 3, 307) - 0.5) * 22.0
+    h = h * (1.0 - valley_open * 0.78) + target_floor * (valley_open * 0.78)
 
-    # Gentle outer natural mountain boundary slopes near +/-3850 so world feels enclosed by natural ridges
-    far_east_wall = smoothstep(3450.0, 4096.0, gx) * (150.0 + 160.0 * ridged_macro)
-    far_west_wall = smoothstep(-3450.0, -4096.0, gx) * (160.0 + 180.0 * ridged_macro)
-    south_rim = smoothstep(5960.0, 6392.0, gz) * (65.0 + 95.0 * ridged_macro)
+    far_east_wall = smoothstep(3450.0, 4096.0, gx) * (170.0 + 180.0 * ridged_macro)
+    far_west_wall = smoothstep(-3450.0, -4096.0, gx) * (180.0 + 195.0 * ridged_macro)
+    south_rim = smoothstep(5960.0, 6392.0, gz) * (75.0 + 105.0 * ridged_macro)
     h += far_east_wall + far_west_wall + south_rim
 
-    # --- F. Sculpt 10 Asymmetric Glacial Cirque Bowls ---
-    print("  [2/6] Sculpting 10 glacial cirque bowls...")
+    # --- F. Sculpt 10 Architecturally Distinct Glacial Cirque Bowls (4 Archetypes!) ---
+    print("  [2/6] Sculpting 10 distinct glacial bowls across 4 geological archetypes...")
     bowl_mask_all = np.zeros_like(gx, dtype=np.float32)
-    for name, cx, cz, rx, rz, ang_deg, scoop, _ in BOWLS:
+    for b_idx, (name, cx, cz, rx, rz, ang_deg, scoop, _, archetype) in enumerate(BOWLS):
         rad = math.radians(ang_deg)
         ca, sa = math.cos(rad), math.sin(rad)
         dx = gx - cx
         dz = gz - cz
         lx = (dx * ca + dz * sa) / rx
         lz = (-dx * sa + dz * ca) / rz
-        # Offset the drainage axis and narrow the throat below the snow apron.
-        lx += 0.14 * np.sin(3.6 * lz + ca * 4.0) + 0.26 * (ridged_med - 0.5)
-        lx *= 1.0 + 0.48 * smoothstep(0.1, 0.95, lz)
+        lx += 0.16 * np.sin(3.4 * lz + b_idx * 1.7) + 0.28 * (ridged_med - 0.5)
         r = np.sqrt(lx * lx + lz * lz)
-        in_bowl = 1.0 - smoothstep(0.32, 1.05, r)
-        # Keep the downhill outflow throat open (lz > 0.35 tapers smoothly into valley)
-        outflow = 1.0 - 0.45 * smoothstep(0.25, 0.95, lz)
-        # Staggered rock fins split the entry into chutes, with an open runout beneath.
-        headwall = smoothstep(0.54, -0.75, lz)
-        rim = np.exp(-((r - 0.92) / 0.19) ** 2) * headwall * (0.4 + ridged_med)
-        ribs = np.maximum(0, 1 - np.abs(np.abs(lx + 0.09 * lz) - 0.46) / 0.21)
-        apron = smoothstep(-1.16, -0.72, lz) * smoothstep(0.24, -0.42, lz)
-        h += scoop * (rim + ribs * apron * (0.46 + ridged_med) - in_bowl * outflow * 0.72)
-        bowl_mask_all = np.maximum(bowl_mask_all, in_bowl)
+        in_bowl = 1.0 - smoothstep(0.28, 1.05, r)
 
-    # High wooded divides keep the three front valleys separate below treeline.
-    # Leave low passes at the mid-stations and taper the spurs into the valley floor.
+        if archetype == "cirque_chute":
+            # Deep dramatic glacial headwall + narrowed rocky throat + 3 asymmetric entry couloirs!
+            throat_x = lx * (1.0 + 0.68 * smoothstep(0.05, 0.92, lz))
+            r_c = np.sqrt(throat_x * throat_x + lz * lz)
+            bowl_c = 1.0 - smoothstep(0.25, 1.04, r_c)
+            headwall = smoothstep(0.45, -0.82, lz)
+            rim = np.exp(-((r_c - 0.90) / 0.18) ** 2) * headwall * (0.65 + 1.15 * ridged_med)
+            chute_fins = np.maximum(0.0, 1.0 - np.abs(np.sin((throat_x * 2.4 + lz * 0.55) * math.pi)) / 0.34)
+            apron_upper = smoothstep(-1.12, -0.68, lz) * smoothstep(0.22, -0.45, lz)
+            outflow = 1.0 - 0.52 * smoothstep(0.22, 0.95, lz)
+            h += scoop * (rim * 1.15 + chute_fins * apron_upper * (0.58 + ridged_med) - bowl_c * outflow * 0.85)
+            bowl_mask_all = np.maximum(bowl_mask_all, bowl_c)
+        elif archetype == "open_basin":
+            # Sweeping vast powder amphitheater with diagonal wind-drifted snow spines & convex drop-in!
+            outflow = 1.0 - 0.38 * smoothstep(0.30, 0.95, lz)
+            headwall = smoothstep(0.60, -0.78, lz)
+            rim = np.exp(-((r - 0.94) / 0.22) ** 2) * headwall * (0.45 + 0.70 * ridged_med)
+            spines = 0.22 * np.sin((lx * 2.2 - lz * 1.3) * math.pi) * in_bowl * smoothstep(-0.8, 0.4, lz)
+            h += scoop * (rim * 0.82 + spines - in_bowl * outflow * 0.70)
+            bowl_mask_all = np.maximum(bowl_mask_all, in_bowl)
+        elif archetype == "ribbed_freeride":
+            # Steep diagonal granite buttresses dividing parallel freeride chutes + snow pillow benches!
+            outflow = 1.0 - 0.46 * smoothstep(0.25, 0.95, lz)
+            headwall = smoothstep(0.50, -0.76, lz)
+            rim = np.exp(-((r - 0.92) / 0.17) ** 2) * headwall * (0.55 + ridged_med)
+            diag_ribs = np.maximum(0.0, 1.0 - np.abs(np.abs(lx + 0.24 * lz) - 0.42) / 0.19)
+            center_fin = np.maximum(0.0, 1.0 - np.abs(lx - 0.14 * lz) / 0.16) * 0.85
+            apron = smoothstep(-1.14, -0.65, lz) * smoothstep(0.45, -0.32, lz)
+            h += scoop * (rim + (diag_ribs + center_fin) * apron * (0.52 + 0.9 * ridged_med) - in_bowl * outflow * 0.78)
+            bowl_mask_all = np.maximum(bowl_mask_all, in_bowl)
+        else:
+            # Sheltered subalpine powder cauldron with natural rolling lip funneling into glade gullies!
+            lx_s = lx * (1.0 + 0.42 * smoothstep(0.15, 0.95, lz))
+            r_s = np.sqrt(lx_s * lx_s + lz * lz)
+            bowl_s = 1.0 - smoothstep(0.32, 1.05, r_s)
+            outflow = 1.0 - 0.48 * smoothstep(0.24, 0.95, lz)
+            rim = np.exp(-((r_s - 0.92) / 0.21) ** 2) * smoothstep(0.55, -0.70, lz) * (0.38 + 0.65 * ridged_med)
+            rolls = 0.16 * np.sin(lz * 5.2 + b_idx) * bowl_s
+            h += scoop * (rim * 0.78 + rolls - bowl_s * outflow * 0.72)
+            bowl_mask_all = np.maximum(bowl_mask_all, bowl_s)
+
+    # High wooded divides keep the three front valleys separate with dramatic valley walls below treeline.
     for crest, width in [
-        ([(-1120, 440, 0), (-1070, 990, 106), (-820, 1620, 0), (-1010, 2240, 96),
-          (-1030, 2820, 146), (-1050, 3400, 120), (-870, 4220, 0)], 380),
-        ([(1640, 260, 0), (1510, 920, 130), (1480, 1380, 68), (1620, 1780, 10),
-          (1540, 2540, 133), (1420, 3050, 116), (1280, 3870, 65), (1000, 4550, 0)], 315),
+        ([(-1120, 440, 0), (-1070, 990, 130), (-820, 1620, 28), (-1010, 2240, 145),
+          (-1030, 2820, 198), (-1010, 3450, 185), (-820, 4150, 115), (-580, 4680, 0)], 385),
+        ([(1640, 260, 0), (1510, 920, 152), (1480, 1380, 95), (1620, 1780, 40),
+          (1540, 2540, 178), (1420, 3150, 168), (1240, 3850, 118), (940, 4520, 0)], 325),
+        # Asymmetric Cascade Gorge shoulder framing Cascade Headwall & Bumps below Juniper Junction!
+        ([(-390, 1650, 0), (-440, 2150, 92), (-420, 2750, 108), (-360, 3400, 82), (-280, 4050, 0)], 240),
     ]:
         d, rise = min_dist_to_polyline_3d(g_wx, g_wz, crest)
-        h += rise * np.exp(-(d / width) ** 1.7)
+        h += rise * np.exp(-(d / width) ** 1.65)
 
-    # A bench at the bottom, steep buttresses above, then a broken enclosing rim.
+    # Deep dramatic back-valley glacial troughs (Hidden Fork & East Fork) with steep buttressed walls!
     for path, width in [(WEST_FORK, 540), (EAST_FORK, 460)]:
         side = slice(0, 850) if path is WEST_FORK else slice(1450, None)
         area = np.s_[:, side]
         d, floor = min_dist_to_polyline_3d(gx[area], gz[area], path)
         dist = d / width
-        wall = (dist ** 1.55) * width * 0.66
+        wall = (dist ** 1.50) * width * 0.74
         rib = ridged_med[area] - 0.45
-        target = floor + wall + (rib * 92 + rolling_mid[area] * 38) * smoothstep(0.05, 0.75, dist)
+        target = floor + wall + (rib * 105 + rolling_mid[area] * 42) * smoothstep(0.05, 0.75, dist)
         top = np.hypot(gx[area] - path[0][0], gz[area] - path[0][1])
         end = np.hypot(gx[area] - path[-1][0], gz[area] - path[-1][1])
-        # Only cut the backside above the initial pass, retaining the front pistes.
         back = smoothstep(path[0][1] + 25, path[0][1] - 160, gz[area])
         aspect = np.maximum(back, smoothstep(270, 800, np.abs(gx[area] - path[0][0])))
         mix = aspect * smoothstep(25, 165, top) * smoothstep(60, 525, end) * smoothstep(1.18, 0.48, dist)
         h[area] += mix * (target - h[area])
 
-    # --- G. Classic Juniper Corridor Regression Blend (z = 0..1280, |x| < 220) ---
-    # Preserves 100% deterministic v0.2–v0.6 regression parity along Juniper Boulevard while
-    # transitioning smoothly across a wide 420 m apron up to Mount Juniper Summit (0, -760)!
+    # --- G. Classic Juniper Corridor Regression Blend (z = 0..1280, |x| < 180) ---
     classic_h = evaluate_classic_juniper_corridor(gx, gz)
-    mx = 1.0 - smoothstep(130.0, 290.0, np.abs(gx - main_trail_x(gz)))
-    mz = smoothstep(-420.0, -15.0, gz) * (1.0 - smoothstep(1275.0, 1460.0, gz))
+    mx = 1.0 - smoothstep(130.0, 280.0, np.abs(gx - main_trail_x(gz)))
+    mz = smoothstep(-420.0, -15.0, gz) * (1.0 - smoothstep(1275.0, 1440.0, gz))
     m_classic = mx * mz
     h = h * (1.0 - m_classic) + classic_h * m_classic
 
-    # Spread the summit drop over the whole shoulder instead of a 50-degree
-    # pitch break where the upper mountain meets the original ski course.
+    # Sculpt Mount Juniper's summit shoulder smoothly down into Juniper Ridge with readable rollovers!
     t = np.clip(-gz / 760, 0, 1)
     spine = 121 * np.sin(t * math.pi) ** 2 - 92 * np.sin(2 * math.pi * t) * (1 - t)
     cross = gx - spine
-    profile = 486 * (t + 0.44 * t * (1 - t) * (2 * t - 1))
+    profile = 492 * (t + 0.46 * t * (1 - t) * (2 * t - 1)) + 9.5 * np.sin(t * math.pi * 4.0) * smoothstep(0.08, 0.25, t) * smoothstep(0.95, 0.78, t)
     shoulder = (1 - smoothstep(55, 230, np.abs(cross))) * smoothstep(0, 0.14, t) * smoothstep(1, 0.86, t)
-    h += shoulder * (profile + 0.00058 * cross ** 2 - h)
+    h += shoulder * (profile + 0.00062 * cross ** 2 - h)
     return h.astype(np.float32), bowl_mask_all
 
 
@@ -720,13 +743,20 @@ def apply_alpine_erosion(h, gx, gz, iterations=20):
         gully_incise = np.where((lap > 0.12) & (max_d > 0.45) & (max_d < talus_diff * 1.1), -0.055 * np.minimum(lap, 2.5), 0.0)
         out[1:-1, 1:-1] = c + lap * thermal + gully_incise
 
-    # Fractures vary along the ridge. Keep fluting off the Juniper summit apron.
+    # Fractures vary along the ridge. Keep fluting off the Juniper summit apron,
+    # then run 3 gentle talus-relaxation passes so high crests read as grand glaciated faces without spiky teeth.
     dz, dx = np.gradient(out, cell)
-    cliff = smoothstep(0.52, 1.06, np.hypot(dx, dz)) * smoothstep(220, 400, np.abs(gx))
+    cliff = smoothstep(0.54, 1.08, np.hypot(dx, dz)) * smoothstep(220, 400, np.abs(gx))
     warp = 80 * (fbm_2d(gx / 175, gz / 210, 3, 311) - 0.5)
     ribs = ridged_fbm_2d((gx - 0.31 * gz + warp) / 95, (gz + 0.31 * gx) / 230, 3, 507)
     talus = fbm_2d((gx + warp) / 48, gz / 40, 3, 651)
-    out += cliff * (28 * (ribs - 0.4) + 9 * (talus - 0.5))
+    out += cliff * (17 * (ribs - 0.4) + 7 * (talus - 0.5))
+    for _ in range(3):
+        c = out[1:-1, 1:-1]
+        n = out[:-2, 1:-1]; s = out[2:, 1:-1]; w = out[1:-1, :-2]; e = out[1:-1, 2:]
+        avg = (n + s + w + e) * 0.25
+        max_d = np.maximum.reduce([np.abs(c - n), np.abs(c - s), np.abs(c - w), np.abs(c - e)])
+        out[1:-1, 1:-1] = c + (avg - c) * np.where(max_d > talus_diff * 0.95, 0.30, 0.0)
     out[protect] = orig_center
     return out
 
@@ -757,6 +787,7 @@ def carve_trails_and_villages(h, gx, gz, trail_defs):
 
     # Allocate high-res trail masks at H_RES, then downsample cleanly to M_RES for runtime!
     groomed_w = np.zeros_like(h, dtype=np.float32)
+    trail_shoulder = np.zeros_like(h, dtype=np.float32)
     trail_cross = np.zeros_like(h, dtype=np.float32)
     trail_along = np.zeros_like(h, dtype=np.float32)
     trail_id_map = np.zeros(h.shape, dtype=np.uint8)
@@ -765,20 +796,40 @@ def carve_trails_and_villages(h, gx, gz, trail_defs):
     cell = WORLD_SPAN / (H_RES - 1)
     trail_stats = []
 
-    # First grade junctions & gentle run-out terraces so trails connect directly onto flat ground!
+    # First grade junctions & gentle run-out terraces AND organic Terrain Parks BEFORE carving trails
+    # so intersecting runs connect seamlessly into parks & hubs with zero uphill exit cliffs!
     village_mask = np.zeros_like(h, dtype=np.float32)
     for v in VILLAGES:
         vx, vz, fr, br = v["x"], v["z"], v["flatR"], v["blendR"]
         dist = np.sqrt((gx - vx) ** 2 + (gz - vz) ** 2)
         m = 1.0 - smoothstep(fr, br, dist)
         center_h = float(sample_height_grid(h, np.array([vx]), np.array([vz]))[0])
-        # Subtle 1.5 deg natural downhill drainage across junctions (never a harsh artificial pancake)
-        target_y = center_h - (gz - vz) * 0.022
+        target_y = center_h - (gz - vz) * 0.024
         h = h * (1.0 - m * 0.90) + target_y * (m * 0.90)
         v["elevationY"] = round(center_h, 2)
         v["elevationASL"] = round(ELEV_DATUM + center_h, 1)
         if v["kind"] in ("MainBase", "SecondaryBase", "Junction"):
             village_mask = np.maximum(village_mask, 1.0 - smoothstep(fr * 0.78, fr * 1.15, dist))
+
+    park_mask = np.zeros_like(h, dtype=np.float32)
+    park_edge_noise = (fbm_2d(gx * 0.0085, gz * 0.0085, octaves=3, seed=419) - 0.5) * 26.0
+    for pk in TERRAIN_PARKS:
+        cx, zs, ze, hw = pk["x"], pk["zStart"], pk["zEnd"], pk["halfWidth"]
+        t_z = np.clip((gz - (zs - 60.0)) / max(1.0, (ze + 60.0) - (zs - 60.0)), 0.0, 1.0)
+        curve_x = cx + 22.0 * np.sin(np.clip((gz - zs) / max(1.0, ze - zs), 0.0, 1.0) * math.pi * 1.5)
+        eff_hw = (hw * 0.76) * (0.76 + 0.24 * np.sin(t_z * math.pi)) + park_edge_noise
+        in_z = smoothstep(zs - 110.0, zs - 20.0, gz) * (1.0 - smoothstep(ze + 20.0, ze + 110.0, gz))
+        in_x = 1.0 - smoothstep(np.maximum(24.0, eff_hw * 0.75), np.maximum(48.0, eff_hw + 38.0), np.abs(gx - curve_x))
+        pm = in_z * in_x
+        y0 = float(sample_height_grid(h, np.array([cx]), np.array([zs - 60.0]))[0])
+        y1_nat = float(sample_height_grid(h, np.array([cx]), np.array([ze + 60.0]))[0])
+        # Match natural top & exit seamlessly at ~15 deg natural freestyle speed pitch (zero exit lip!)
+        span_z = (ze + 60.0) - (zs - 60.0)
+        y1 = min(y1_nat, y0 - span_z * 0.255)
+        ideal_y = y0 + (y1 - y0) * t_z
+        h = h * (1.0 - pm * 0.88) + ideal_y * (pm * 0.88)
+        groomed_w = np.maximum(groomed_w, pm * 0.90)
+        park_mask = np.maximum(park_mask, pm)
 
     # Carve each of the 60 named ski trails cleanly into the mountain!
     for tid, (name, diff, width, region, ctrl_pts) in enumerate(trail_defs, start=1):
@@ -794,19 +845,73 @@ def carve_trails_and_villages(h, gx, gz, trail_defs):
         total_len = float(arclen[-1])
 
         raw_y = sample_height_grid(h, px, pz)
-        # Split each uphill obstruction between cutting the crest and filling the hollow.
-        # Preserve the approach elevations at junctions and limit earthwork on traverses.
-        grade = min(0.075, max(0, (raw_y[0] - raw_y[-1]) / total_len * 0.55))
-        profile = raw_y + grade * arclen
-        lo = np.minimum.accumulate(profile)
-        hi = np.maximum.accumulate(profile[::-1])[::-1]
-        target = np.clip((lo + hi) / 2, profile[-1], profile[0]) - grade * arclen
-        smooth_y = np.convolve(np.pad(target, 3, mode="reflect", reflect_type="odd"), np.ones(7) / 7, mode="valid")
-        smooth_y = np.clip(smooth_y, raw_y - 36, raw_y + 36)
+        # Two-sided slope-clamped longitudinal profile solver with pure final constraint projection:
+        #   - Guarantees ZERO uphill traps & ZERO unskiable >45 deg cliffs across ALL 60 runs!
+        #   - Eliminates boring <10 deg flat shelves inside Blue/Black/Double-Black runs!
+        avg_g = max(0.06, (raw_y[0] - raw_y[-1]) / max(1.0, total_len))
+        if diff == 0:
+            s_min, s_max = min(0.165, avg_g * 0.88), max(0.320, avg_g * 1.28)
+        elif diff == 1:
+            s_min, s_max = min(0.220, avg_g * 0.90), max(0.560, avg_g * 1.44)
+        elif diff == 2:
+            s_min, s_max = min(0.305, avg_g * 0.90), max(0.765, avg_g * 1.48)
+        elif diff == 3:
+            s_min, s_max = min(0.385, avg_g * 0.88), max(0.960, avg_g * 1.52)
+        else:
+            s_min, s_max = min(0.240, avg_g * 0.90), max(0.350, avg_g * 1.22)
+
+        y_start, y_end = float(raw_y[0]), float(raw_y[-1])
+        y_end = min(y_end, y_start - total_len * 0.06)
+        max_cut = 54.0 if tid in (49, 50, 51, 56, 57, 58) else 24.0
+        y_sol = raw_y.copy()
+        for it in range(26):
+            # Pull gently toward real mountain contours in early iterations; pure constraint projection after!
+            if it < 14:
+                y_sol[1:-1] = y_sol[1:-1] * 0.80 + raw_y[1:-1] * 0.20
+            if it < 20:
+                y_sol[1:-1] = np.clip(y_sol[1:-1], raw_y[1:-1] - max_cut, raw_y[1:-1] + max_cut)
+            # Forward projection: enforce [s_min, s_max] downhill drop
+            y_sol[0] = y_start
+            for k in range(len(y_sol) - 1):
+                ds = seg_len[k]
+                y_sol[k + 1] = min(y_sol[k] - s_min * ds, max(y_sol[k] - s_max * ds, y_sol[k + 1]))
+            # Backward projection: tie seamlessly back to natural destination y_end
+            y_sol[-1] = y_end
+            for k in range(len(y_sol) - 2, -1, -1):
+                ds = seg_len[k]
+                y_sol[k] = min(y_sol[k + 1] + s_max * ds, max(y_sol[k + 1] + s_min * ds, y_sol[k]))
+
+        # Layer lively organic non-periodic rollers on long runs while preserving exact [s_min*0.92, s_max] bounds!
+        if total_len > 900.0 and name not in ("Juniper Boulevard", "Timberline Cut", "Bumps Alley"):
+            roll_env = smoothstep(140.0, 320.0, arclen) * smoothstep(total_len - 120.0, total_len - 320.0, arclen)
+            roll_amp = 1.4 if diff == 0 else (2.4 if diff == 1 else 3.0)
+            rolls = roll_env * roll_amp * (0.65 * np.sin(arclen * 0.022 + tid * 1.3) + 0.35 * np.cos(arclen * 0.041 + tid * 2.1))
+            y_sol = y_sol + rolls
+            for _ in range(4):
+                y_sol[0] = y_start
+                for k in range(len(y_sol) - 1):
+                    ds = seg_len[k]
+                    y_sol[k + 1] = min(y_sol[k] - s_min * 0.92 * ds, max(y_sol[k] - s_max * 1.04 * ds, y_sol[k + 1]))
+                y_sol[-1] = y_end
+                for k in range(len(y_sol) - 2, -1, -1):
+                    ds = seg_len[k]
+                    y_sol[k] = min(y_sol[k + 1] + s_max * 1.04 * ds, max(y_sol[k + 1] + s_min * 0.92 * ds, y_sol[k]))
+
+        smooth_y = y_sol
+
+        # Compute signed spline curvature along the run to bank turns naturally upward on the outside!
+        tang_x = np.gradient(px)
+        tang_z = np.gradient(pz)
+        t_len = np.hypot(tang_x, tang_z) + 1e-6
+        tx_u = tang_x / t_len
+        tz_u = tang_z / t_len
+        dtx = np.gradient(tx_u) / (np.gradient(arclen) + 1e-4)
+        dtz = np.gradient(tz_u) / (np.gradient(arclen) + 1e-4)
+        curv_signed = np.clip(tx_u * dtz - tz_u * dtx, -0.008, 0.008)
 
         # Bounding box in grid indices for ultra-fast localized rasterization!
         half_w = width * 0.5
-        pad = half_w + 62.0
+        pad = half_w + 96.0
         ix0 = max(0, int((px.min() - pad - WORLD_MIN_X) / cell))
         ix1 = min(H_RES - 1, int((px.max() + pad - WORLD_MIN_X) / cell) + 1)
         iz0 = max(0, int((pz.min() - pad - WORLD_MIN_Z) / cell))
@@ -819,6 +924,8 @@ def carve_trails_and_villages(h, gx, gz, trail_defs):
         best_signed = np.zeros(sub_x.shape, dtype=np.float32)
         best_arc = np.zeros(sub_x.shape, dtype=np.float32)
         best_y = np.zeros(sub_x.shape, dtype=np.float32)
+        best_raw_y = np.zeros(sub_x.shape, dtype=np.float32)
+        best_curv = np.zeros(sub_x.shape, dtype=np.float32)
 
         for k in range(len(px) - 1):
             ax, az = px[k], pz[k]
@@ -834,7 +941,6 @@ def carve_trails_and_villages(h, gx, gz, trail_defs):
             d2 = rx * rx + rz * rz
             mask = d2 < best_d2
             if np.any(mask):
-                # Signed cross-trail offset (right = +)
                 nx_r = dz * inv_l
                 nz_r = -dx * inv_l
                 signed = rx * nx_r + rz * nz_r
@@ -842,21 +948,42 @@ def carve_trails_and_villages(h, gx, gz, trail_defs):
                 best_signed = np.where(mask, signed, best_signed)
                 best_arc = np.where(mask, arclen[k] + (arclen[k + 1] - arclen[k]) * t, best_arc)
                 best_y = np.where(mask, smooth_y[k] + (smooth_y[k + 1] - smooth_y[k]) * t, best_y)
+                best_raw_y = np.where(mask, raw_y[k] + (raw_y[k + 1] - raw_y[k]) * t, best_raw_y)
+                best_curv = np.where(mask, curv_signed[k] + (curv_signed[k + 1] - curv_signed[k]) * t, best_curv)
 
         dist = np.sqrt(best_d2)
-        # Groomed corduroy surface mask
-        edge = half_w * (1 + 0.12 * np.sin(best_arc * 0.026 + tid) + 0.09 * np.cos(best_arc * 0.057))
-        w_groom = 1.0 - smoothstep(edge - 2.0, edge + 4.0, dist)
-        # Side-hill benching mask (feathered gently out past trail edge so snow cuts feel organic!)
-        # Preserve classic Juniper Boulevard & Timberline Cut untouched (already exact!)
+        edge = half_w * (1.0 + 0.16 * np.sin(best_arc * 0.024 + tid * 1.1) + 0.11 * np.cos(best_arc * 0.053 - tid))
+        w_groom = 1.0 - smoothstep(edge - 2.5, edge + 4.5, dist)
+
+        # Crossfall-Preserving Longitudinal Lock:
+        #   1. Locks centerline longitudinally to monotonic slope-clamped best_y (ZERO uphill walls!).
+        #   2. Preserves real natural hillside cross-slope (cur_h - best_raw_y, clamped to safe skiable camber)
+        #      PLUS superelevated banked turns & subtle concave gully cradle (ZERO dead 0.1-deg flat slabs!).
         if name not in ("Juniper Boulevard", "Timberline Cut", "Bumps Alley"):
-            cut = np.abs(best_y - h[iz0:iz1 + 1, ix0:ix1 + 1])
-            bench_w = 1.0 - smoothstep(edge * 0.84, edge + np.minimum(60, 21 + cut * 1.65), dist)
-            # Don't disturb classic Juniper corridor regression centerline
+            cur_h = h[iz0:iz1 + 1, ix0:ix1 + 1]
+            # Extract natural transverse cross-slope from the real mountain hillside, bounded cleanly!
+            max_cross_slope = 0.045 if diff == 0 else (0.088 if diff == 1 else (0.135 if diff == 2 else 0.175))
+            keep_cross = 0.25 if diff == 0 else (0.38 if diff == 1 else (0.50 if diff == 2 else 0.62))
+            nat_cross = np.clip((cur_h - best_raw_y) * keep_cross, -max_cross_slope * dist, max_cross_slope * dist)
+            # Banked outer turns (+2..5 deg on sweeping curves) + subtle concave gully cradle
+            bank_slope = np.clip(best_curv * 26.0, -0.085, 0.085)
+            bank_lift = best_signed * bank_slope
+            gully_cradle = (0.016 if diff in (1, 2) else 0.007) * (np.minimum(dist, edge) ** 2) / np.maximum(6.0, edge)
+            nat_tilt = (0.026 if diff == 0 else (0.042 if diff == 1 else 0.058)) * np.sin(best_arc * 0.011 + tid * 0.9) * best_signed
+            shaped_y = best_y + nat_cross + bank_lift + gully_cradle + nat_tilt
+
+            cut = np.abs(shaped_y - cur_h)
+            # Wide natural side-hill snowbanks so carved edges feather cleanly (<26 deg) into forest snow!
+            bench_w = 1.0 - smoothstep(edge * 0.78, edge + np.minimum(92.0, 32.0 + cut * 2.85), dist)
             not_classic = ~((np.abs(sub_x - main_trail_x(sub_z)) < 26.0) & (sub_z > -40.0) & (sub_z < 1300.0))
-            bench_strength = 0.98 if diff <= 1 else (0.96 if diff == 2 else 0.92)
+            bench_strength = 0.97 if diff <= 1 else (0.95 if diff == 2 else 0.92)
             bw = bench_w * bench_strength * not_classic
-            h[iz0:iz1 + 1, ix0:ix1 + 1] = h[iz0:iz1 + 1, ix0:ix1 + 1] * (1.0 - bw) + best_y * bw
+            h[iz0:iz1 + 1, ix0:ix1 + 1] = cur_h * (1.0 - bw) + shaped_y * bw
+
+        # Record snowy forested shoulder apron across full cut-bank blend zone so diagonal
+        # subalpine trails never paint bare grey rock scar ribbons along wooded hillsides!
+        w_sh = 1.0 - smoothstep(edge + 8.0, edge + 64.0, dist)
+        trail_shoulder[iz0:iz1 + 1, ix0:ix1 + 1] = np.maximum(trail_shoulder[iz0:iz1 + 1, ix0:ix1 + 1], w_sh)
 
         # Update global trail masks & nearest-trail corduroy UVs
         sub_gm = groomed_w[iz0:iz1 + 1, ix0:ix1 + 1]
@@ -896,35 +1023,14 @@ def carve_trails_and_villages(h, gx, gz, trail_defs):
             "points": [[round(float(x), 1), round(float(z), 1)] for x, z in ctrl_pts],
         })
 
-    # Grade organic, gently curved freestyle Terrain Park corridors with seamless downhill 12-14 deg pitch!
-    park_mask = np.zeros_like(h, dtype=np.float32)
-    for pk in TERRAIN_PARKS:
-        cx, zs, ze, hw = pk["x"], pk["zStart"], pk["zEnd"], pk["halfWidth"]
-        t_z = np.clip((gz - (zs - 60.0)) / max(1.0, (ze + 60.0) - (zs - 60.0)), 0.0, 1.0)
-        # Organic curved centerline & natural rounded snow clearing silhouette
-        curve_x = cx + 22.0 * np.sin(np.clip((gz - zs) / max(1.0, ze - zs), 0.0, 1.0) * math.pi * 1.5)
-        eff_hw = hw * (0.76 + 0.24 * np.sin(t_z * math.pi))
-        in_z = smoothstep(zs - 110.0, zs - 20.0, gz) * (1.0 - smoothstep(ze + 20.0, ze + 110.0, gz))
-        in_x = 1.0 - smoothstep(eff_hw * 0.78, eff_hw + 44.0, np.abs(gx - curve_x))
-        pm = in_z * in_x
-        # Anchor top smoothly to natural entry elevation (NEVER kick uphill!) and grade strictly downhill!
-        y0 = float(sample_height_grid(h, np.array([cx]), np.array([zs - 60.0]))[0])
-        y1_nat = float(sample_height_grid(h, np.array([cx]), np.array([ze + 60.0]))[0])
-        min_drop = ((ze + 60.0) - (zs - 60.0)) * 0.17
-        y1 = min(y1_nat, y0 - min_drop)
-        ideal_y = y0 + (y1 - y0) * t_z
-        h = h * (1.0 - pm * 0.96) + ideal_y * (pm * 0.96)
-        groomed_w = np.maximum(groomed_w, pm * 0.95)
-        park_mask = np.maximum(park_mask, pm)
-
-    return h.astype(np.float32), groomed_w, trail_cross, trail_along, trail_id_map, village_mask, park_mask, trail_stats
+    return h.astype(np.float32), groomed_w, trail_shoulder, trail_cross, trail_along, trail_id_map, village_mask, park_mask, trail_stats
 
 
 # ==============================================================================
 #  STEP 4: COMPUTE BIOME, FOREST, ROCK & REGION MASKS
 # ==============================================================================
 
-def compute_world_masks(h, gx, gz, groomed_w, bowl_mask, village_mask, park_mask):
+def compute_world_masks(h, gx, gz, groomed_w, trail_shoulder, bowl_mask, village_mask, park_mask):
     """Build elevation-dependent forest ecosystems, exposed granite cliffs, glade spacing,
     treeline transitions, and region ID lookup."""
     print("  [5/6] Computing elevation-dependent forests, cliffs, glades & regions...")
@@ -937,9 +1043,12 @@ def compute_world_masks(h, gx, gz, groomed_w, bowl_mask, village_mask, park_mask
 
     # A snow-bearing incline stays snow at any elevation. Joints break up the
     # threshold on steep facets, with an uninterrupted snow lane through chutes.
+    # Suppress artificial bare rock ribbons on carved subalpine trail banks (<3120 m);
+    # true natural granite cliffs & high-alpine headwalls still expose cleanly!
     joints = fbm_2d(gx * 0.026, gz * 0.019, octaves=3, seed=71)
     rock_w = smoothstep(0.765, 0.585, normal_y + (joints - 0.5) * 0.24)
-    rock_w *= (1 - groomed_w) * (1 - village_mask) * (1 - park_mask)
+    subalpine_bank = trail_shoulder * (1.0 - smoothstep(2960.0, 3200.0, elev_asl))
+    rock_w *= (1 - groomed_w) * (1 - village_mask) * (1 - park_mask) * (1 - subalpine_bank * 0.96)
 
     # 2. Natural Elevation-Dependent Forest Ecosystems
     # Treeline: dense forests below 2,950 m, tapering organically across 3,050..3,270 m with noise!
@@ -956,7 +1065,7 @@ def compute_world_masks(h, gx, gz, groomed_w, bowl_mask, village_mask, park_mask
     # Open bowls, steep granite, groomed runs, terrain parks & junctions stay tree-free!
     slope_ok = smoothstep(0.68, 0.84, normal_y)
     bowl_clear = 1.0 - smoothstep(0.32, 0.82, bowl_mask)
-    trail_clear = 1.0 - smoothstep(0.12, 0.56, groomed_w)
+    trail_clear = 1.0 - smoothstep(0.08, 0.38, groomed_w)
     village_clear = 1.0 - smoothstep(0.08, 0.40, village_mask)
     park_clear = 1.0 - smoothstep(0.05, 0.30, park_mask)
     # Keep classic Bumps Alley clear of trees too
@@ -999,7 +1108,7 @@ def compute_world_masks(h, gx, gz, groomed_w, bowl_mask, village_mask, park_mask
         d = np.sqrt((gx - pk["x"]) ** 2 + (gz - pk["z"]) ** 2)
         region_id = np.where(d < 440.0, idx, region_id)
     # Bowls
-    for idx, (_, cx, cz, rx, rz, ang, _, _) in enumerate(BOWLS, start=7):
+    for idx, (_, cx, cz, rx, rz, ang, _, _, _) in enumerate(BOWLS, start=7):
         rad = math.radians(ang)
         dx, dz = gx - cx, gz - cz
         lx = (dx * math.cos(rad) + dz * math.sin(rad)) / rx
@@ -1185,7 +1294,7 @@ def render_maps(h, gx, gz, groomed_w, forest_w, rock_w, village_mask, park_mask,
         draw.text((x, y), text, font=font, fill=fg)
 
     # Bowls
-    for name, cx, cz, rx, rz, ang, _, _ in BOWLS:
+    for name, cx, cz, rx, rz, ang, _, _, _ in BOWLS:
         bx, by = world_to_px(cx, cz, 2048)
         label_box(bx - 55, by - 10, name.upper(), font_sm, fg=(164, 232, 255, 245), bg=(16, 36, 56, 170))
 
@@ -1218,7 +1327,10 @@ def render_maps(h, gx, gz, groomed_w, forest_w, rock_w, village_mask, park_mask,
     draw.text((48, 1882), "BACKCOUNTRY - JUNIPER-CASCADE ALPINE RANGE (8.2 x 8.2 KM)", font=font_lg, fill=(255, 255, 255, 255))
     draw.text((48, 1920), "6 Peaks  |  10 Alpine Bowls  |  60 Named Ski Runs  |  12 Backcountry Zones  |  2 Parks  |  6 Hubs", font=font_sm, fill=(164, 232, 250, 255))
     draw.text((48, 1950), "GREEN: Easy Cruiser   BLUE: Intermediate   BLACK: Advanced/Expert   ORANGE: Parks/Lifts   1 km Grid", font=font_sm, fill=(220, 232, 242, 255))
-    draw.text((48, 1980), "Vertical Relief: ~1,750 m (Glacier Horn 3,720 m down to Pine Hollow & Juniper Base 1,980 m)", font=font_sm, fill=(255, 205, 130, 255))
+    glacier_asl = max(pk["elevationASL"] for pk in PEAKS)
+    base_asl = min(v["elevationASL"] for v in VILLAGES)
+    relief_m = glacier_asl - base_asl
+    draw.text((48, 1980), f"Vertical Relief: {relief_m:,.0f} m (Glacier Horn {glacier_asl:,.0f} m down to Juniper Base {base_asl:,.0f} m)", font=font_sm, fill=(255, 205, 130, 255))
 
     master.save(DOC_DIR / "WorldMasterPlanMap.png")
     print(f"  Saved {TERRAIN_DIR / 'WorldTopoMap.png'} and {DOC_DIR / 'WorldMasterPlanMap.png'}")
@@ -1240,7 +1352,7 @@ def main():
     h = apply_alpine_erosion(h, gx, gz, iterations=20)
 
     trail_defs = build_trail_definitions()
-    h, groomed_w, trail_cross, trail_along, trail_id_map, village_mask, park_mask, trail_stats = \
+    h, groomed_w, trail_shoulder, trail_cross, trail_along, trail_id_map, village_mask, park_mask, trail_stats = \
         carve_trails_and_villages(h, gx, gz, trail_defs)
 
     # Record actual generated elevations for peaks, bowls & spawns!
@@ -1253,14 +1365,15 @@ def main():
         sp["elevationY"] = round(sy, 2)
         sp["elevationASL"] = round(ELEV_DATUM + sy, 1)
 
-    forest_w, rock_w, flags, region_id = compute_world_masks(h, gx, gz, groomed_w, bowl_mask, village_mask, park_mask)
+    forest_w, rock_w, flags, region_id = compute_world_masks(h, gx, gz, groomed_w, trail_shoulder, bowl_mask, village_mask, park_mask)
 
     for lift in LIFT_CORRIDORS:
         x0, z0 = lift["start"]
         vx, vz = np.subtract(lift["end"], lift["start"])
         t = np.clip(((gx - x0) * vx + (gz - z0) * vz) / (vx * vx + vz * vz), 0, 1)
         forest_w *= smoothstep(11, 15, np.hypot(gx - x0 - t * vx, gz - z0 - t * vz))
-    forest_w[trail_id_map != 0] = 0
+    # Clear trail centerlines cleanly (w_groom > 0.32) while allowing subtle reclaimed sapling edges!
+    forest_w[(trail_id_map != 0) & (groomed_w > 0.32)] = 0
     rock_w[trail_id_map != 0] = 0
     render_maps(h, gx, gz, groomed_w, forest_w, rock_w, village_mask, park_mask, trail_stats)
 

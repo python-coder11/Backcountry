@@ -49,6 +49,8 @@ namespace Backcountry
                 times = new double[1800];
             else if (Array.IndexOf(args, "-backcountryPerfBench") >= 0)
                 perfBenchMode = true;
+            else if (Array.IndexOf(args, "-backcountryGoldRun") >= 0)
+                goldRunMode = true;
             else if (Array.IndexOf(args, "-backcountryEndurance") >= 0)
             {
                 enduranceMode = true;
@@ -72,12 +74,14 @@ namespace Backcountry
         public bool BenchMode => benchMode;
         public bool PerfBenchMode => perfBenchMode;
         public bool EnduranceMode => enduranceMode;
+        public bool GoldRunMode => goldRunMode;
         readonly bool envQaMode;
         readonly bool lodQaMode;
         readonly bool worldQaMode;
         readonly bool benchMode;
         readonly bool perfBenchMode;
         readonly bool enduranceMode;
+        readonly bool goldRunMode;
         readonly float enduranceMinutes;
         readonly bool benchUncapped;
         readonly bool saveBenchFrames;
@@ -287,7 +291,20 @@ namespace Backcountry
             var inp = new SkiInput { Tuck = 1f };
             if (spec.mode == 0)
             {
-                float target = TerrainBlueprint.MainTrailX(m.Position.z + 40f);
+                float target;
+                if (m.Position.z < 0f)
+                {
+                    // Follow Upper Juniper Express smoothly down from Mount Juniper Summit (0, -740) -> (0, 0)
+                    float lookZ = Mathf.Min(0f, m.Position.z + 45f);
+                    int seg = 1;
+                    while (seg < 6 && lookZ > GoldRunWaypoints[seg].y) seg++;
+                    float t = Mathf.Clamp01((lookZ - GoldRunWaypoints[seg - 1].y) / Mathf.Max(1f, GoldRunWaypoints[seg].y - GoldRunWaypoints[seg - 1].y));
+                    target = Mathf.Lerp(GoldRunWaypoints[seg - 1].x, GoldRunWaypoints[seg].x, t);
+                }
+                else
+                {
+                    target = TerrainBlueprint.MainTrailX(m.Position.z + 40f);
+                }
                 float heading = Mathf.Atan2(target - m.Position.x, 55f) * Mathf.Rad2Deg;
                 inp.Turn = Mathf.Clamp(Mathf.DeltaAngle(m.Heading, heading) / 20f, -0.85f, 0.85f);
             }
@@ -516,10 +533,155 @@ namespace Backcountry
             }
         }
 
+        // =========================================================================
+        // GOLD-STANDARD REGION REPEATABLE 3-5 MINUTE BENCHMARK DESCENT (-backcountryGoldRun)
+        // Mount Juniper Summit -> Upper Juniper Express -> Juniper Boulevard ->
+        // Juniper Junction -> Cascade Headwall & Highway -> Lower Gorge -> Juniper Base!
+        // =========================================================================
+        static readonly Vector2[] GoldRunWaypoints = {
+            new(0f, -740f), new(54f, -620f), new(158f, -478f), new(136f, -365f), new(32f, -234f), new(-42f, -108f),
+            new(0f, 0f), new(0f, 1280f),
+            new(15f, 1350f), new(-115f, 1710f), new(75f, 2130f), new(195f, 2560f),
+            new(65f, 3060f), new(235f, 3580f), new(125f, 4140f), new(180f, 4660f), new(120f, 5140f)
+        };
+        static readonly (float z, string label)[] GoldRunMilestones = {
+            (-690f, "gold-01-summit-dropin"),
+            (-360f, "gold-02-upper-juniper-steep"),
+            ( 160f, "gold-03-juniper-ridge-bowl"),
+            ( 740f, "gold-04-juniper-forest-bumps"),
+            (1360f, "gold-05-juniper-junction"),
+            (1820f, "gold-06-cascade-headwall"),
+            (2580f, "gold-07-cascade-park-bench"),
+            (3420f, "gold-08-lower-timber-gorge"),
+            (4280f, "gold-09-lower-gorge-plunge"),
+            (5000f, "gold-10-forgotten-village-runout")
+        };
+
+        bool goldInitialized;
+        int goldWpIdx = 1;
+        int goldMilestoneIdx;
+        float goldStartY, goldMaxSpeed;
+        int goldSlopeSamples, goldUnder10, gold10To18, gold18To25, gold25To35, goldOver35;
+        double goldSlopeSum;
+
+        SkiInput DriveGoldRun(SkiMotor m)
+        {
+            while (goldWpIdx < GoldRunWaypoints.Length - 1 && m.Position.z > GoldRunWaypoints[goldWpIdx].y)
+                goldWpIdx++;
+            float lookZ = Mathf.Min(GoldRunWaypoints[goldWpIdx].y, m.Position.z + 52f);
+            float segDz = Mathf.Max(1f, GoldRunWaypoints[goldWpIdx].y - GoldRunWaypoints[goldWpIdx - 1].y);
+            float lookT = Mathf.Clamp01((lookZ - GoldRunWaypoints[goldWpIdx - 1].y) / segDz);
+            float targetX = m.Position.z >= 0f && m.Position.z < 1280f
+                ? TerrainBlueprint.MainTrailX(m.Position.z + 38f)
+                : Mathf.Lerp(GoldRunWaypoints[goldWpIdx - 1].x, GoldRunWaypoints[goldWpIdx].x, lookT);
+
+            float routeDeg = Mathf.Atan2(targetX - m.Position.x, 52f) * Mathf.Rad2Deg;
+            float desiredHeading = Mathf.Clamp(routeDeg, -62f, 62f);
+            float turnCmd = Mathf.Clamp(Mathf.DeltaAngle(m.Heading, desiredHeading) / 18f, -0.85f, 0.85f);
+            // Natural freeride cruising rhythm (~19-25 m/s) across the 6.3 km descent (~4 minutes real skiing!)
+            float brakeCmd = m.Speed > 25.0f ? Mathf.Clamp01((m.Speed - 25.0f) * 0.14f) : 0f;
+            float tuckCmd = m.Speed < 19.5f ? 0.72f : 0f;
+            return new SkiInput { Turn = turnCmd, Brake = brakeCmd, Tuck = tuckCmd };
+        }
+
+        void GoldRunLateTick()
+        {
+            double now = Time.realtimeSinceStartupAsDouble;
+            if (!goldInitialized)
+            {
+                goldInitialized = true;
+                InitPerfBenchmarkPipeline();
+                goldWpIdx = 1;
+                goldMilestoneIdx = 0;
+                goldMaxSpeed = 0f;
+                goldSlopeSamples = goldUnder10 = gold10To18 = gold18To25 = gold25To35 = goldOver35 = 0;
+                goldSlopeSum = 0;
+                perfSkipAfterShot = 0;
+                run.StartScriptedFreeSki(6, firstPerson: true, DriveGoldRun);
+                goldStartY = run.Motor.Position.y;
+                perfGcStart = GC.CollectionCount(0);
+                perfTilesStart = run.StreamingStats.builtTotal;
+                previousTime = Time.realtimeSinceStartupAsDouble;
+                return;
+            }
+
+            double dtMs = (now - previousTime) * 1000.0;
+            previousTime = now;
+
+            var pos = run.Motor.Position;
+            if (run.Motor.Speed > goldMaxSpeed) goldMaxSpeed = run.Motor.Speed;
+
+            if (run.TotalFixedSteps >= 120)
+            {
+                // Sample local terrain pitch right under the skis
+                float ny = Mathf.Clamp(run.MainSnow.NormalY(pos.x, pos.z), 0.01f, 1f);
+                float slopeDeg = Mathf.Acos(ny) * Mathf.Rad2Deg;
+                goldSlopeSamples++;
+                goldSlopeSum += slopeDeg;
+                if (slopeDeg < 10f) goldUnder10++;
+                else if (slopeDeg < 18f) gold10To18++;
+                else if (slopeDeg < 25f) gold18To25++;
+                else if (slopeDeg < 35f) gold25To35++;
+                else goldOver35++;
+
+                if (perfSkipAfterShot > 0)
+                {
+                    perfSkipAfterShot--;
+                }
+                else
+                {
+                    RecordPerfFrameSample(dtMs);
+                    if (goldMilestoneIdx < GoldRunMilestones.Length && pos.z >= GoldRunMilestones[goldMilestoneIdx].z)
+                    {
+                        string label = GoldRunMilestones[goldMilestoneIdx].label;
+                        goldMilestoneIdx++;
+                        perfSkipAfterShot = 4; // exclude PNG readback stall from pacing stats
+                        ScreenCapture.CaptureScreenshot(Path.Combine(Folder, $"{label}.png"));
+                        Debug.Log($"GOLDRUN SHOT {label} | pos=({pos.x:F1},{pos.z:F1}) elev={WorldData.ElevDatum + pos.y:F0}m speed={run.Motor.Speed:F1}m/s slope={slopeDeg:F1}deg");
+                    }
+                }
+            }
+
+            bool finished = pos.z >= 5100f || run.RunElapsedSeconds >= 330f || run.State != SkiRun.Phase.Skiing;
+            if (!finished) return;
+
+            int n = Math.Max(1, perfIntervals.Count);
+            double sum = 0; for (int i = 0; i < perfIntervals.Count; i++) sum += perfIntervals[i];
+            perfIntervals.Sort();
+            int lowN = Mathf.Max(1, Mathf.CeilToInt(n * 0.01f));
+            double lowSum = 0; for (int i = n - lowN; i < n; i++) lowSum += perfIntervals[i];
+            double avgFps = (n * 1000.0) / Math.Max(0.1, sum);
+            double low1 = (lowN * 1000.0) / Math.Max(0.1, lowSum);
+            double p50 = perfIntervals[n / 2];
+            double p95 = perfIntervals[Mathf.Clamp((int)(n * 0.95f), 0, n - 1)];
+            double p99 = perfIntervals[Mathf.Clamp((int)(n * 0.99f), 0, n - 1)];
+            double maxMs = perfIntervals[n - 1];
+            double cpuP95 = Pct(perfActiveCpu, 0.95);
+            double gpuSum = 0; for (int i = 0; i < perfGpu.Count; i++) gpuSum += perfGpu[i];
+            double gpuAvg = gpuSum / Math.Max(1, perfGpu.Count);
+            double terrP95 = Pct(perfTerrainMs, 0.95);
+            double terrMax = Pct(perfTerrainMs, 1.0);
+            double cellMax = Pct(perfCellMs, 1.0);
+            double frstP95 = Pct(perfForestMs, 0.95);
+            int gcDelta = GC.CollectionCount(0) - perfGcStart;
+            float dropM = goldStartY - pos.y;
+            float sn = Mathf.Max(1, goldSlopeSamples);
+
+            Debug.Log($"GOLDRUN SUMMARY | dist={run.RunDistanceMeters:F0}m drop={dropM:F0}m time={run.RunElapsedSeconds:F1}s avgSpd={run.RunDistanceMeters / Mathf.Max(1f, run.RunElapsedSeconds):F1}m/s maxSpd={goldMaxSpeed:F1}m/s | " +
+                      $"slopeAvg={goldSlopeSum / sn:F1}deg (<10={100f * goldUnder10 / sn:F1}% 10-18={100f * gold10To18 / sn:F1}% 18-25={100f * gold18To25 / sn:F1}% 25-35={100f * gold25To35 / sn:F1}% >35={100f * goldOver35 / sn:F1}%) | " +
+                      $"fps={avgFps:F1} low1={low1:F1} p50={p50:F2} p95={p95:F2} p99={p99:F2} max={maxMs:F2}ms >20={perfOver20} >25={perfOver25} >33={perfOver33} | " +
+                      $"cpu95={cpuP95:F2} gpu={gpuAvg:F1} terr95/max={terrP95:F2}/{terrMax:F2} cellMax={cellMax:F2} frst95={frstP95:F2} draws={perfDrawSum / n:F0} tris={perfTriSum / (n * 1e6):F2}M mem={perfMemPeak:F0}MB gc0={gcDelta}");
+            perfSummaryCsv?.Dispose();
+            perfSummaryCsv = null;
+            Debug.Log("GOLDRUN COMPLETE");
+            Application.Quit(0);
+        }
+
         public void LateTick()
         {
             if (perfBenchMode) PerfBenchLateTick();
             else if (enduranceMode) EnduranceLateTick();
+            else if (goldRunMode) GoldRunLateTick();
         }
 
         void WorldQaTour()
@@ -1029,7 +1191,7 @@ namespace Backcountry
                 BenchTour();
                 return;
             }
-            if (perfBenchMode || enduranceMode)
+            if (perfBenchMode || enduranceMode || goldRunMode)
             {
                 return;
             }

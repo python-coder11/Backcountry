@@ -614,34 +614,52 @@ namespace Backcountry
                 if (IsInClearZone(x, z)) continue;
 
                 var zone = snow.ZoneDataAt(x, z);
-                if (zone.trailId != 0 || zone.isVillagePlaza || zone.isTerrainPark || zone.groomedWeight > 0.22f || zone.forestDensity < 0.08f) continue;
+                if (zone.isVillagePlaza || zone.isTerrainPark || zone.forestDensity < 0.08f) continue;
 
-                float grove = TerrainBlueprint.Perlin2D(x * 0.036f + 123f, z * 0.036f + 41f);
-                float prob = zone.forestDensity * (0.42f + 0.92f * grove);
+                // Abandoned-resort trail reclamation: keep every trail centerline & classic Juniper corridor 100% open,
+                // while allowing sparse young saplings to creep naturally onto weathered outer piste margins!
+                bool inClassicCorridor = z >= -25f && z <= 1320f
+                    && (Mathf.Abs(x - TerrainBlueprint.MainTrailX(z)) <= 28f || Mathf.Abs(x) <= 16f);
+                bool reclaimedEdge = !inClassicCorridor && zone.groomedWeight >= 0.08f && zone.groomedWeight <= 0.30f;
+                if ((zone.groomedWeight > 0.14f || zone.trailId != 0) && !reclaimedEdge) continue;
+
+                float grove = TerrainBlueprint.Perlin2D(x * 0.034f + 123f, z * 0.034f + 41f);
+                float clearing = TerrainBlueprint.Perlin2D(x * 0.014f - 57f, z * 0.014f + 91f);
+                // Natural irregular forest clusters & sunlit glade pockets (never uniform grids!)
+                float cluster = Mathf.Clamp01((grove * 0.65f + clearing * 0.35f - 0.14f) * 1.45f);
+                float prob = reclaimedEdge
+                    ? zone.forestDensity * (0.14f + 0.24f * cluster)
+                    : zone.forestDensity * (0.34f + 1.05f * cluster);
                 if (rng.NextDouble() > prob) continue;
 
                 float elevAsl = WorldData.ElevDatum + snow.Height(x, z);
-                bool nearEdge = zone.forestDensity < 0.36f;
+                bool nearEdge = zone.forestDensity < 0.36f || reclaimedEdge;
                 bool highSubalpine = elevAsl > 2960f;
-                bool lowerValley = elevAsl < 2360f;
+                bool lowerValley = elevAsl < 2280f;
 
                 byte archetype;
                 float scale;
                 float rPick = Range(0f, 1f);
-                if (highSubalpine && rPick < 0.52f)
+                if (reclaimedEdge)
                 {
-                    archetype = 2; // PineWindblown near treeline
-                    scale = Range(0.76f, 1.15f);
+                    // Young encroaching fir saplings reclaiming the edges of forgotten resort runs
+                    archetype = 3;
+                    scale = Range(0.58f, 0.96f);
                 }
-                else if (nearEdge && rPick < 0.42f)
+                else if (highSubalpine && rPick < 0.56f)
+                {
+                    archetype = 2; // PineWindblown near treeline & bowl rims
+                    scale = Range(0.74f, 1.18f);
+                }
+                else if (nearEdge && rPick < 0.44f)
                 {
                     archetype = 3; // FirSapling along natural glade borders
-                    scale = Range(0.74f, 1.24f);
+                    scale = Range(0.72f, 1.22f);
                 }
                 else if (rPick < 0.48f)
                 {
                     archetype = 0; // SpruceTall (taller in lush lower valleys!)
-                    scale = lowerValley ? Range(0.88f, 1.36f) : Range(0.78f, 1.24f);
+                    scale = lowerValley ? Range(0.88f, 1.38f) : Range(0.78f, 1.24f);
                 }
                 else if (rPick < 0.85f)
                 {

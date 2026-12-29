@@ -158,25 +158,25 @@ Shader "Backcountry/SnowTerrain"
                     rockW = saturate((0.78 - geoN.y) * 2.6 + ribs * 0.76 + explicitRock);
                 }
 
-                // Distance-gated CC0 Poly Haven photographic anti-tiling snow normals & sastrugi:
-                // skips 3-4 sub-pixel texture reads on distant slopes (>125 m / >560 m) with zero visual loss!
-                half nearFade = saturate(1.0 - dist / 125.0);
-                half midFade = saturate(1.0 - dist / 560.0);
-                float2 uvMicroB = float2(p.world.x * 0.16 - p.world.z * 0.13, p.world.x * 0.13 + p.world.z * 0.16) + 0.43;
+                // Distance-gated CC0 Poly Haven anti-tiling snow normals & sculptural wind-carved sastrugi:
+                // softened non-harmonic scales eliminate mid-range granular noise while making rollovers & gullies pop!
+                half nearFade = saturate(1.0 - dist / 115.0);
+                half midFade = saturate(1.0 - dist / 520.0);
+                float2 uvMicroB = float2(p.world.x * 0.13 - p.world.z * 0.11, p.world.x * 0.11 + p.world.z * 0.13) + 0.43;
 
-                half3 snowTS = UnpackTSNormal(SAMPLE_TEXTURE2D(_SnowMacroNormal, sampler_SnowMacroNormal, float2(p.world.z * 0.015, -p.world.x * 0.015) + 0.37), 0.31);
+                half3 snowTS = UnpackTSNormal(SAMPLE_TEXTURE2D(_SnowMacroNormal, sampler_SnowMacroNormal, float2(p.world.z * 0.013, -p.world.x * 0.013) + 0.37), 0.27);
                 if (midFade > 0.01)
                 {
-                    half3 nMacroA = UnpackTSNormal(SAMPLE_TEXTURE2D(_SnowMacroNormal, sampler_SnowMacroNormal, p.world.xz * 0.042), 0.62 * midFade);
+                    half3 nMacroA = UnpackTSNormal(SAMPLE_TEXTURE2D(_SnowMacroNormal, sampler_SnowMacroNormal, p.world.xz * 0.037), 0.44 * midFade);
                     snowTS = BlendRNM(nMacroA, snowTS);
                 }
                 half3 nMicro = half3(0.0, 0.0, 1.0);
                 if (nearFade > 0.01)
                 {
-                    half3 nMicroA = UnpackTSNormal(SAMPLE_TEXTURE2D(_SnowMicroNormal, sampler_SnowMicroNormal, p.world.xz * 0.25), 0.37 * nearFade);
+                    half3 nMicroA = UnpackTSNormal(SAMPLE_TEXTURE2D(_SnowMicroNormal, sampler_SnowMicroNormal, p.world.xz * 0.21), 0.27 * nearFade);
                     if (_BackcountryShaderTier >= 0.5)
                     {
-                        half3 nMicroB = UnpackTSNormal(SAMPLE_TEXTURE2D(_SnowMicroNormal, sampler_SnowMicroNormal, uvMicroB), 0.23 * nearFade);
+                        half3 nMicroB = UnpackTSNormal(SAMPLE_TEXTURE2D(_SnowMicroNormal, sampler_SnowMicroNormal, uvMicroB), 0.18 * nearFade);
                         nMicro = BlendRNM(nMicroA, nMicroB);
                     }
                     else
@@ -186,14 +186,18 @@ Shader "Backcountry/SnowTerrain"
                     snowTS = BlendRNM(snowTS, nMicro);
                 }
 
-                // Groomed corduroy normal aligned seamlessly along trail spline UV with crisp close-up teeth!
-                half cordFade = groomedW * saturate(1.0 - dist / 46.0);
+                // Weathered former-resort piste texture: broken wind-drifted snow patches interrupt old tracks
+                // so trails feel organically abandoned & alpine instead of endless laser-cut factory ribs!
+                half cordFade = groomedW * saturate(1.0 - dist / 42.0);
+                half weatheredTrack = 0.0;
                 if (cordFade > 0.01)
                 {
-                    float2 cordUV = float2(p.uv.x * 0.74, p.uv.y * 0.22);
+                    half driftCover = smoothstep(0.24, 0.78, BackcountryNoise(p.world.xz * 0.052) * 0.62 + variation * 0.38);
+                    weatheredTrack = cordFade * lerp(0.18, 0.68, driftCover);
+                    float2 cordUV = float2(p.uv.x * 0.64, p.uv.y * 0.19);
                     half aa = saturate(1.0 - fwidth(cordUV.x) * 4.2);
-                    half3 nCord = UnpackTSNormal(SAMPLE_TEXTURE2D(_CorduroyNormal, sampler_CorduroyNormal, cordUV), 0.57 * cordFade * aa);
-                    snowTS = BlendRNM(lerp(snowTS, nMicro, groomedW * 0.58 * saturate(2.0 - dist / 23.0)), nCord);
+                    half3 nCord = UnpackTSNormal(SAMPLE_TEXTURE2D(_CorduroyNormal, sampler_CorduroyNormal, cordUV), 0.38 * weatheredTrack * aa);
+                    snowTS = BlendRNM(lerp(snowTS, nMicro, groomedW * 0.42 * saturate(2.0 - dist / 22.0)), nCord);
                 }
 
                 if (iceW > 0.01 && nearFade > 0.01)
@@ -223,13 +227,16 @@ Shader "Backcountry/SnowTerrain"
                 {
                     snowTex = SAMPLE_TEXTURE2D(_SnowAlbedo, sampler_SnowAlbedo, p.world.xz * 0.16).r;
                 }
-                half3 powderAlbedo = half3(0.81, 0.84, 0.89) * (0.90 + 0.15 * snowTex);
-                half3 groomedAlbedo = half3(0.77, 0.80, 0.86) * (0.92 + 0.11 * snowTex);
+                // Subtle slope-aspect tone shift helps convex rollovers and steep plunges read sharply in first person!
+                half steepShade = smoothstep(0.95, 0.62, geoN.y);
+                half3 powderAlbedo = half3(0.82, 0.85, 0.90) * (0.92 + 0.12 * snowTex);
+                half3 groomedAlbedo = half3(0.79, 0.82, 0.88) * (0.93 + 0.09 * snowTex);
                 half3 iceAlbedo = half3(0.49, 0.65, 0.82);
 
-                half3 snowAlbedo = lerp(powderAlbedo, groomedAlbedo, groomedW);
+                half3 snowAlbedo = lerp(powderAlbedo, groomedAlbedo, groomedW * 0.78);
                 snowAlbedo = lerp(snowAlbedo, iceAlbedo, iceW);
-                snowAlbedo *= (0.90 + 0.15 * variation);
+                snowAlbedo *= (0.92 + 0.12 * variation);
+                snowAlbedo *= lerp(half3(1.0, 1.0, 1.0), half3(0.94, 0.97, 1.03), steepShade * 0.55);
 
                 // Broken canopy shadows tie the low-detail crowns to the snow below.
                 half cover = smoothstep(265.0, 760.0, dist) * saturate(p.uv.z) * (1 - groomedW);
@@ -240,11 +247,11 @@ Shader "Backcountry/SnowTerrain"
                     snowAlbedo = lerp(snowAlbedo, pine, saturate(cover * 1.16));
                 }
 
-                if (cordFade > 0.01)
+                if (weatheredTrack > 0.01)
                 {
-                    float cordPhase = p.uv.x * 0.74 * 12.0 * 6.2831853;
+                    float cordPhase = p.uv.x * 0.64 * 12.0 * 6.2831853;
                     half aa = saturate(1.0 - fwidth(cordPhase) * 0.35);
-                    snowAlbedo *= 1.0 + 0.038 * cos(cordPhase) * cordFade * aa;
+                    snowAlbedo *= 1.0 + 0.024 * cos(cordPhase) * weatheredTrack * aa;
                 }
 
                 // Wind scour exposes irregular polished patches between drifts (distance-gated past 320 m).

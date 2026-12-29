@@ -72,9 +72,9 @@ namespace Backcountry
         public int antiAliasing = (int)AntiAliasingChoice.FXAA;
         public int motionBlur = (int)MotionBlurChoice.Low;
 
-        // Camera & Immersion (First-Person is primary)
+        // Camera & Immersion (First-Person is primary; 70 deg vertical FOV avoids fisheye steepness flattening!)
         public bool defaultFirstPerson = true;
-        public float baseFov = 78f;
+        public float baseFov = 70f;
         public bool dynamicFov = true;
         public float cameraMovement = 0.85f;
         public bool hideHud = false;

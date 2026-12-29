@@ -1,10 +1,17 @@
 # Juniper–Cascade Alpine Range
 
-## Current playable layout
+## Current playable layout (`v0.9` Terrain Realism & Abandoned-Resort Foundation)
 
-The [generated map](WorldMasterPlanMap.png) shows 60 runs covering 135.2 km and 21 drop points in the original 8.2 km square. The western back valley wraps behind Glacier Horn into Hidden Fork. The eastern one starts north of Silverhorn and follows East Fork. The Sunridge and Cedar divides separate the front valleys below treeline.
+The [generated map](WorldMasterPlanMap.png) shows **60 historic runs covering 134.7 km** and **21 drop points** inside the **8.2 × 8.2 km** (`67.1 km²`) massif, with **1,959 m of playable vertical relief** (*Glacier Horn* `3,720 m` down to *Juniper Base* `1,758 m`).
 
-Eight lift lines carry moving chairs for scenery. The bases and junctions are open snow. Buildings and their collision volumes are absent from play, with source meshes retained. The [generated plan](../Assets/Backcountry/Art/Terrain/WorldMasterPlan.json) keeps the original `villages` field for these clearings.
+- **Steepness & variety (`v0.9`):** Flat green connectors were reduced from `14` to **6 (`10%`)** — the remaining **54 runs (`90%`)** span sweeping banked Blue cruisers (`29`), steep Black Diamond headwalls/glades/moguls (`16`), Double-Black couloirs (`8`), and a sculpted Freestyle park line (`1`). Across all 60 centerlines (`6,707` 20 m segments), terrain `< 10°` dropped from **`40.38%` → `9.05%`**, median trail pitch rose **`11.76°` → `15.08°`**, slopes `> 25°` rose **`12.76%` → `17.82%`**, and whole-mountain fall-line median pitch rose **`21.1°` → `26.2°`**.
+- **Four distinct glacial bowl archetypes:** Rebuilt all 10 alpine bowls across `cirque_chute`, `open_basin`, `ribbed_freeride`, and `subalpine_cauldron` formations, layered with natural `2 m` wind-drifted off-piste snow swells (`WorldData.EvaluateMicroFeatures`) and banked hillside crossfall instead of flat benches.
+- **Gold-Standard Pilot Region:** Continuous **Mount Juniper Summit (`3,637 m`) → Upper Juniper Express → Juniper Ridge / West Cirque / Spruce Glades / Bumps Alley → Juniper Junction (`2,652 m`) → Cascade Headwall & Gorge / Cascade Park → Juniper Base (`1,758 m`)** descent (`6.4 km`, `1,868 m` vertical, verified via `Tools/unity.sh goldrun`).
+- **Abandoned-resort geographical foundation:** See [AbandonedResortMasterPlan.md](AbandonedResortMasterPlan.md) for the historical resort layout, ~80%/20% resort-to-wilderness zoning, weathering zones, *Observatory* site (*Sunridge Overlook*, `2,928 m`), *Restored Personal Cabin* site (*Pine Hollow*), and the 8 cleared lift corridors. Weathered wind-drifted pistes (`SnowTerrain.shader`) and sparse young outer-trail sapling reclamation (`InstancedForest.cs`) are live; abandoned buildings and interiors remain deferred to future infrastructure phases (bases and junctions remain open graded snow clearings).
+
+The western back valley wraps behind Glacier Horn into Hidden Fork (`2,368 m`). The eastern one starts north of Silverhorn and follows East Fork (`2,406 m`). The Sunridge and Cedar divides stay high down into the lower mountain so lower runs plunge dramatically off wooded valley walls into spacious base run-outs.
+
+Eight lift lines carry moving chairs for scenery. Buildings and their collision volumes are absent from play, with source meshes retained. The [generated plan](../Assets/Backcountry/Art/Terrain/WorldMasterPlan.json) keeps the original `villages` field for these clearings.
 
 ## Original v0.7 design brief
 

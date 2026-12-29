@@ -382,4 +382,45 @@ Ran `Tools/unity.sh endurance 30 1920 1080 4` (`Adaptive`, `1920 × 1080`, `60 H
   1. **Forest CPU submission on dense moguls/glades (`Adaptive` `frst95 = 1.7–2.0 ms` vs `≤ 1.5 ms` stretch gate; `Performance` passes at `0.48–1.30 ms`)**: Still comfortably within the `16.67 ms` frame budget (`cpu95 ≤ 2.44 ms`), but GPU indirect culling or clustered mid-distance impostors (Phase 5) will cut this further when adding denser hero foliage.
   2. **Cold first-route mesh upload**: Route 01 still shows a one-time `2.8–5.4 ms` `terrMax` commit spike when the Metal driver first uploads 108 newly populated vertex buffers, even with the pre-warmed pool; steady-state commits remain `0.15–0.64 ms`.
   3. **Native 4K (`3840 × 2160`) GPU ceiling**: On fanless M5 Air at 4K, Adaptive drops SSAO and runs `rs = 0.70` (`2688 × 1512`) to reach `55.4–59.8 FPS` (still dipping to `29–40 FPS` 1% low on the densest ridge descent). Native 1080p and 1440p are the certified locked-60 Hz targets.
-  4. **Open verification outside this pass**: Battery-power endurance, native 60 Hz built-in Retina panel verification, Instruments Metal System Trace exclusive GPU encoder timings, and Phases **3–6** (first-person contact & gaze A/B, local trail regrading, art/sound reconstruction, and 12-person playtest panel) remain queued for subsequent milestones.
+  4. **Open verification outside this pass**: Battery-power endurance, native 60 Hz built-in Retina panel verification, Instruments Metal System Trace exclusive GPU encoder timings, and remaining Phases **3–6** (first-person contact events, hero conifer/impostor replacements, sound/lighting overhaul, and 12-person playtest panel) remain queued for subsequent milestones.
+
+---
+
+## v0.9 Mountain Realism, Terrain Steepness & Abandoned-Resort Foundation (Verified Results)
+
+**Branch `v0.9-terrain-realism` · 29 December 2026 · Apple M5 MacBook Air (16 GiB, AC, 120 Hz display) · Unity 6000.7.1f1 · URP 17.7.0 · arm64 Metal**
+
+Addressed the terrain-flattening, repetitive bowl/piste, and first-person gaze-flattening findings from *"Where the mountain flattens"* and *"Why grade disappears from view"* while preserving 100% of `v0.8` locked-60 Hz frame pacing and establishing the geographical foundation for the abandoned-resort direction ([AbandonedResortMasterPlan.md](Documentation/AbandonedResortMasterPlan.md)).
+
+### Before vs. After — Measured terrain & slope audit (`Tools/audit_slopes.py`, all 60 centerlines)
+
+| Metric | Before (`v0.8`) | After (`v0.9`) | Change |
+| --- | ---: | ---: | --- |
+| Playable vertical relief (`Glacier Horn` → `Juniper Base`) | `1,771 m` | **`1,959 m`** | **`+188 m`** (`3,720 → 1,758 m ASL`) |
+| Lower Juniper Valley drop (`z = 1350..5140`, `3.79 km`) | `~667 m` (`9.9°`) | **`878 m` (`13.0°`)** | Eliminated flat 3.8 km lower apron |
+| Flat/Green trails out of 60 | `14` (`23.3%`) | **`6` (`10.0%`)** | 90% engaging Blue/Black/Double-Black/Park |
+| All 60 trails `p10 / median / p90` pitch | `4.27° / 11.76° / 26.98°` | **`10.21° / 15.08° / 29.57°`** | **`+5.9°` p10 / `+3.3°` median** |
+| Trail distance below `10°` (all 60 runs) | **`40.38%`** | **`9.05%`** | **`−77.6%`** reduction in flat sections |
+| Trail distance above `25°` (all 60 runs) | `12.76%` | **`17.82%`** | **`+39.7%`** steep terrain |
+| Whole-mountain 4 m grid fall-line `p10 / med / p90` | `4.5° / 21.1° / 45.2°` | **`6.6° / 26.2° / 52.8°`** | **`+5.1°`** mountain-wide steepness |
+| Tier medians (Green / Blue / Black / Double-Black / Park) | `6.2° / 12.3° / 13.8° / 20.9° / 9.5°` | **`10.8° / 13.3° / 16.6° / 19.2° / 13.4°`** | Clean difficulty progression, `0.0%` uphill on Blue/2×Black/Park |
+| Crossfall on carved runs (`Cascade Highway`, etc.) | `0.1°–0.3°` flat slab | **`2.2°–10.2°`** natural hillside & banked turns | Preserved hillside camber + superelevated curves |
+
+### Key implemented changes
+
+1. **Stepped glacial valley & ridge reconstruction (`Tools/build_alpine_world.py`)**: Extended flanking valley walls (*Sunridge Spine*, *Cedar Crest*, *Cascade Gorge Shoulder*, *Silverhorn East Rim*) down to `z = 3800–4300` while dropping the lower glacial valleys steadily (`10.7°–14°`) into spacious base run-outs (`Juniper Base 1,758 m`, `Silverhorn Base 1,969 m`), rebuilt 10 bowls into 4 distinct geological archetypes (`cirque_chute`, `open_basin`, `ribbed_freeride`, `subalpine_cauldron`), replaced 98% flat trail benching with a two-sided slope-clamped longitudinal solver + natural hillside crossfall + curvature-banked turns + organic non-periodic rollers, feathered `Cascade` & `Silverhorn` terrain parks into hillsides (`13.4°` pitch), and protected subalpine trail cut-banks from bare-rock scars.
+2. **Natural off-piste snow swells & reclaimed trail-edge saplings (`WorldData.cs`, `InstancedForest.cs`)**: Implemented genuine `2 m` wind-drifted alpine snow swells (`EvaluateMicroFeatures`, off-piste only, preserving classic Juniper corridor, hubs, and parks) and subtle young `FirSapling` encroachment along weathered outer trail edges outside classic Juniper Boulevard.
+3. **First-person gaze & weathered snow material (`GameSettings.cs`, `ChaseCamera.cs`, `SnowTerrain.shader`)**: Reduced default vertical FOV `78° → 70°`, reduced speed FOV inflation `13° → 5.5°`, extended speed-scaled look-ahead (`9–20 m` near / `26–48 m` far), and lowered slope pitch-follow `0.80 → 0.56` (`13.5°` neutral pitch) so `10°` vs `30°` slopes retain crisp perspective contrast without distorting the lens. Replaced factory corduroy with wind-drifted weathered former-piste snow, softened granular noise amplitudes, and added slope-aspect shading contrast at zero extra GPU taps.
+4. **Gold-Standard Pilot Benchmark (`Tools/unity.sh goldrun`, `RunCapture.cs`)**: Established a repeatable 3–5+ minute live first-person descent down **Mount Juniper Summit (`3,637 m`) → Upper Juniper Express → Juniper Boulevard → Juniper Junction → Cascade Headwall & Gorge → Juniper Base (`1,758 m`)** capturing chronological first-person storyboard shots (`Captures/GoldRun/gold-01..10.png`), slope histogram, and full frame-pacing telemetry.
+
+### Verified Gold-Standard Descent & Performance Preservation (M5 MacBook Air, 1080p 60 Hz)
+
+- **Gold-Standard live first-person descent (`Tools/unity.sh goldrun 1920 1080 4`, Adaptive)**:
+  - **5.5 minutes (`330.0 s`) continuous skiing**: `4,986 m` covered, `1,577 m` vertical drop (`avg 15.1 m/s`, `max 29.8 m/s`; full simulated summit-to-base descent reaches **`6,396 m` / `1,868 m` drop in `430.8 s`**).
+  - **Actual under-ski slope distribution**: **`19.1°` mean**, only **`5.7%` `< 10°`**, `54.3%` `10°–18°`, `13.7%` `18°–25°`, `21.7%` `25°–35°`, `4.5%` `> 35°`.
+  - **Frame pacing across ~19,800 consecutive live frames**: **`59.8 FPS`**, 1% low **`52.4 FPS`**, `p50 = 16.69 ms`, `p95 = 17.25 ms`, `p99 = 17.80 ms`, `max = 23.64 ms`, **`0` frames `> 25 ms`, `0` `> 33 ms`**, `cpu95 = 2.23 ms`, `gpu = 8.1 ms`, `mem = 425 MB`.
+- **Matched 6-route `Tools/unity.sh perfbench` (`1920 × 1080`, `60 Hz VSync ÷2`)**:
+  - **Performance (`rs=0.85, ao=0`)**: **`59.8–59.9 FPS`**, 1% low **`52.4–53.4 FPS`**, **`0` frames `> 25 ms` / `0` `> 33 ms`** across all 6 routes (`max 21.20–22.12 ms`, `gpu 6.5–6.8 ms`).
+  - **Adaptive (`rs=0.96, ao=1`)**: **`59.8 FPS`**, 1% low **`51.2–53.8 FPS`**, **`0` frames `> 25 ms` / `0` `> 33 ms`** across all 6 routes (`max 21.09–23.55 ms`, `gpu 6.7–7.6 ms`), including `05_Summit_To_Mid_Descent` reaching `37.1 m/s` down Upper Juniper Express.
+- **Regression & Visual QA**: `39/39` Edit Mode tests, `8/8` Play Mode tests, `10/10` Smoke (`0` magenta), `1,200/1,200` Physics Lab ticks, `20/20` WorldQA, `18/18` Scenic, `11/11` EnvQA, and `6/6` LodQA all passed.
+- **Documented next-phase items**: Remaining first-person ski-contact/spray/audio events, hero conifer/impostor replacements, lighting/wind calibration, and the first single-location abandoned-resort vertical slice (*Juniper Mid-Crossroads*) remain queued for `v1.0+`.

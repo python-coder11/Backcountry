@@ -709,7 +709,7 @@ namespace Backcountry
             Perf?.Sample((float)(1000.0 / attainable), vSyncOn);
 
             bool allowAdaptive = (!IsAutomated && State != Phase.Menu && !MenuOpen)
-                || (capture != null && (capture.BenchMode || capture.PerfBenchMode || capture.EnduranceMode));
+                || (capture != null && (capture.BenchMode || capture.PerfBenchMode || capture.EnduranceMode || capture.GoldRunMode));
             Quality?.TickAdaptive(Perf, Time.unscaledDeltaTime, allowAdaptive);
 
             LastFrameFixedSteps = frameFixedSteps;

@@ -258,7 +258,7 @@ namespace Backcountry
         /// Crisp 2 m micro-terrain features layered over the 4 m base mountain:
         ///  - 4 distinct rhythmic mogul fields (preserving classic Bumps Alley exact profile)
         ///  - 2 playable freestyle Terrain Parks (progression tabletop kickers, flow rollers, banked berms, snow quarterpipe)
-        ///  - Natural subtle alpine snow swells away from groomed corridors & village plazas
+        ///  - Natural alpine snow swells & wind-drifted pillows in bowls, glades & backcountry off-piste
         /// </summary>
         public float EvaluateMicroFeatures(float x, float z)
         {
@@ -283,6 +283,25 @@ namespace Backcountry
             if (x > 1940f && x < 2110f && z > 2615f && z < 3185f)
                 delta += EvaluateSilverhornPark(x, z);
 
+            // 4. Natural Alpine Snow Swells & Wind-Drifted Pillows (off-piste bowls, ridges & woods)
+            // Kept strictly zero inside the classic Juniper corridor (|x|<180, z in [-60..1360]),
+            // villages, parks, and central groomed piste so regression parity stays locked!
+            bool inClassicCorridor = Mathf.Abs(x) < 185f && z > -65f && z < 1370f;
+            if (!inClassicCorridor && mogulW < 0.05f && maskGrid != null)
+            {
+                SampleMasks(x, z, out float gW, out _, out float rW, out byte flags);
+                bool inHubOrPark = flags >= 192;
+                if (!inHubOrPark && gW < 0.65f && rW < 0.45f)
+                {
+                    float offMask = (1f - Smooth(0.18f, 0.65f, gW)) * (1f - Smooth(0.18f, 0.45f, rW));
+                    float bowlBoost = (flags >= 128 && flags < 192) ? 1.35f : 1.0f;
+                    float n1 = TerrainBlueprint.Perlin2D(x * 0.024f + 41.3f, z * 0.019f + 17.8f) - 0.5f;
+                    float n2 = TerrainBlueprint.Perlin2D(x * 0.053f - 19.1f, z * 0.047f + 83.2f) - 0.5f;
+                    // Smooth rolling drifts & subtle natural wind lips (~0.55..0.95 m amplitude over 20-45 m)
+                    delta += offMask * bowlBoost * (1.25f * n1 + 0.48f * n2);
+                }
+            }
+
             return delta;
         }
 
@@ -297,16 +316,16 @@ namespace Backcountry
                 float mainClear = 1f - TerrainBlueprint.MainTrailMask(x, z);
                 w = Mathf.Max(w, (1f - Smooth(0.52f, 1.05f, r)) * mainClear);
             }
-            // Cascade Bumps (Mid-Lower Juniper)
-            if (x > -340f && x < -40f && z > 1860f && z < 3260f)
+            // Cascade Bumps (Steep west gorge face below Juniper Junction)
+            if (x > -520f && x < -40f && z > 2020f && z < 3680f)
             {
-                float mx = (x + 195f) / 95f, mz = (z - 2520f) / 580f;
+                float mx = (x + 285f) / 120f, mz = (z - 2850f) / 680f;
                 w = Mathf.Max(w, 1f - Smooth(0.55f, 1.05f, Mathf.Sqrt(mx * mx + mz * mz)));
             }
-            // East Ridge Bumps (Silverhorn)
-            if (x > 1730f && x < 2040f && z > 2350f && z < 3650f)
+            // East Ridge Bumps (Steep Cedar/Silverhorn eastern face)
+            if (x > 1600f && x < 2080f && z > 2040f && z < 3780f)
             {
-                float mx = (x - 1880f) / 95f, mz = (z - 2980f) / 520f;
+                float mx = (x - 1810f) / 120f, mz = (z - 2900f) / 650f;
                 w = Mathf.Max(w, 1f - Smooth(0.55f, 1.05f, Mathf.Sqrt(mx * mx + mz * mz)));
             }
             // Sunridge Bumps

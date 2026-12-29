@@ -48,7 +48,7 @@ namespace Backcountry
             float smooth = reset ? 1f : 1f - Mathf.Exp(-7.5f * clampedDt);
             float fastSmooth = reset ? 1f : 1f - Mathf.Exp(-14f * clampedDt);
             float camMotion = settings != null ? settings.cameraMovement : 0.85f;
-            float baseFov = settings != null ? settings.baseFov : 78f;
+            float baseFov = settings != null ? settings.baseFov : 70f;
             bool dynFov = settings == null || settings.dynamicFov;
 
             if (looking)
@@ -86,19 +86,21 @@ namespace Backcountry
             yaw = Mathf.LerpAngle(yaw, gaze, firstPerson ? fastSmooth : smooth);
 
             Vector3 forward = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
-            float nearDistance = 7f + 6f * speed;
+            // Speed-scaled look-ahead (~1.0-1.5 s ahead) lets the skier read rollovers and steep drops naturally!
+            float nearDistance = 9f + 11f * speed;
+            float farDistance = 26f + 22f * speed;
             Vector3 nearAhead = p + forward * nearDistance;
-            Vector3 farAhead = p + forward * 24f;
+            Vector3 farAhead = p + forward * farDistance;
             float hNow = field.Height(p.x, p.z);
             float gradeNear = Mathf.Atan2(hNow - field.Height(nearAhead.x, nearAhead.z), nearDistance) * Mathf.Rad2Deg;
-            float gradeFar = Mathf.Atan2(hNow - field.Height(farAhead.x, farAhead.z), 24f) * Mathf.Rad2Deg;
-            float targetGrade = Mathf.Lerp(gradeNear, gradeFar, 0.38f);
-            tilt = Mathf.Lerp(tilt, Mathf.Clamp(targetGrade, -24f, 38f), smooth);
+            float gradeFar = Mathf.Atan2(hNow - field.Height(farAhead.x, farAhead.z), farDistance) * Mathf.Rad2Deg;
+            float targetGrade = Mathf.Lerp(gradeNear, gradeFar, 0.44f);
+            tilt = Mathf.Lerp(tilt, Mathf.Clamp(targetGrade, -24f, 44f), smooth);
 
-            // Configurable Field of View with smooth speed-dependent peripheral expansion.
+            // Restrained dynamic FOV avoids GoPro fisheye compression that flattens steep alpine terrain!
             float rush = Mathf.SmoothStep(0f, 1f, speed);
-            float speedBoost = dynFov ? rush * (firstPerson ? 13f : 10f) * (0.4f + 0.6f * camMotion) : 0f;
-            float targetFov = (firstPerson ? baseFov : Mathf.Clamp(baseFov - 16f, 52f, 70f)) + speedBoost;
+            float speedBoost = dynFov ? rush * (firstPerson ? 5.5f : 6.0f) * (0.4f + 0.6f * camMotion) : 0f;
+            float targetFov = (firstPerson ? baseFov : Mathf.Clamp(baseFov - 10f, 52f, 68f)) + speedBoost;
             float nextFov = Mathf.Lerp(camera.fieldOfView, targetFov, reset ? 1f : 1f - Mathf.Exp(-4f * clampedDt));
             if (reset || Mathf.Abs(nextFov - camera.fieldOfView) > 0.04f) camera.fieldOfView = nextFov;
 
@@ -130,7 +132,9 @@ namespace Backcountry
                 Vector3 eyePoint = p + offset + Vector3.ClampMagnitude(eyeOffset - offset, 0.055f) + Vector3.up * bob;
                 float bank = touringOrFoot ? 0f : -(pose.Edge + pose.HockeyStop * 0.6f) * Mathf.Clamp01(pose.Speed / 7f) * 6.5f * camMotion;
                 roll = Mathf.Lerp(roll, bank, smooth);
-                float fpPitch = tilt * 0.80f + 17f - 3f * rush * camMotion + pitch;
+                // Natural horizon-anchored human gaze (~56% slope follow vs old 80%): lets steep faces visibly
+                // drop away beneath your skis while distant mountains and vertical trees preserve scale!
+                float fpPitch = tilt * 0.56f + 13.5f - 1.5f * rush * camMotion + pitch;
                 camera.transform.SetPositionAndRotation(eyePoint, Quaternion.Euler(fpPitch, yaw + orbit, roll));
                 return;
             }

@@ -991,5 +991,41 @@ namespace Backcountry.Tests
             TestContext.WriteLine($"Cascade Park Kicker #1 max air ticks: {maxAirTicks} ({maxAirTicks * Dt:F2} s)");
             Assert.Greater(maxAirTicks, 20, "Sculpted Cascade Terrain Park kicker lip should naturally launch skier cleanly into flight");
         }
+
+        [Test]
+        public void MountainTerrainSteepnessVarietyAndNaturalMicroSwellsMeetAlpineTargets()
+        {
+            var field = new Snowfield(false);
+            var world = field.World;
+            var plan = world.Plan;
+
+            // 1. Verify trail difficulty distribution has ~10% gentle Green runs (not 40% flat!)
+            int greenCount = 0, totalTrails = plan.trails.Length;
+            int steepTrails = 0;
+            foreach (var tr in plan.trails)
+            {
+                if (tr.difficulty == 0) greenCount++;
+                if (tr.maxSlopeDeg >= 25f) steepTrails++;
+            }
+            Assert.LessOrEqual(greenCount, 8, "Gentle green trails should be ~10% of the network, not dominating the mountain");
+            Assert.GreaterOrEqual(steepTrails, 36, "Most trails must feature genuinely exciting >25 deg alpine pitches");
+
+            // 2. Verify natural 2 m snow swells are active in alpine bowls while classic Juniper Boulevard stays exact!
+            float classicDelta = world.EvaluateMicroFeatures(0f, 300f);
+            Assert.AreEqual(0f, classicDelta, 0.0001f, "Classic Juniper Boulevard corridor must stay untouched by off-piste swells");
+
+            float maxBowlSwell = 0f;
+            for (int iz = -240; iz <= -40; iz += 16)
+            for (int ix = -1520; ix <= -1320; ix += 16)
+                maxBowlSwell = Mathf.Max(maxBowlSwell, Mathf.Abs(world.EvaluateMicroFeatures(ix, iz)));
+            Assert.Greater(maxBowlSwell, 0.25f, "Glacier Cirque Bowl must have natural 2 m wind-drifted snow swells");
+
+            // 3. Verify lower-mountain Cascade Highway drops substantially more than old flat 670 m apron
+            float juncY = field.Height(15f, 1350f);
+            float baseY = field.Height(120f, 5140f);
+            float lowerDrop = juncY - baseY;
+            TestContext.WriteLine($"Lower Juniper Valley drop (z=1350..5140): {lowerDrop:F1} m; Greens={greenCount}/{totalTrails}; SteepTrails={steepTrails}/{totalTrails}; MaxBowlSwell={maxBowlSwell:F2} m");
+            Assert.Greater(lowerDrop, 820f, "Lower mountain below Juniper Junction must drop >820 m (ending flat apron)");
+        }
     }
 }
