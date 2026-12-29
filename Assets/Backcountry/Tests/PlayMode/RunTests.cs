@@ -29,7 +29,10 @@ namespace Backcountry.Tests
         [UnityTest]
         public IEnumerator ShouldersCanSwapDuringFreeSki()
         {
-            run.Motor.FreeExplore = true;
+            run.EnterFreeSki(0);
+            Assert.IsTrue(run.Motor.FreeExplore);
+            run.Restart();
+            Assert.IsTrue(run.Motor.FreeExplore);
             InputSystem.QueueStateEvent(pad, new GamepadState { rightTrigger = 1 }.WithButton(GamepadButton.LeftShoulder));
             yield return null;
             Assert.IsTrue(run.Controls.Technical && !run.Controls.Grab);
@@ -82,6 +85,7 @@ namespace Backcountry.Tests
             Press(GamepadButton.DpadLeft);
             yield return null;
             Assert.AreEqual("Jumps",run.CourseName);
+            Assert.IsTrue(run.Motor.FreeExplore);
             Press(GamepadButton.RightStick);
             yield return null;
             Assert.IsTrue(run.FirstPerson);
@@ -95,6 +99,7 @@ namespace Backcountry.Tests
             Press(GamepadButton.North);
             yield return null;
             Assert.AreEqual(1160,run.Motor.Position.z);
+            Assert.IsTrue(run.Motor.FreeExplore);
             Assert.AreEqual(SkiRun.Phase.Ready,run.State);
             Press(GamepadButton.West);
             yield return null;

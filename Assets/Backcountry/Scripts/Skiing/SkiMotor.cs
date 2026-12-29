@@ -267,7 +267,8 @@ namespace Backcountry
             if (FreeExplore)
             {
                 // Pivot the skis independently of the grip-limited travel arc.
-                float pivot = Mathf.Max(Brake, technical ? 1 : 0);
+                // Ease into a brushed turn near full steering while keeping gentle arcs clean.
+                float pivot = Mathf.Max(Brake, technical ? 1 : .22f * Mathf.InverseLerp(.65f, 1, edge));
                 float rate = Mathf.Lerp(96, pivot * tuning.pivotRate, Mathf.Clamp01(speed / 4));
                 Heading = WrapAngle(Heading + (yaw * Mathf.Rad2Deg + Edge * rate) * dt);
             }

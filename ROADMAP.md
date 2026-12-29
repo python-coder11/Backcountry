@@ -32,7 +32,7 @@ Reconstructed winter conifer snow realism, alpine rock geometry/shaders, and phy
 - **Dedicated Environmental Test Area (`Tools/unity.sh envqa`)**: Added a repeatable side-by-side comparison clearing for tree snow methods, underside canopy views, 360° rock gallery checks, and PlayMode obstacle collision verification.
 
 ### v0.6 — Free ski movement playtest
-Full-circle traverses, skid pivots, sideslip and uphill steps, loaded takeoffs, rate-controlled spins and flips, grab pose, switch landings and graded recovery. F6 runs the free ski model on practice courses. F3 shows orientation and impact information.
+Full-circle traverses, skid pivots, sideslip and uphill steps, loaded takeoffs, rate-controlled spins and flips, grab pose, switch landings and graded recovery. Free ski controls are standard on all practice courses. F3 shows orientation and impact information.
 
 ## Next priorities (v0.6+)
 

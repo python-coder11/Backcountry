@@ -28,7 +28,7 @@ For Play Mode, add the repository root in Unity Hub, open [JuniperRidge.unity](A
 | Keyboard and mouse | Xbox-style gamepad | Action |
 | --- | --- | --- |
 | W or ↑ | RT | Push off, pole on flats, tuck, or climb uphill |
-| A / D or ← / → | Left stick X | Carve, pivot at low speed, or steer uphill/on-foot |
+| A / D or ← / → | Left stick X | Carve with light input, pivot with full input, or steer uphill/on-foot |
 | S or ↓ | LT | Brake, hold a stop, or tighten steep skid turns |
 | Space | A | Jump / backcountry jump turn / scramble hop |
 | Left Shift | LB | Load before jumping, pivot on snow, accelerate spins with steering in air |
@@ -59,7 +59,7 @@ The gamepad stick and triggers are analog. The speed display reads km/h. Losing 
 
 Try **W** to push off, then release and hold a traverse. Feather **S** while steering for a skid. Hold **Left Shift** to pivot faster, then release it to set the edges. For a switch landing, hold Shift for a third of a second, tap Space, then steer hard for just under half a second in the air. Let go and let the spin coast. Keep W held through takeoff for a flat spin. To flip, release W first and press it again in the air with Shift. Slow below 5.5 m/s on the ground to change equipment.
 
-Settings → Controls swaps the pivot and grab bindings and adjusts landing tolerance. **T → F6** enables free skiing on the selected practice slope with diagnostics. [Movement test routes and design](Documentation/PhysicsLab.md#free-ski-movement) cover the mountain and lab.
+Settings → Controls swaps the pivot and grab bindings and adjusts landing tolerance. **T / X** opens Practice with the same movement as Free Ski. **F6** restarts with diagnostics. [Movement test routes and design](Documentation/PhysicsLab.md#free-ski-movement) cover the mountain and lab.
 
 ## Physics Lab
 

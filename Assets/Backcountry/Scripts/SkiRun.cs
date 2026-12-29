@@ -101,6 +101,7 @@ namespace Backcountry
             if (capture != null) actions.devices = new InputDevice[] { capture.Keys, capture.Pointer, capture.Pad };
 
             Restart();
+            if (isTestRunner) Motor.FreeExplore = false;
             if (!IsAutomated)
             {
                 // Launch interactive game cleanly into the live cinematic Main Menu!
@@ -159,7 +160,6 @@ namespace Backcountry
             StartIndex = -1;
             MountainSpawnIndex = Mathf.Clamp(Settings.lastSpawnIndex, 0, TerrainBlueprint.Spawns.Length - 1);
             Restart();
-            Motor.FreeExplore = true;
             Motor.Reset(Settings.lastX, Settings.lastZ, Settings.lastHeading);
             Motor.SetMode((TraversalMode)Mathf.Clamp(Settings.lastTraversalMode, 0, 2));
             previous = Motor.Position;
@@ -203,6 +203,7 @@ namespace Backcountry
         {
             StartIndex = System.Array.FindIndex(Practice.Starts, start => start.z == SkiTrial.Start(trial));
             Restart();
+            Motor.FreeExplore = false;
             Replay = trial;
             replayTick = 0;
             State = Phase.Skiing;
@@ -230,7 +231,8 @@ namespace Backcountry
                 Motor = new SkiMotor(mountain.Snow, Lab.Live);
             }
             Motor.Obstacles = mountain.Obstacles;
-            Motor.FreeExplore = StartIndex < 0 && !IsAutomated;
+            // Keep scripted trial and capture baselines deterministic.
+            Motor.FreeExplore = capture == null;
 
             if (StartIndex < 0)
             {
@@ -308,7 +310,6 @@ namespace Backcountry
             if (kb != null && kb.f6Key.wasPressedThisFrame && StartIndex >= 0 && !Replay.HasValue)
             {
                 Restart();
-                Motor.FreeExplore = true;
                 Diagnostics = true;
                 return;
             }
@@ -357,7 +358,6 @@ namespace Backcountry
 
         void ToggleMode(TraversalMode mode)
         {
-            Motor.FreeExplore = true;
             if (Motor.SetMode(Motor.Mode == mode ? TraversalMode.AlpineSkiing : mode) && State == Phase.Ready)
                 State = Phase.Skiing;
         }

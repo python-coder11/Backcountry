@@ -495,7 +495,7 @@ namespace Backcountry
                     "S / LT              Brake, skid & tight turns",
                     "Space / A           Jump & backcountry jump turn",
                     "Right Drag / R-Stick Free-look",
-                    "T then F6   Test free ski on practice runs"
+                    "T / X   Practice with free ski controls"
                 };
                 string[] rightLines = {
                     $"{pivot}    Load, spin + tap W/S or RT/LT to flip",
