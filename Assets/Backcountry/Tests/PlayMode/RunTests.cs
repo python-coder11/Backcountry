@@ -160,22 +160,22 @@ namespace Backcountry.Tests
         }
 
         [UnityTest]
-        public IEnumerator BaseVillageLodgeBlocksWithoutTunneling()
+        public IEnumerator FormerLodgeFootprintAllowsFreeTravel()
         {
-            run.EnterFreeSki(13); // Juniper Base Village (120, 5060)
+            run.EnterFreeSki(13); // Juniper Base (120, 5060)
             run.Motor.FreeExplore = true;
             // Approach Juniper Base Main Lodge (center 120, 5218; north wall ~5209.1) directly from (120, 5205)
             run.Motor.Reset(120f, 5205f, 0f);
             InputSystem.QueueStateEvent(pad, new GamepadState { rightTrigger = 1f });
             bool contactedBuilding = false;
-            for (int i = 0; i < 320; i++)
+            for (int i = 0; i < 600; i++)
             {
                 yield return new WaitForFixedUpdate();
                 if (run.Motor.LastObstacleContact.Hit && run.Motor.LastObstacleContact.Kind == ObstacleKind.Building)
                     contactedBuilding = true;
             }
-            Assert.IsTrue(contactedBuilding, "Skiing into Juniper Base Main Lodge must register solid Building collision");
-            Assert.Less(run.Motor.Position.z, 5216f, "Skier must not tunnel through solid lodge walls");
+            Assert.IsFalse(contactedBuilding, "Removed buildings must not leave invisible collisions");
+            Assert.Greater(run.Motor.Position.z, 5218f, "The old lodge footprint should be open snow");
         }
 
         [UnityTest]

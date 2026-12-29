@@ -62,7 +62,7 @@ namespace Backcountry
 
         public void Trace(Vector3 p, Quaternion rotation, SkiMotor motor, ISnow field)
         {
-            if (!motor.Grounded || motor.Mode == TraversalMode.OnFoot)
+            if (!motor.Grounded || motor.Mode == TraversalMode.OnFoot || motor.Surface == Surface.Rock)
             {
                 connected = false;
                 return;

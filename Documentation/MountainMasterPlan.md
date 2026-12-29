@@ -1,4 +1,14 @@
-# Backcountry v0.7 — Mountain Master Plan ("The Juniper–Cascade Alpine Range")
+# Juniper–Cascade Alpine Range
+
+## Current playable layout
+
+The [generated map](WorldMasterPlanMap.png) shows 60 runs covering 135.2 km and 21 drop points in the original 8.2 km square. The western back valley wraps behind Glacier Horn into Hidden Fork. The eastern one starts north of Silverhorn and follows East Fork. The Sunridge and Cedar divides separate the front valleys below treeline.
+
+Eight lift lines carry moving chairs for scenery. The bases and junctions are open snow. Buildings and their collision volumes are absent from play, with source meshes retained. The [generated plan](../Assets/Backcountry/Art/Terrain/WorldMasterPlan.json) keeps the original `villages` field for these clearings.
+
+## Original v0.7 design brief
+
+The following sections document the earlier layout and building plans.
 
 ## 1. Geographical & Resort Reference Synthesis
 

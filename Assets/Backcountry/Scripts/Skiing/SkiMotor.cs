@@ -295,7 +295,7 @@ namespace Backcountry
                     if (speed <= 2.6f)
                     {
                         // Grounded low-speed turning / stepping in place (no frantic spinning).
-                        float slowRate = technical ? 86f : 68f;
+                        float slowRate = Mathf.Lerp(technical ? 86f : 68f, technical ? 0.72f * tuning.pivotRate : 0f, Mathf.SmoothStep(0, 1, speed / 2.6f));
                         Heading = WrapAngle(Heading + (baseYawDeg + Edge * slowRate) * dt);
                     }
                     else
@@ -345,7 +345,9 @@ namespace Backcountry
                 // A released edge lets the skier sideslip. Grip recovers as they stand back up.
                 if (technical) v = Vector3.MoveTowards(v, Vector3.Project(v, across), surface.braking * Brake * dt);
             }
-            float drag = Mathf.Lerp(tuning.uprightDrag, tuning.tuckDrag, Tuck) + surface.speedDrag;
+            float drag = Mathf.Lerp(tuning.uprightDrag, tuning.tuckDrag, Tuck);
+            if (FreeExplore) drag *= Mathf.Lerp(0.89f, 0.76f, Tuck);
+            drag += surface.speedDrag;
             float brakeMult = 1f;
             if (FreeExplore && !technical && Brake > 0.12f)
             {
@@ -536,6 +538,31 @@ namespace Backcountry
 
             if (FreeExplore && Mode == TraversalMode.AlpineSkiing && !wasGrounded && Grounded)
                 Land(up);
+
+            // Catch the skis at the snow line. Airborne crossings are free, and boots
+            // can traverse a face after a bad landing or a saved-position restore.
+            if (Grounded && Mode != TraversalMode.OnFoot && snow.SurfaceAt(next.x, next.z) == Surface.Rock)
+            {
+                float strike = Mathf.Max(speed, Impact);
+                if (wasGrounded)
+                {
+                    next = prevPos;
+                    up = normal;
+                }
+                if (strike > 1f)
+                {
+                    LastObstacleContact = new ObstacleContact {
+                        Hit = true, Kind = ObstacleKind.Rock, ResolvedPosition = next,
+                        Normal = -Vector3.ProjectOnPlane(Velocity, Vector3.up).normalized,
+                        ImpactSpeed = strike, ImpactCos = 1f
+                    };
+                    LastHitSpeed = Impact = strike;
+                    Compression = Mathf.Clamp01(strike / 9f);
+                    Crash = strike > 5f;
+                }
+                Velocity = Vector3.zero;
+                PolePush = SideForce = 0f;
+            }
             Position = next;
             normal = up;
             Acceleration = (Speed - speed) / Mathf.Max(dt, 1e-4f);

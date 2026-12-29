@@ -167,6 +167,7 @@ namespace Backcountry.Editor
             snowMat.SetTexture("_IceNormal", LoadTex($"{TexDir}/IceNormal.png"));
             snowMat.SetTexture("_SparkleNoise", LoadTex($"{TexDir}/SnowSparkleNoise.png"));
             snowMat.SetTexture("_RockAlbedo", LoadTex($"{Cc0Dir}/cliff_side_Albedo.jpg"));
+            snowMat.SetTexture("_Granite", LoadTex($"{Cc0Dir}/rock_face_03_Albedo.jpg"));
             snowMat.SetTexture("_RockNormal", LoadTex($"{Cc0Dir}/cliff_side_Normal.jpg"));
             snowMat.SetFloat("_SparkleStrength", 1.45f);
             snowMat.SetFloat("_ShadowFadeStart", 205f);
@@ -371,11 +372,11 @@ namespace Backcountry.Editor
                 mb.mode.overrideState = true;
                 mb.mode.value = MotionBlurMode.CameraOnly;
                 mb.quality.overrideState = true;
-                mb.quality.value = MotionBlurQuality.Medium;
+                mb.quality.value = MotionBlurQuality.High;
                 mb.intensity.overrideState = true;
                 mb.intensity.value = 0.18f;
                 mb.clamp.overrideState = true;
-                mb.clamp.value = 0.035f;
+                mb.clamp.value = 0.016f;
 
                 // Restrained photographic vignette (dynamically modulated by speed in ChaseCamera)
                 if (!profile.TryGet<Vignette>(out var vig)) vig = profile.Add<Vignette>(true);
@@ -473,7 +474,7 @@ namespace Backcountry.Editor
             var sun = Object.FindAnyObjectByType<Light>();
             if (sun != null)
             {
-                sun.transform.rotation = Quaternion.Euler(21.0f, -158f, 0f);
+                sun.transform.rotation = Quaternion.Euler(27f, -124f, 0f);
                 sun.color = new Color(1.0f, 0.94f, 0.84f);
                 sun.intensity = 1.25f;
                 sun.shadowBias = 0.05f;

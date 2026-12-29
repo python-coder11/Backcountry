@@ -54,14 +54,14 @@ namespace Backcountry
 
         static void BuildTetonPanorama(Transform parent, Material material, ushort[] dem)
         {
-            const int res = 420;
+            const int res = 640;
             const float span = 42000f;
             const float centerX = 0f;
             const float centerZ = 2296f; // Exact midpoint of [-1800 .. +6392]
 
             int vCount = (res + 1) * (res + 1);
             var verts = new Vector3[vCount];
-            var uvs = new Vector3[vCount];
+            var uvs = new Vector4[vCount];
             var colors = new Color32[vCount];
             var tris = new int[res * res * 6];
 
@@ -119,7 +119,7 @@ namespace Backcountry
                         ? world.SampleBaseHeight(Mathf.Clamp(wx, WorldData.WorldMinX, WorldData.WorldMaxX),
                                                  Mathf.Clamp(wz, WorldData.WorldMinZ, WorldData.WorldMaxZ)) - 6f
                         : (wz < 1200f ? -650f : -1180f);
-                    float baseSkirt = wz < 1200f ? -620f : -1220f;
+                    float baseSkirt = Mathf.Lerp(-620f, -1220f, Smooth(300f, 2100f, wz));
                     float rawRelief = (elev01 * 2180f + cragBoost * 680f) * farScale * sunCorridor * valleyOpen;
                     float farY = Mathf.Lerp(baseSkirt - 180f, baseSkirt + rawRelief, outerMask);
                     float y = Mathf.Lerp(edgeY, farY, innerMask);
@@ -127,7 +127,7 @@ namespace Backcountry
                     verts[idx] = new Vector3(wx, y, wz);
                     // Distant valley flanks below 2,900 m get organic snow-dusted evergreen forest tint via uv.z!
                     float distantForest = Smooth(-220f, -920f, y) * Smooth(0.15f, 0.55f, 1f - ridgeA) * 0.58f;
-                    uvs[idx] = new Vector3(wx * 0.005f, wz * 0.005f, distantForest);
+                    uvs[idx] = new Vector4(wx * 0.005f, wz * 0.005f, distantForest, -1f);
 
                     float highRock = Smooth(0.62f, 0.94f, elev01 * 0.58f + ridgeA * 0.42f) * 0.28f;
                     float var = Mathf.Clamp01(0.45f + 0.45f * elev01);

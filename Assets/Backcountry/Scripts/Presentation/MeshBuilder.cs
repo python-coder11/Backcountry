@@ -63,10 +63,8 @@ namespace Backcountry
             }
         }
 
-        public Transform Create(string name, Transform parent, Material material, bool shadows = true)
+        public Mesh Build(string name)
         {
-            var obj = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
-            obj.transform.SetParent(parent, false);
             var mesh = new Mesh { name = name };
             if (Count > 65535) mesh.indexFormat = IndexFormat.UInt32;
             mesh.SetVertices(points);
@@ -74,7 +72,14 @@ namespace Backcountry
             mesh.SetTriangles(indices, 0);
             mesh.RecalculateNormals();
             mesh.UploadMeshData(true);
-            obj.GetComponent<MeshFilter>().sharedMesh = mesh;
+            return mesh;
+        }
+
+        public Transform Create(string name, Transform parent, Material material, bool shadows = true)
+        {
+            var obj = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
+            obj.transform.SetParent(parent, false);
+            obj.GetComponent<MeshFilter>().sharedMesh = Build(name);
             var renderer = obj.GetComponent<MeshRenderer>();
             renderer.sharedMaterial = material;
             if (!shadows) renderer.shadowCastingMode = ShadowCastingMode.Off;

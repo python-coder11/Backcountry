@@ -40,9 +40,9 @@ namespace Backcountry
         public GraphicsQuality Quality { get; private set; }
         public GameSettings Settings { get; private set; }
         public PerformanceMonitor Perf { get; private set; }
-        public (int lod0, int lod1, int lod2, int rocks, int chunks, int bldgs) ForestStats => mountain?.Forest != null
+        public (int lod0, int lod1, int lod2, int rocks, int chunks, int towers) ForestStats => mountain?.Forest != null
             ? (mountain.Forest.VisibleLod0Trees, mountain.Forest.VisibleLod1Trees, mountain.Forest.VisibleLod2Trees,
-               mountain.Forest.VisibleRocks, mountain.ActiveTerrainChunks, mountain.Forest.VisibleBuildings)
+               mountain.Forest.VisibleRocks, mountain.ActiveTerrainChunks, mountain.Forest.VisibleTowers)
             : (0, 0, 0, 0, 0, 0);
         public Trial? Replay { get; private set; }
         public bool IsAutomated => capture != null || isTestRunner;

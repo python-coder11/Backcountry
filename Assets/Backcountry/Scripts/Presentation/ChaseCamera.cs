@@ -8,6 +8,7 @@ namespace Backcountry
     {
         readonly Camera camera;
         float yaw, orbit, pitch, tilt, roll, lookLead, distance = 4.65f;
+        float filteredSpeed, gaze;
         float smoothDynDist = 4.65f, smoothTerrainLift;
         Vector3 eyeOffset;
 
@@ -62,7 +63,8 @@ namespace Backcountry
                 pitch = Mathf.Lerp(pitch, 0f, smooth);
             }
 
-            float speed = Mathf.Clamp01(motor.Speed / 28f);
+            filteredSpeed = Mathf.Lerp(filteredSpeed, motor.Speed, smooth);
+            float speed = Mathf.Clamp01(filteredSpeed / 30f);
             bool touringOrFoot = motor.Mode != TraversalMode.AlpineSkiing;
             float facing = motor.Heading;
             if (motor.FreeExplore && motor.Switch) facing += 180;
@@ -77,27 +79,25 @@ namespace Backcountry
 
             if (motor.FreeExplore && !motor.Grounded && motor.Speed > 3)
                 targetHeading = motor.Travel;
-            yaw = Mathf.LerpAngle(yaw, targetHeading,
-                reset ? 1f : 1f - Mathf.Exp((firstPerson ? -11.5f : -7.0f) * clampedDt));
+            // Suppress fixed-step changes in ski heading before they reach the camera motion vectors.
+            gaze = Mathf.LerpAngle(gaze, targetHeading, fastSmooth);
+            yaw = Mathf.LerpAngle(yaw, gaze, firstPerson ? fastSmooth : smooth);
 
             Vector3 forward = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
-            Vector3 nearAhead = p + forward * 8f;
+            float nearDistance = 7f + 6f * speed;
+            Vector3 nearAhead = p + forward * nearDistance;
             Vector3 farAhead = p + forward * 24f;
             float hNow = field.Height(p.x, p.z);
-            float gradeNear = Mathf.Atan2(hNow - field.Height(nearAhead.x, nearAhead.z), 8f) * Mathf.Rad2Deg;
+            float gradeNear = Mathf.Atan2(hNow - field.Height(nearAhead.x, nearAhead.z), nearDistance) * Mathf.Rad2Deg;
             float gradeFar = Mathf.Atan2(hNow - field.Height(farAhead.x, farAhead.z), 24f) * Mathf.Rad2Deg;
             float targetGrade = Mathf.Lerp(gradeNear, gradeFar, 0.38f);
             tilt = Mathf.Lerp(tilt, Mathf.Clamp(targetGrade, -24f, 38f), smooth);
 
             // Configurable Field of View with smooth speed-dependent peripheral expansion.
-            // Deadband tiny sub-0.2 deg FOV drift so URP's texel-snapped directional shadow frustum stays rock-steady!
-            float speedBoost = dynFov ? speed * (firstPerson ? 10.5f : 8.5f) * (0.4f + 0.6f * camMotion) : 0f;
+            float rush = Mathf.SmoothStep(0f, 1f, speed);
+            float speedBoost = dynFov ? rush * (firstPerson ? 13f : 10f) * (0.4f + 0.6f * camMotion) : 0f;
             float targetFov = (firstPerson ? baseFov : Mathf.Clamp(baseFov - 16f, 52f, 70f)) + speedBoost;
-            if (reset || Mathf.Abs(targetFov - camera.fieldOfView) > 0.22f)
-            {
-                float fovSmooth = reset ? 1f : 1f - Mathf.Exp(-3.2f * clampedDt);
-                camera.fieldOfView = Mathf.Lerp(camera.fieldOfView, targetFov, fovSmooth);
-            }
+            camera.fieldOfView = Mathf.Lerp(camera.fieldOfView, targetFov, reset ? 1f : 1f - Mathf.Exp(-4f * clampedDt));
 
             // Subtle dynamic peripheral vignette at high skiing speeds (restrained, photographic)
             if (volume != null && volume.sharedProfile != null && volume.sharedProfile.TryGet<Vignette>(out var vig))
@@ -109,7 +109,11 @@ namespace Backcountry
 
             if (settings != null && volume != null && volume.sharedProfile != null &&
                 volume.sharedProfile.TryGet<MotionBlur>(out var blur))
-                blur.intensity.value = settings.MotionBlurIntensity * Mathf.SmoothStep(0f, 1f, speed * 1.3f);
+            {
+                // URP scales screen displacement per frame. Limit long exposures on slow frames and cuts.
+                float shutter = reset || dt <= 0f || looking ? 0f : Mathf.Min(1.5f, 1f / (60f * dt));
+                blur.intensity.value = settings.MotionBlurIntensity * rush * shutter * (1f - 0.65f * hockeyAmt);
+            }
 
             if (firstPerson)
             {
@@ -123,14 +127,14 @@ namespace Backcountry
                 Vector3 eyePoint = p + offset + Vector3.ClampMagnitude(eyeOffset - offset, 0.055f) + Vector3.up * bob;
                 float bank = touringOrFoot ? 0f : -(motor.Edge + motor.HockeyStop * 0.6f) * Mathf.Clamp01(motor.Speed / 7f) * 6.5f * camMotion;
                 roll = Mathf.Lerp(roll, bank, smooth);
-                float fpPitch = tilt * 0.80f + 20f + pitch;
+                float fpPitch = tilt * 0.80f + 17f - 3f * rush * camMotion + pitch;
                 camera.transform.SetPositionAndRotation(eyePoint, Quaternion.Euler(fpPitch, yaw + orbit, roll));
                 return;
             }
 
             // Optional heroic freeride third-person chase perspective with silky distance & terrain-clearance damping
             distance = Mathf.Clamp(distance - scroll * 0.015f, 2.8f, 9.5f);
-            float targetDynDist = distance + speed * 0.50f - motor.Tuck * 0.25f;
+            float targetDynDist = distance - rush * 0.38f - motor.Tuck * 0.25f;
             smoothDynDist = Mathf.Lerp(smoothDynDist, targetDynDist, smooth);
             lookLead = Mathf.Lerp(lookLead, touringOrFoot ? 0f : motor.Edge * speed * 0.65f * camMotion, smooth);
 

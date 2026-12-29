@@ -64,7 +64,7 @@ namespace Backcountry
         // Reusable scratch buffers for zero-GC tile mesh building
         readonly Vector3[] verts;
         readonly Vector3[] normals;
-        readonly Vector3[] uvs;
+        readonly Vector4[] uvs;
         readonly Color32[] colors;
 
         int frameCounter;
@@ -82,7 +82,7 @@ namespace Backcountry
             int totalVerts = coreCount + skirtVerts;
             verts = new Vector3[totalVerts];
             normals = new Vector3[totalVerts];
-            uvs = new Vector3[totalVerts];
+            uvs = new Vector4[totalVerts];
             colors = new Color32[totalVerts];
 
             EnsureSharedIndices();
@@ -276,7 +276,7 @@ namespace Backcountry
                     var zone = snow.ZoneDataAt(x, z);
                     // Encode continuous forest canopy shade & distant evergreen cover into uv.z!
                     float canopy = Mathf.Clamp01(zone.forestDensity * 0.92f);
-                    uvs[idx] = new Vector3(zone.trailCross, zone.trailAlong, canopy);
+                    uvs[idx] = new Vector4(zone.trailCross, zone.trailAlong, canopy, zone.terrainShadow);
                     colors[idx] = new Color(zone.groomedWeight, zone.iceWeight, zone.rockWeight, zone.snowVariation);
                     idx++;
                 }

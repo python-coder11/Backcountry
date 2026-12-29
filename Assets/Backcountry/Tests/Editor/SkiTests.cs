@@ -101,6 +101,27 @@ namespace Backcountry.Tests
             Assert.That(skier.Speed, Is.InRange(19f, 21f));
         }
 
+        [Test] public void FreeSkiTuckGainsSpeedAndRockStopsSkisButAllowsBoots()
+        {
+            var tuck = new SkiInput { Tuck = 1f };
+            Ride(2400, tuck);
+            float baseline = skier.Speed;
+            skier.Reset(0f, 0f);
+            skier.FreeExplore = true;
+            Ride(2400, tuck);
+            Assert.Greater(skier.Speed, baseline * 1.07f);
+            TestContext.WriteLine($"20 s tuck: reference {baseline:F2}, free ski {skier.Speed:F2} m/s");
+            var before = skier.Position;
+            slope.surface = Surface.Rock;
+            Ride(1, tuck);
+            Assert.AreEqual(ObstacleKind.Rock, skier.LastObstacleContact.Kind);
+            Ride(60, tuck);
+            Assert.AreEqual(before, skier.Position);
+            Assert.IsTrue(skier.SetMode(TraversalMode.OnFoot));
+            Ride(120, tuck);
+            Assert.Greater(skier.Position.z, before.z);
+        }
+
         [Test] public void BrakingStopsAndHoldsOnSlope()
         {
             Ride(1200);
@@ -665,6 +686,35 @@ namespace Backcountry.Tests
         }
 
         [Test]
+        public void DropPointsMatchMapAndBothBackValleysDrainAwayFromSummits()
+        {
+            var field = new Snowfield();
+            var plan = field.World.Plan;
+            Assert.AreEqual(60, plan.trails.Length);
+            Assert.AreEqual(TerrainBlueprint.Spawns.Length, plan.spawns.Length);
+            for (int i = 0; i < plan.spawns.Length; i++)
+            {
+                var sp = TerrainBlueprint.Spawns[i];
+                Assert.AreEqual(plan.spawns[i].x, sp.x, 0.01f, sp.name);
+                Assert.AreEqual(plan.spawns[i].z, sp.z, 0.01f, sp.name);
+                Assert.AreNotEqual(Surface.Rock, field.SurfaceAt(sp.x, sp.z), sp.name);
+            }
+            foreach (int id in new[] { 49, 50, 51, 56, 57, 58 })
+            {
+                var trail = field.World.GetTrail((byte)id);
+                float previous = field.Height(trail.start[0], trail.start[1]);
+                for (int i = 0; i < trail.poles.Length; i += 3)
+                {
+                    float x = trail.poles[i], z = trail.poles[i + 1];
+                    float y = field.Height(x, z);
+                    Assert.Less(y, previous, trail.name);
+                    Assert.AreNotEqual(Surface.Rock, field.SurfaceAt(x, z), trail.name);
+                    previous = y;
+                }
+            }
+        }
+
+        [Test]
         public void ExpandedOpenWorldHasEightKmScaleMultiPeaksTrailsAndLongContinuousDescent()
         {
             var field = new Snowfield(false);
@@ -677,10 +727,10 @@ namespace Backcountry.Tests
             Assert.GreaterOrEqual(plan.bowls.Length, 8, "Master plan must define >= 8 alpine bowls");
             Assert.GreaterOrEqual(plan.trails.Length, 40, "Master plan must define >= 40 named ski runs");
             Assert.GreaterOrEqual(plan.backcountryRegions.Length, 10, "Master plan must define >= 10 backcountry regions");
-            Assert.GreaterOrEqual(plan.villages.Length, 5, "Master plan must define base villages, lodges & backcountry cabins");
+            Assert.GreaterOrEqual(plan.villages.Length, 5, "Master plan must define base clearings and trail junctions");
             Assert.GreaterOrEqual(plan.lifts.Length, 5, "Master plan must define future chairlift corridors");
 
-            // Verify real vertical relief between highest summit (Glacier Horn) and Juniper Base Village!
+            // Verify real vertical relief between highest summit (Glacier Horn) and Juniper Base!
             float glacierElev = WorldData.ElevDatum + field.Height(-1550f, -920f);
             float baseElev = WorldData.ElevDatum + field.Height(120f, 5180f);
             float relief = glacierElev - baseElev;
@@ -688,16 +738,16 @@ namespace Backcountry.Tests
             Assert.That(relief, Is.InRange(1200f, 2000f), "Playable summit-to-base relief must be 1,200..2,000 m");
 
             // Measure an actual continuous flagship descent using SkiMotor at 120 Hz from Mount Juniper Summit
-            // down Upper Juniper Express -> Juniper Boulevard -> Mid-Mountain Lodge -> Cascade Highway -> Juniper Base Village!
+            // down Upper Juniper Express -> Juniper Boulevard -> Juniper Junction -> Cascade Highway -> Juniper Base!
             Vector2[] flagshipRoute = {
-                new(0f, -740f), new(190f, -610f), new(260f, -430f), new(110f, -250f), new(-65f, -110f),
+                new(0f, -740f), new(54f, -620f), new(158f, -478f), new(136f, -365f), new(32f, -234f), new(-42f, -108f),
                 new(0f, 0f), new(0f, 1280f),
                 new(-85f, 1700f), new(65f, 2120f), new(180f, 2560f), new(75f, 3060f),
                 new(210f, 3580f), new(110f, 4140f), new(165f, 4660f), new(120f, 5140f)
             };
             int wp = 1;
             var motor = new SkiMotor(field, tuning) { FreeExplore = true };
-            motor.Reset(0f, -740f, 36f);
+            motor.Reset(0f, -740f, 20f);
             float startY = motor.Position.y;
             float totalDist = 0f;
             float elapsed = 0f;
@@ -723,7 +773,7 @@ namespace Backcountry.Tests
             }
             float drop = startY - motor.Position.y;
             TestContext.WriteLine($"Flagship Mount Juniper Descent: dist={totalDist:F0} m, drop={drop:F0} m, time={elapsed:F1} s, endPos={motor.Position}");
-            Assert.Greater(totalDist, 5400f, "Flagship summit-to-village descent must exceed 5.4 km continuous skiing");
+            Assert.Greater(totalDist, 5400f, "Flagship summit-to-base descent must exceed 5.4 km continuous skiing");
             Assert.Greater(drop, 1250f, "Flagship descent must exceed 1,250 m continuous vertical drop");
             Assert.Greater(elapsed, 180f, "Flagship descent at cruising speed should provide 3+ minutes of continuous skiing");
         }

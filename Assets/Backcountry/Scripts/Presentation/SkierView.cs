@@ -268,6 +268,8 @@ namespace Backcountry
 
             float hockeyMag = Mathf.Abs(hockeyBlend);
             float groundCrouch = Mathf.Max(motor.Preload, Mathf.Max(motor.Tuck * speedFactor, hockeyMag * 0.58f));
+            // Flex through the edge change and extend on the loaded outside ski.
+            groundCrouch = Mathf.Max(groundCrouch, speedFactor * (0.10f + 0.23f * Mathf.Abs(motor.Edge - lean)));
             float targetCrouch = onFoot ? 0.05f : touring ? 0.16f : Mathf.Lerp(groundCrouch, targetAirCrouch, airBlend);
             crouch = Mathf.Lerp(crouch, targetCrouch, snap ? 1f : 1f - Mathf.Exp(-11f * clampedDt));
             brakeBlend = Mathf.Lerp(brakeBlend, motor.Brake, exp);

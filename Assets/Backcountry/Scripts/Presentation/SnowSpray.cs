@@ -53,7 +53,7 @@ namespace Backcountry
 
         public void Update(SkiMotor m, Vector3 p, float dt)
         {
-            if (!m.Grounded || m.Mode == TraversalMode.OnFoot)
+            if (!m.Grounded || m.Mode == TraversalMode.OnFoot || m.Surface == Surface.Rock)
             {
                 lastCompression = m.Compression;
                 return;

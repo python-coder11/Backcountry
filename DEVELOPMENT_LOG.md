@@ -446,3 +446,15 @@ Researched real-world alpine destinations (Whistler Blackcomb, Big Sky, Jackson 
 *Additional measured configs*:
 - `2560 × 1440 Adaptive` (SSAO ON, `rs=0.71`): **80.2–93.0 fps** across dense glades, Timberline Cut, West Bowl, Bumps Alley, and sustained descent (`p50 10.9–12.5 ms`, `0.0 gc`, `318–369 MB` RAM).
 - `1280 × 720 VSync 60` (`Tools/unity.sh profile`, 1,800 frames): Chase **58.91 fps** (`p50 16.68 ms`, `p95 16.90 ms`), First-Person **58.95 fps** (`p50 16.68 ms`, `p95 16.85 ms`, `p99 17.59 ms`).
+
+## 2026-12-29 · Hidden Fork and East Fork
+
+- Rebuilt the Juniper–Cascade terrain inside the existing 8,192 m square. Two north-facing descents loop around opposite ends of the range. The Sunridge and Cedar divides separate the front valleys. The map now includes 21 drop points and 60 named runs totaling 135.2 km. A clean regeneration reproduced all five runtime world files byte for byte.
+- Regraded connectors, narrowed woodland pistes and reshaped the upper cirques. The generator reports one rise above 3 m, a 4.9 m roll on Glacier Traverse. The six main back valley runs descend between all sampled route markers.
+- Replaced the altitude-based rock wash with fractured terrain and granite shading. Exposed rock stops skis and allows boot travel. Distant trees and mountain shadows extend beyond the streamed forest. Individual tree culling keeps offscreen trees out of the color pass while preserving their shadows.
+- Removed all active buildings and their colliders. Source meshes remain available. Eight scenic lift lines carry moving chairs. Use the trail map or climbing skins for the return trip.
+- Adjusted Free Ski edge transitions, tuck drag, skier flex, wind, camera follow and speed-dependent motion blur. A 20-second tuck on the controlled test slope reached 28.75 m/s in Free Ski and 25.29 m/s with the reference physics.
+- Unity 6000.7.1f1 passed 34 Edit Mode and 8 Play Mode tests, including all drop points, rock contact and travel through the former lodge site. The scripted Mount Juniper descent covered 6,329 m with 1,627 m of vertical drop in 377.5 seconds.
+- The signed arm64 Metal build passed smoke replay with all 1,200 linked-turn ticks, the 20-shot WorldQA tour, 18-shot scenic tour and six-distance vegetation check. Reviewed the upper walls from Glacier Backside and North Star after removing repeated ledges and varying the projected cliff texture across faults. The capture checks found no magenta samples.
+- Apple M5, 1920 × 1080 Adaptive, render scale 0.68–0.77. The six scenarios averaged 70.6–113.4 fps. Dense glades averaged 91.5 fps. The sustained descent averaged 72.5 fps with 11 of 450 frames over 33 ms.
+- Two 1280 × 720 profiles with adaptive changes disabled averaged 57.38 and 54.71 fps in chase view, 46.56 and 50.94 fps in first person. First-person median frame times were 16.71 and 16.69 ms, but p95 was 42.96 and 33.78 ms. Frame pacing remains uneven. These runs do not measure subjective comfort or isolate individual motion blur settings.

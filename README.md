@@ -1,14 +1,14 @@
 # Backcountry
 
-An open-world **first-person-primary** alpine skiing and backcountry exploration game built in Unity 6 URP for Apple Silicon macOS (and future desktop/console platforms). **v0.7 expands Backcountry into the massive 8.2 × 8.2 km (`67.1 km²`) Juniper–Cascade Alpine Range with 1,771 m of vertical relief, 6 distinct peaks, 10 glacial bowls, 48 named groomed ski runs (`113.1 km`), 12 off-piste backcountry regions, 2 playable freestyle terrain parks, continuous 5–7 km peak-to-village descents, cohesive Pacific-Northwest timber-and-stone resort villages and lift corridors, quadtree multi-LOD terrain/forest streaming, and an interactive zoomable trail map.**
+Backcountry is a first-person skiing game for Apple Silicon Macs, built in Unity 6 URP. The Juniper–Cascade range has **60 named runs across 135.2 km of trails**, 21 drop points, six peaks, ten bowls and two terrain parks within an 8.2 × 8.2 km open world.
 
-Stand at **Glacier Horn Summit** (`3,745 m`) or **Mount Juniper Summit** (`3,605 m`), look across the entire mountain range framed by a seamless **42 × 42 km** USGS Grand Teton 16-bit DEM panorama, and ski uninterrupted for 6+ minutes through exposed alpine bowls, evergreen glades, and sculpted terrain parks all the way into **Juniper Base Village** (`1,974 m`) or **Silverhorn Base Village** (`2,145 m`).
+Press **M → Back Valleys**. Start at **Glacier Backside** to ski northwest behind the summit, follow Lost Creek into the woods and finish in Pine Hollow. For a blue run on the opposite side of the range, take **North Star** behind Silverhorn and follow Fox Run toward East Fork. The lift lines are scenery. Use the map to change starting points or climb back up with skins.
 
-![Glacier Horn Summit 3,745 m panorama across the Juniper–Cascade Alpine Range](Documentation/WorldGlacierPanorama.png)
+![Glacier Horn Summit panorama across the Juniper–Cascade Alpine Range](Documentation/WorldGlacierPanorama.png)
 
 ![Interactive 8.2 km Mountain Selection & Zoomable Ski Trail Map](Documentation/WorldTrailMap.png)
 
-![Juniper Base Village arrival plaza, Grand Lodge, chalets & trail kiosk](Documentation/WorldBaseVillage.png)
+![Looking down Hidden Fork toward Pine Hollow](Documentation/HiddenFork.png)
 
 ![High aerial overview of the 8.2 × 8.2 km Juniper–Cascade Alpine Range](Documentation/WorldAerialMassif.png)
 
@@ -41,10 +41,10 @@ For Play Mode, add the repository root in Unity Hub, open [JuniperRidge.unity](A
 | S + steer at walking pace | LT + steer | Step sideways. Face across the hill to step uphill |
 | B | B | Toggle **Ski Touring** climbing skins (uphill traversal) |
 | E | L3 | Toggle **Bootpack / On Foot** (skis strapped to pack) |
-| 1 – 9, 0 | — | Quick-drop across classic Juniper runs, Mount Juniper Summit, Glacier Horn, Silverhorn Peak, and Juniper Base Village |
+| 1 – 9, 0 | — | Quick-drop across classic Juniper runs, Mount Juniper Summit, Glacier Horn, Silverhorn Peak, and Juniper Base |
 | C | Right stick click | Switch between **First-Person** (primary) and **Third-Person** |
 | H | — | Toggle Hide Gameplay HUD |
-| M | — | Open interactive zoomable/pannable 8.2 km Mountain Selection & Ski Trail Map (14 drop zones) |
+| M | — | Open interactive zoomable/pannable 8.2 km Mountain Selection & Ski Trail Map (21 drop zones) |
 | Right drag | Right stick | Free-look (including glancing down at skis & boots). Release to recenter |
 | Scroll | — | Change third-person chase distance |
 | Esc | Start | Open Pause Menu (Resume, Respawn, Mountain Selection, Settings, Main Menu, Quit) |
@@ -63,13 +63,15 @@ The gamepad stick and triggers are analog. The speed display reads km/h. Losing 
 
 In **Settings → Graphics**, **Adaptive** is the recommended default on Apple Silicon (targeting a smooth 60 FPS with automatic GPU/CPU bottleneck detection, smart Retina/4K initial render-scale protection, hysteresis, and gradual quality recovery). Static presets (**Performance**, **Balanced**, **High**, **Ultra**) scale URP render scale, shadow cascades/resolution, SSAO, MSAA, tree shadow casting, atmosphere octaves, and vegetation LOD bias.
 
-For 4K output, select **Borderless** and **3840 × 2160 (4K)** with **Adaptive** enabled (which dynamically holds ~55–72 FPS by stepping render scale down cleanly under heavy GPU load without ever compromising skiing physics or controls), or **2560 × 1440** with **Adaptive** for locked >60 FPS (`71–82 FPS` uncapped headroom across all mountain zones).
+At higher resolutions, use **F3** to watch frame timing while skiing in dense trees. The simulation runs at 120 Hz independently of the graphics preset.
 
 ## Free ski movement
 
+Exposed rock stops skis. Press **E** to walk back to snow or **R** to restart after a crash.
+
 Try **W** to push off, then release and hold a traverse. Feather **S** while steering for a skid. Hold **Left Shift** to pivot faster, then release it to set the edges. For a switch landing, hold Shift for a third of a second, tap Space, then steer hard for just under half a second in the air. Let go and let the spin coast. Keep W held through takeoff for a flat spin. To flip, release W first and press it again in the air with Shift. Slow below 5.5 m/s on the ground to change equipment.
 
-Settings → Controls swaps the pivot and grab bindings and adjusts landing tolerance. **T / X** opens Practice with the same movement as Free Ski. **F6** restarts with diagnostics. [Movement test routes and design](Documentation/PhysicsLab.md#free-ski-movement) cover the mountain and lab.
+Settings → Controls swaps the pivot and grab bindings and adjusts landing tolerance. **T / X** opens Practice with the original trial physics. **F6** restarts with diagnostics. [Movement test routes and design](Documentation/PhysicsLab.md#free-ski-movement) cover the mountain and lab.
 
 ## Physics Lab
 
@@ -81,8 +83,8 @@ Press **T** to enter the test area, **]** to select Moderate, and **F2** to open
 
 Close the project in the editor before using batch mode. With a logged-in graphical Mac session:
 
-- `Tools/unity.sh verify` runs all 32 Edit Mode and 8 Play Mode tests, builds the strict arm64 Mac player, plays the 10-frame scripted smoke run + Physics Lab trace check, and assembles [Captures/review.jpg](Captures/review.jpg).
-- `Tools/unity.sh worldqa` runs an automated 16-frame open-world visual QA tour covering the zoomable 8.2 km trail map, all major peaks and bowls, Mid-Mountain Lodge, Cascade Terrain Park, Cedar Crest glades, Silverhorn & Juniper Base Villages, remote backcountry cabins, chairlift corridors, and the high aerial massif overview.
+- `Tools/unity.sh verify` runs all 34 Edit Mode and 8 Play Mode tests, builds the strict arm64 Mac player, plays the 10-frame scripted smoke run + Physics Lab trace check, and assembles [Captures/review.jpg](Captures/review.jpg).
+- `Tools/unity.sh worldqa` runs a 20-frame tour of the trail map, peaks, bowls, junctions, terrain park, glades, base areas, lift corridor, aerial overview and both back valleys.
 - `Tools/unity.sh bench <w> <h> <preset> [-backcountryUncapped]` runs a repeatable 6-scenario standalone Metal benchmark across groomed high-speed, dense Spruce Glades, Timberline Cut, rocky West Bowl, Bumps Alley moguls, and sustained descent, reporting avg FPS, 1% low, p50/p95/p99/max ms, CPU/GPU/render-thread/physics ms, draw calls, triangles, memory, GC, and active forest LOD counts.
 - `Tools/unity.sh lodqa <dir>` captures a 6-distance telephoto approach sequence (`215 m → 18 m`) targeting the same conifer to verify zero-pop LOD silhouette, branch, and snow consistency across `LOD2 → LOD1 → LOD0`.
 - `Tools/unity.sh envqa` runs an automated 11-frame Environmental Test Area visual QA capture comparing conifer snow architectures side-by-side, sunlit, backlit and underside canopy inspection, and front/180°-rear/oblique-side 360° watertight rock gallery shots.
@@ -93,7 +95,7 @@ See [verification notes](Documentation/Verification.md) for individual commands 
 
 ## Project map
 
-- [Scripts](Assets/Backcountry/Scripts) contains the skiing/traversal motor (`Skiing/`), 8.2 km world loader, quadtree multi-LOD terrain streamer, 42 km Grand Teton DEM range & cell-streamed GPU-instanced forest/architecture (`World/`), split-mesh first-person/third-person skier controller, camera, diamond-dust atmosphere, stereo procedural audio, tracks, spray, trail-difficulty/telemetry HUD & zoomable trail-map Menu/Settings system (`Presentation/`), `GameSettings`, `VisualsConfig`, `GraphicsQuality`, and `SkiRun`.
+- [Scripts](Assets/Backcountry/Scripts) contains the skiing/traversal motor (`Skiing/`), 8.2 km world loader, quadtree multi-LOD terrain streamer, 42 km Grand Teton DEM range & cell-streamed GPU-instanced forest and chairlifts (`World/`), split-mesh first-person/third-person skier controller, camera, diamond-dust atmosphere, stereo procedural audio, tracks, spray, trail-difficulty/telemetry HUD & zoomable trail-map Menu/Settings system (`Presentation/`), `GameSettings`, `VisualsConfig`, `GraphicsQuality`, and `SkiRun`.
 - [Art](Assets/Backcountry/Art) contains custom URP HLSL shaders (`SnowTerrain`, `AlpineBuilding`, `ConiferFoliage`, `ConiferSnow`, `ConiferBark`, `AlpineRock`, `EquipmentPBR`, `SkiTopsheet`, `SkiTracks`, `SnowSpray`, `Daybreak`, `Atmosphere.hlsl`), CC0 Poly Haven 2K PBR maps & procedural snow/branch textures, `WorldHeightmap.bytes` / `WorldMaskmap.bytes` / `WorldTrailmap.bytes` / `WorldMasterPlan.json` / `GrandTetonDEM_512.bytes`, and Blender-authored conifer, rock, skier & alpine resort architecture FBX meshes (see [Models README](Assets/Backcountry/Art/Models/README.md) and [Mountain Master Plan](Documentation/MountainMasterPlan.md)).
 - [Settings](Assets/Settings) contains Unity's URP HDR + SSAO (`PC_Renderer`), ACES Filmic Tonemapping, Motion Blur, Vignette, Bloom & Split Toning (`DefaultVolumeProfile`). [Packages](Packages) pins package versions.
 - [Tests](Assets/Backcountry/Tests) and [Tools](Tools) cover simulation regressions, native player verification, and reproducible Python/Blender asset pipelines.

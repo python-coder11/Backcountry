@@ -2,7 +2,7 @@ using UnityEngine;
 
 namespace Backcountry
 {
-    public enum Surface { Groomed, Powder, Ice }
+    public enum Surface { Groomed, Powder, Ice, Rock }
 
     [CreateAssetMenu(menuName = "Backcountry/Ski tuning")]
     public sealed class SkiTuning : ScriptableObject

@@ -193,8 +193,8 @@ namespace Backcountry
 
         void WorldQaTour()
         {
-            // Comprehensive 16-frame Open-World Visual QA tour covering all 6 peaks, bowls,
-            // forests, terrain parks, backcountry cabins, chairlift corridors, villages & aerial vista!
+            // Comprehensive 20-frame Open-World Visual QA tour covering all 6 peaks, bowls,
+            // forests, terrain parks, back valleys, chairlift corridors, base areas & aerial vista!
             int step = frame - 10;
             if (step < 0) return;
             var snow = run.MainSnow;
@@ -215,7 +215,6 @@ namespace Backcountry
                     break;
                 case 8: Check("world-01-trailmap-ui", run.MenuOpen); break;
 
-                // 2. Mount Juniper Main Summit (3,605 m) elevated ridge vista framing Patrol Hut, Kiosk, Lift Station & vast valley!
                 case 12:
                     run.EnterFreeSki(6);
                     if (run.Settings != null) run.Settings.hideHud = false;
@@ -238,13 +237,12 @@ namespace Backcountry
                     break;
                 case 52: Check("world-04-glacier-cirque-bowl", true); break;
 
-                // 5. Juniper Mid-Mountain Crossroads Lodge (front timber ski deck & dormer!), Chalet & Lift Terminals!
                 case 56:
                     run.TeleportFreeExplore(85f, 1340f, 15f);
                     if (run.Settings != null) run.Settings.hideHud = true;
                     Aim(new Vector3(58f, H(58f, 1322f) + 16f, 1322f), new Vector3(114f, H(114f, 1418f) + 5f, 1418f), 58f);
                     break;
-                case 64: Check("world-05-mid-mountain-lodge", true); break;
+                case 64: Check("world-05-juniper-junction", true); break;
 
                 // 6. Cascade Main Terrain Park sculpted progression kickers, orange gate poles, rollers & halfpipe gully!
                 case 68:
@@ -270,12 +268,11 @@ namespace Backcountry
                     break;
                 case 108: Check("world-08-silverhorn-peak-bowl", true); break;
 
-                // 9. Silverhorn Base Village — alpine lodge porch/dormer, curved chalets & open express lift canopy!
                 case 112:
                     run.TeleportFreeExplore(2240f, 4295f, 0f);
                     Aim(new Vector3(2232f, H(2232f, 4286f) + 17f, 4286f), new Vector3(2262f, H(2262f, 4428f) + 5f, 4428f), 58f);
                     break;
-                case 120: Check("world-09-silverhorn-base-village", true); break;
+                case 120: Check("world-09-silverhorn-base", true); break;
 
                 // 10. Remote Northwind Spire Backcountry & Ghost Basin!
                 case 124:
@@ -284,12 +281,11 @@ namespace Backcountry
                     break;
                 case 132: Check("world-10-northwind-backcountry", true); break;
 
-                // 11. Remote Northwind Alpine Hut glowing warmly in an open snow clearing surrounded by backcountry spruce!
                 case 136:
                     run.TeleportFreeExplore(-2310f, 1646f, 0f);
                     Aim(new Vector3(-2296f, H(-2296f, 1648f) + 5.2f, 1648f), new Vector3(-2320f, H(-2320f, 1680f) + 2.8f, 1680f), 54f);
                     break;
-                case 144: Check("world-11-northwind-alpine-hut", true); break;
+                case 144: Check("world-11-northwind-woods", true); break;
 
                 // 12. Sunridge Overlook sweeping scenic ridge panorama!
                 case 148:
@@ -298,7 +294,6 @@ namespace Backcountry
                     break;
                 case 156: Check("world-12-sunridge-panorama", true); break;
 
-                // 13. Arriving down Juniper Parkway toward Juniper Base Village!
                 case 160:
                     run.EnterFreeSki(13);
                     if (run.Settings != null) run.Settings.hideHud = false;
@@ -306,17 +301,16 @@ namespace Backcountry
                     break;
                 case 168: Check("world-13-juniper-base-approach", true); break;
 
-                // 14. Juniper Base Village close-up: Grand Lodge ski deck & dormer, curved chalets, gondola & glowing windows!
                 case 172:
                     if (run.Settings != null) run.Settings.hideHud = true;
                     Aim(new Vector3(92f, H(92f, 5118f) + 13f, 5118f), new Vector3(126f, H(126f, 5212f) + 5.5f, 5212f), 58f);
                     break;
-                case 180: Check("world-14-juniper-base-village", true); break;
+                case 180: Check("world-14-juniper-base", true); break;
 
                 // 15. Chairlift tower corridor marching up Mount Juniper!
                 case 184:
                     run.TeleportFreeExplore(150f, 4550f, 180f);
-                    Aim(new Vector3(196f, H(196f, 4660f) + 14f, 4660f), new Vector3(152f, H(152f, 4120f) + 18f, 4120f), 56f);
+                    Aim(new Vector3(166f, H(166f, 4660f) + 17f, 4660f), new Vector3(162f, H(162f, 4380f) + 14f, 4380f), 56f);
                     break;
                 case 192: Check("world-15-lift-corridor-vista", true); break;
 
@@ -327,7 +321,27 @@ namespace Backcountry
                     break;
                 case 206: Check("world-16-aerial-massif-overview", true); break;
 
-                case 214:
+                case 210:
+                    run.EnterFreeSki(14);
+                    Aim(new Vector3(-1670, H(-1670, -1000) + 24, -1000), new Vector3(-2480, H(-2480, -1370) + 20, -1370));
+                    break;
+                case 219: Check("world-17-behind-the-horn", run.Motor.Surface != Surface.Rock); break;
+                case 222:
+                    run.EnterFreeSki(17);
+                    Aim(new Vector3(-3615, H(-3615, 1720) + 32, 1720), new Vector3(-3460, H(-3460, 1930) + 12, 1930), 54);
+                    break;
+                case 231: Check("world-18-hidden-fork", run.Motor.Surface != Surface.Rock); break;
+                case 234:
+                    run.EnterFreeSki(18);
+                    Aim(new Vector3(2600, H(2600, -704) + 50, -704), new Vector3(3210, H(3210, -925) + 30, -925));
+                    break;
+                case 243: Check("world-19-north-star", run.Motor.Surface != Surface.Rock); break;
+                case 246:
+                    run.EnterFreeSki(20);
+                    Aim(new Vector3(3540, H(3540, 2085) + 24, 2085), new Vector3(3460, H(3460, 2190) + 6, 2190), 53);
+                    break;
+                case 255: Check("world-20-east-fork", run.Motor.Surface != Surface.Rock); break;
+                case 261:
                     Debug.Log(failed ? "WORLDQA FAILED" : "WORLDQA PASSED");
                     Application.Quit(failed ? 1 : 0);
                     break;

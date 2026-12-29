@@ -16,6 +16,7 @@ namespace Backcountry
         public float iceWeight;
         public float rockWeight;
         public float snowVariation;
+        public float terrainShadow;
         public float forestDensity;
         public float trailCross;
         public float trailAlong;
@@ -51,22 +52,29 @@ namespace Backcountry
     public static class TerrainBlueprint
     {
         // Indices 0..5 preserve exact v0.6 spawns for automated verification, Scenic, EnvQA, LodQA & Bench parity.
-        // Indices 6..13 unlock all major new peaks, bowls, forest mountain, terrain park, backcountry & base village!
+        // Indices 6..20 unlock all major new peaks, bowls, forest mountain, terrain park, backcountry & base village!
         public static readonly MountainSpawn[] Spawns = {
-            new("Juniper Ridge",       0f,      0f,     0f,   "GROOMED  •  CENTRAL SPINE",       "Classic Juniper Boulevard drop-in continuing 5+ km past Mid-Mountain Lodge to Base Village."),
+            new("Juniper Ridge",       0f,      0f,     0f,   "GROOMED  •  CENTRAL SPINE",       "Classic Juniper Boulevard drop-in continuing 5+ km through Juniper Junction to the valley floor."),
             new("West Cirque Bowl",   -118f,    185f,   16f,  "DEEP POWDER  •  CIRQUE BOWL",     "Open glacial cirque filled with untouched wind-drifted powder snow beside Juniper Boulevard."),
             new("Timberline Cut",     ForestTrailX(355f), 355f, 12f, "NARROW TRAIL  •  FORESTED","Winding blue trail carved straight through dense snow-draped old-growth spruce."),
             new("Spruce Glades",       118f,    255f,  -6f,   "TREE SKIING  •  OFF-PISTE",       "Naturally spaced evergreen glades for agile off-piste tree turns."),
             new("Bumps Alley",        -74f,     835f,   6f,   "MOGULS  •  TECHNICAL",            "Rhythmic steep mogul face testing knee absorption and quick edge changes."),
-            new("Mid-Mountain Lodge",  0f,      1245f,  180f, "CROSSROADS  •  TOURING & HUB",    "Juniper Mid-Mountain hub facing uphill — tour up or ski 4 km down to Juniper Base Village."),
-            new("Mount Juniper Summit",0f,     -740f,   36f,  "MAIN SUMMIT  •  6.2 KM DESCENT",  "True 3,605 m central summit launching a 1,630 m vertical peak-to-village flagship run."),
-            new("Glacier Horn Summit",-1520f,  -880f,   18f,  "ALPINE PEAK  •  7.1 KM DESCENT",  "Highest 3,730 m exposed alpine horn above Glacier Cirque, Thunderhead Bowl & Grand Cascade."),
+            new("Juniper Junction",  0f,      1245f,  180f, "CROSSROADS  •  TOURING & HUB",    "Juniper Mid-Mountain hub facing uphill — tour up or ski 4 km down to Juniper Base."),
+            new("Mount Juniper Summit",0f,     -740f,   20f,  "MAIN SUMMIT  •  6.2 KM DESCENT",  "Follow Upper Juniper Express into Juniper Boulevard, or bear east for Sentinel Face."),
+            new("Glacier Horn Summit",-1520f,  -880f,   18f,  "ALPINE PEAK  •  7.1 KM DESCENT",  "Highest 3,720 m exposed alpine horn above Glacier Cirque, Thunderhead Bowl & Grand Cascade."),
             new("Silverhorn Peak",     2450f,  -240f,  -6f,   "EAST RESORT  •  5.9 KM DESCENT",  "Secondary resort mountain across Timber Creek Gorge with Sun Bowl & wide carving cruisers."),
             new("Cedar Crest Glades",  1480f,   1380f, -10f,  "FOREST MOUNTAIN  •  GLADES",      "Heavily forested mid-mountain hub packed with long technical glades & winding forest runs."),
-            new("Northwind Spire",    -2660f,   620f,   14f,  "BACKCOUNTRY PEAK  •  6.7 KM",     "Wild remote backcountry peak above Ghost Basin, alpine huts & Pine Hollow Valley."),
-            new("Sunridge Overlook",  -960f,    2180f,  22f,  "SCENIC RIDGE  •  PANORAMA",       "Sweeping 3 km scenic ridge connecting Cascade Park east with Sunridge Bowl west."),
+            new("Northwind Spire",    -2660f,   620f,   14f,  "BACKCOUNTRY PEAK  •  6.7 KM",     "Wild remote backcountry peak above Ghost Basin, tree chutes & Pine Hollow Valley."),
+            new("Sunridge Overlook",  -985f,    2226f,  42f,  "SCENIC RIDGE  •  PANORAMA",       "Follow Eagle Ridge across the steep east face toward Juniper Base."),
             new("Cascade Terrain Park",440f,    2460f,  0f,   "FREESTYLE  •  JUMPS & ROLLERS",   "Dedicated freestyle snow park with 3 progression tabletop kickers, rollers & halfpipe gully."),
-            new("Juniper Base Village",120f,    5060f,  180f, "BASE VILLAGE  •  1,975 M VALLEY", "Main timber-and-stone alpine base village, gondolas, lodges & spacious valley run-out.")
+            new("Juniper Base",120f,    5060f,  180f, "BASE AREA  •  1,975 M VALLEY", "Look uphill from the open runout where the main valley trails meet."),
+            new("Glacier Backside", -1650f, -995f, -133f, "BLACK  •  BEHIND THE HORN", "Drop northwest into Hidden Fork and follow Lost Creek into the woods."),
+            new("Lost Creek", -3150f, -1110f, -44f, "BLUE  •  HIDDEN FORK", "Bank around the west wall into a sheltered forest valley."),
+            new("Ghost Trees", -2750f, 661f, -57f, "BLACK  •  NORTHWIND", "Turn west down the wooded face toward Hidden Fork."),
+            new("Pine Hollow Way", -3460f, 1930f, 36f, "GREEN  •  WEST VALLEY", "Follow the creek out of Hidden Fork to Pine Hollow."),
+            new("North Star", 2484f, -391f, 163f, "BLUE  •  SILVERHORN BACKSIDE", "Ski north into the hanging valley, then swing east toward Fox Run."),
+            new("High Divide", 2970f, 180f, 6f, "RIDGE  •  TWO VALLEYS", "Choose Sun Bowl to the west or Bluebird Chute to the east."),
+            new("East Fork Return", 3460f, 2190f, 0f, "GREEN  •  EAST VALLEY", "Cruise through the outer woods and return to Silverhorn Base.")
         };
 
         // Main groomed boulevard centerline — kept identical to v0.2–v0.6 for regression parity.
@@ -98,9 +106,9 @@ namespace Backcountry
         public static float MainTrailMask(float x, float z)
         {
             if (z < -40f || z > 1360f) return 0f;
-            float width = z > 1060f ? Mathf.Lerp(17f, 34f, Smooth(1060f, 1340f, z)) : 16.5f;
+            float width = z > 1060f ? Mathf.Lerp(17f, 34f, Smooth(1060f, 1340f, z)) : 13.5f;
             float d = Mathf.Abs(x - MainTrailX(z));
-            return (1f - Smooth(width - 2.5f, width + 11f, d)) * Smooth(-40f, 0f, z) * (1f - Smooth(1310f, 1360f, z));
+            return (1f - Smooth(width - 2.5f, width + 5f, d)) * Smooth(-40f, 0f, z) * (1f - Smooth(1310f, 1360f, z));
         }
 
         public static float PowderBowlMask(float x, float z)
@@ -203,11 +211,13 @@ namespace Backcountry
             if (!isBowl && !isVillage && groomedW < 0.2f)
                 iceW = Mathf.Max(iceW, (1f - groomedW) * Smooth(0.78f, 0.92f, windNoise) * (1f - classicBowl * 0.85f));
 
-            float steepRock = Smooth(0.81f, 0.62f, slopeNormalY);
-            rockW = Mathf.Clamp01(Mathf.Max(rockW, steepRock) * (1f - groomedW * 0.92f) * (isVillage ? 0f : 1f));
+            // The cliff shader uses the same half-coverage boundary. Keep named chutes skiable.
+            rockW = isVillage || isPark || trailId != 0 ? 0f
+                : Mathf.Max(rockW, Smooth(0.72f, 0.57f, slopeNormalY)) * (1f - groomedW);
 
             Surface surface = Surface.Powder;
             if (groomedW > 0.42f || isVillage || isPark) surface = Surface.Groomed;
+            else if (rockW >= 0.5f) surface = Surface.Rock;
             else if (iceW > 0.48f) surface = Surface.Ice;
             else if (mogulW > 0.42f) surface = Surface.Groomed;
 
@@ -233,6 +243,7 @@ namespace Backcountry
                 groomedWeight = groomedW,
                 iceWeight = iceW,
                 rockWeight = rockW,
+                terrainShadow = (flags & 31) / 31f,
                 snowVariation = Mathf.PerlinNoise(x * 0.052f + 31f, z * 0.088f + 17f),
                 forestDensity = forestD,
                 trailCross = tCross,
@@ -281,7 +292,7 @@ namespace Backcountry
             MountainZone.SilverhornResort => "Silverhorn Resort",
             MountainZone.CedarForest => "Cedar Crest Forest",
             MountainZone.TerrainPark => "Terrain Park",
-            MountainZone.BaseVillage => "Alpine Base Village",
+            MountainZone.BaseVillage => "Alpine Base",
             MountainZone.BackcountryPeak => "Northwind Backcountry",
             _ => "Backcountry Ridge"
         };

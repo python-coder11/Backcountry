@@ -325,7 +325,7 @@ namespace Backcountry
                 string ssaoTag = q != null && q.EffectiveSsao ? "SSAO" : "NoAO";
                 Text(42, 189, 348, 18, $"Preset {q?.Preset}  •  Scale {effScale:F0}%  •  {ssaoTag}  •  {adaptTag}", 11, Ice);
                 Text(42, 208, 348, 18, $"Draws {perf.drawCalls}   Tris {perf.triangles / 1000f:F0}K   Mem {perf.totalUsedMemoryMb:F0} MB   GC {perf.gcAllocCount}", 11, Muted);
-                Text(42, 227, 348, 18, $"L0/1/2 {fs.lod0}/{fs.lod1}/{fs.lod2}  R {fs.rocks}  Chk {fs.chunks}  Bldg {fs.bldgs}", 11, Muted);
+                Text(42, 227, 348, 18, $"L0/1/2 {fs.lod0}/{fs.lod1}/{fs.lod2}  R {fs.rocks}  Chk {fs.chunks}  Towers {fs.towers}", 11, Muted);
 
                 Box(42, 249, 348, 1, Hairline);
                 Text(42, 255, 348, 19, $"PHYS  •  {motor.Surface} / {(motor.Grounded ? motor.Mode.ToString() : "Air")}", 12, Ice);

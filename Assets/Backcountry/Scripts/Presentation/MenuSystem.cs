@@ -31,7 +31,7 @@ namespace Backcountry
         int selectedIndex;
         int settingsTab; // 0=Graphics, 1=Camera, 2=Audio, 3=Controls
         int selectedSpawn;
-        int spawnPage; // 0 = Main Peaks & Resorts, 1 = Classic Runs & Backcountry (7 per page, or smooth list)
+        int spawnPage;
         float mapZoom = 1f;
         Vector2 mapPan = Vector2.zero; // normalized [-0.5..0.5]
         bool draggingMap;
@@ -277,7 +277,7 @@ namespace Backcountry
 
             // Subtle alpine footer metadata
             Box(38, h - 86, 284, 1, Hairline);
-            Text(38, h - 76, 284, 20, "v0.7  •  6 Peaks  •  48 Runs  •  1,755 m Relief", 12, Muted, TextAnchor.MiddleLeft, bold: false);
+            Text(38, h - 76, 284, 20, "6 Peaks  •  60 Runs  •  21 Drop Points", 12, Muted, TextAnchor.MiddleLeft, bold: false);
             Text(38, h - 52, 284, 22, "↑ ↓ / Stick  Navigate    Enter / A  Select", 11, Ice, TextAnchor.MiddleLeft, bold: false);
         }
 
@@ -298,7 +298,7 @@ namespace Backcountry
             Box(px, py, pw, 3, Ice);
 
             Text(px + 28, py + 18, 460, 32, "MOUNTAIN SELECTION & TRAIL MAP", 22, Color.white);
-            Text(px + 28, py + 50, 740, 20, "JUNIPER–CASCADE ALPINE RANGE  •  8.2 × 8.2 KM  •  1,755 M VERTICAL  •  6 PEAKS  •  48 SKI RUNS", 11, Ice);
+            Text(px + 28, py + 50, 740, 20, "JUNIPER–CASCADE ALPINE RANGE  •  8.2 × 8.2 KM  •  6 PEAKS  •  60 RUNS  •  21 DROP POINTS", 11, Ice);
 
             var backRect = new Rect(px + pw - 126, py + 20, 98, 32);
             bool backHover = backRect.Contains(pointer);
@@ -306,12 +306,11 @@ namespace Backcountry
             Text(backRect.x, backRect.y, backRect.width, backRect.height, "BACK", 13, Color.white, TextAnchor.MiddleCenter);
             if (backHover && click) { Open(returnScreen); return; }
 
-            // Category page switcher (14 drop zones across 2 crisp pages of 7!)
             float listX = px + 28f, listY = py + 80f, listW = 520f;
-            string[] pageTitles = { "CLASSIC JUNIPER & MID (1–7)", "PEAKS, PARKS & VILLAGES (8–14)" };
-            for (int p = 0; p < 2; p++)
+            string[] pageTitles = { "JUNIPER", "PEAKS & PARKS", "BACK VALLEYS" };
+            for (int p = 0; p < pageTitles.Length; p++)
             {
-                var tr = new Rect(listX + p * 264f, listY, 256f, 28f);
+                var tr = new Rect(listX + p * 175f, listY, 170f, 28f);
                 bool hv = tr.Contains(pointer);
                 bool active = spawnPage == p;
                 Box(tr.x, tr.y, tr.width, tr.height, active ? Ice : (hv ? CardHover : CardBg));
@@ -433,6 +432,10 @@ namespace Backcountry
                         pinX += pinNudge[i].x * clusterSpread;
                         pinY += pinNudge[i].y * clusterSpread;
                     }
+                    // Offset backside starts from the frontside pins sharing their summit.
+                    if (i == 14) { pinX -= 12 * clusterSpread; pinY -= 12 * clusterSpread; }
+                    if (i == 16) pinX -= 16 * clusterSpread;
+                    if (i == 18) pinY -= 15 * clusterSpread;
                     bool sel = selectedSpawn == i;
                     float sz = sel ? 22f : 16f;
                     var pinR = new Rect(pinX - sz * 0.5f, pinY - sz * 0.5f, sz, sz);
@@ -458,13 +461,13 @@ namespace Backcountry
             }
 
             Text(mapBoxX + 14, mapBoxY + mapBoxH - 22, mapBoxW - 28, 18,
-                "● Green Easy   ■ Blue Interm.   ◆ Black Adv/Exp   ★ Park   Amber: Lift Corridors",
+                "● Green Easy   ■ Blue Interm.   ◆ Black Adv/Exp   ★ Park   Amber Lift Lines",
                 10, Muted, TextAnchor.MiddleCenter, bold: false);
 
             // Bottom action bar
             float footY = py + ph - 58f;
             Text(listX, footY + 6, 560, 32,
-                "Ski uninterrupted 5–7 km peak-to-village descents or explore 12 off-piste backcountry zones freely.",
+                "Select a drop point on the map or choose Back Valleys for Hidden Fork and East Fork.",
                 12, Muted, TextAnchor.MiddleLeft, bold: false);
 
             var dropRect = new Rect(px + pw - 290, footY + 2, 262, 42);

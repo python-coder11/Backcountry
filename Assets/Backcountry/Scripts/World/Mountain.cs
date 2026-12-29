@@ -9,6 +9,7 @@ namespace Backcountry
         public Snowfield Snow { get; }
         public GameObject Root { get; }
         readonly InstancedForest forest;
+        readonly Material distantPines;
         readonly WorldTerrainStreamer terrainStreamer;
 
         public Mountain(Transform parent, Snowfield field, Material propMaterial, VisualsConfig visuals)
@@ -21,10 +22,13 @@ namespace Backcountry
             if (!field.IsPractice) AlpineRange.Build(parent, terrainMat, visuals ? visuals.tetonDem : null);
 
             Transform rootT = Root.transform;
-            forest = new InstancedForest(field, visuals);
+            forest = new InstancedForest(field, visuals, rootT, propMaterial);
 
             if (field.IsOpenWorld)
             {
+                distantPines = new Material(propMaterial);
+                distantPines.EnableKeyword("DISTANT_PINES");
+                BuildDistantPines(rootT, field.World);
                 // Seamless quadtree multi-LOD terrain streaming for the 8.2 km x 8.2 km massif!
                 terrainStreamer = new WorldTerrainStreamer(rootT, field, terrainMat);
                 terrainStreamer.Warmup(new Vector3(0f, field.Height(0f, 0f), 0f), 225f);
@@ -46,6 +50,39 @@ namespace Backcountry
 
             // Build piste boundary markers along classic Juniper Boulevard, Timberline Cut & practice lanes
             BuildMarkers(rootT, propMaterial, field);
+        }
+
+        // Two crossed triangles per crown beyond the range of the streamed collision cells.
+        void BuildDistantPines(Transform parent, WorldData world)
+        {
+            var rng = new System.Random(5129);
+            float Next() => (float)rng.NextDouble();
+            for (int z0 = Snow.MinZ; z0 < Snow.MaxZ; z0 += 512)
+            for (int x0 = Snow.MinX; x0 < Snow.MaxX; x0 += 512)
+            {
+                var grove = new MeshBuilder();
+                for (int j = 0; j < 48; j++)
+                for (int i = 0; i < 48; i++)
+                {
+                    float x = x0 + (i + Next()) * (512f / 48f);
+                    float z = z0 + (j + Next()) * (512f / 48f);
+                    world.SampleMasks(x, z, out float groom, out float density, out _, out byte flags);
+                    if (groom > 0.15f || Next() >= density) continue;
+                    Vector3 root = new(x, world.SampleBaseHeight(x, z) - 2f, z);
+                    float height = 10f + 10f * Next();
+                    float radius = height * (0.15f + 0.09f * Next());
+                    float sun = 1f - (flags & 31) / 52f;
+                    var shade = new Color(0.025f * sun, 0.055f * sun, 0.062f * sun, 0f);
+                    var snow = Color.Lerp(new Color(0.10f, 0.17f, 0.19f), new Color(0.63f, 0.72f, 0.79f), Next()) * sun;
+                    snow.a = height / 20f;
+                    int top = grove.Point(root + Vector3.up * height, snow);
+                    var axis = new Vector3(radius, 0, radius * 0.45f);
+                    grove.Triangle(top, grove.Point(root - axis, shade), grove.Point(root + axis, shade));
+                    axis = new Vector3(-axis.z, 0, axis.x);
+                    grove.Triangle(top, grove.Point(root - axis, shade), grove.Point(root + axis, shade));
+                }
+                if (grove.Count > 0) grove.Create($"Range pines {x0} {z0}", parent, distantPines, false);
+            }
         }
 
         static void BuildPracticeChunk(Transform parent, Material material, Snowfield field,
@@ -107,6 +144,31 @@ namespace Backcountry
 
         void BuildMarkers(Transform parent, Material material, Snowfield field)
         {
+            if (field.IsOpenWorld)
+            {
+                Color[] colors = { new(0.04f, 0.48f, 0.16f), new(0.04f, 0.25f, 0.76f),
+                                   new(0.025f, 0.04f, 0.06f), new(0.82f, 0.08f, 0.025f) };
+                foreach (var trail in field.World.Plan.trails)
+                {
+                    var poles = trail.poles;
+                    if (poles == null || trail.difficulty >= colors.Length) continue;
+                    var markers = new MeshBuilder();
+                    for (int k = 0; k + 2 < poles.Length; k += 3)
+                    {
+                        float side = k % 2 == 0 ? 1 : -1;
+                        var offset = Quaternion.Euler(0, poles[k + 2], 0) * Vector3.right * (side * (trail.width * 0.5f + 1f));
+                        float x = poles[k] + offset.x, z = poles[k + 1] + offset.z;
+                        var zone = field.ZoneDataAt(x, z);
+                        if (zone.isVillagePlaza || zone.isTerrainPark || zone.trailId != 0 && zone.trailId != trail.id) continue;
+                        var p = new Vector3(x, Snow.Height(x, z) - 0.25f, z);
+                        var color = colors[trail.difficulty];
+                        markers.Tube(p, p + Vector3.up * 2.55f, 0.048f, 0.036f, color, 5);
+                        markers.Tube(p + Vector3.up * 1.96f, p + Vector3.up * 2.16f, 0.065f, 0.065f, Color.white, 5);
+                        markers.Tube(p + Vector3.up * 2.16f, p + Vector3.up * 2.55f, 0.095f, 0.095f, color, 5);
+                    }
+                    if (markers.Count > 0) markers.Create($"Piste {trail.name}", parent, material);
+                }
+            }
             for (int z = Start; z < End; z += 160)
             {
                 var flags = new MeshBuilder();
@@ -197,6 +259,7 @@ namespace Backcountry
 
         public void Dispose()
         {
+            if (distantPines) Object.Destroy(distantPines);
             terrainStreamer?.Dispose();
             forest?.Dispose();
         }

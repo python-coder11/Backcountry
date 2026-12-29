@@ -72,6 +72,7 @@ namespace Backcountry
         public string name;
         public int difficulty; // 0=Green, 1=Blue, 2=Black, 3=DoubleBlack, 4=Park
         public float width;
+        public float[] poles; // alternating x, z, bearing triples along each trail
         public string region;
         public float lengthM;
         public float verticalDropM;
@@ -194,10 +195,12 @@ namespace Backcountry
                 }
             regionNames[29] = "Cascade Terrain Park";
             regionNames[30] = "Silverhorn Park";
-            regionNames[31] = "Juniper Base Village";
-            regionNames[32] = "Silverhorn Base Village";
+            regionNames[31] = "Juniper Base";
+            regionNames[32] = "Silverhorn Base";
             regionNames[33] = "Juniper Mid-Mountain";
-            regionNames[34] = "Silverhorn Mid-Lodge";
+            regionNames[34] = "Silverhorn Junction";
+            regionNames[35] = "Hidden Fork";
+            regionNames[36] = "East Fork";
 
             int maxTid = 0;
             if (Plan.trails != null)

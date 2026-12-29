@@ -6,8 +6,7 @@ namespace Backcountry
 {
     /// <summary>
     /// Streaming GPU-instanced, frustum-culled, multi-LOD alpine forest, watertight rocks,
-    /// winter understory, consistent timber-and-stone resort architecture (lodges, chalets,
-    /// backcountry cabins, lift terminals, 6 chairlift corridors, trail kiosks, maintenance barns),
+    /// winter understory, pistes, lift towers, moving chairs,
     /// and O(1) cell-partitioned 3D tapered-capsule collision index spanning 8.2 km x 8.2 km!
     /// </summary>
     sealed class InstancedForest : IObstacleField
@@ -19,8 +18,7 @@ namespace Backcountry
             public Vector4 param; // rgb = tint, a = snow load multiplier
             // 0..3 conifers, 4..8 rocks (BoulderA/B/C, Crag, Outcrop),
             // 9 sign, 10 shrub, 11 fallenLog, 12 CandA tree,
-            // 13 AlpineLodge, 14 AlpineChalet, 15 BackcountryCabin,
-            // 16 LiftTerminal, 17 LiftTower, 18 TrailMapKiosk, 19 MaintenanceBarn
+            // 17 lift tower, 20 park pole
             public byte archetype;
             public float radius;
         }
@@ -53,23 +51,23 @@ namespace Backcountry
         // 22..25: sign, shrub, log, CandA
         // 26..33: 4 trees * 2 proxy shadow tiers (LOD1 near, LOD2 mid/far)
         // 34..38: 5 rocks * 1 proxy shadow
-        // 39..45: 7 alpine architecture meshes (Lodge, Chalet, Cabin, LiftTerminal, LiftTower, Kiosk, Barn)
-        // 46: Terrain park feature marker poles (non-blocking orange/slate slalom poles)
-        const int SlotCount = 47;
+        // 39 lift towers, 40 park poles, 41 chairs
+        const int SlotCount = 42;
         static readonly int InstanceParamsId = Shader.PropertyToID("_InstanceParams");
         static readonly int LodFadeId = Shader.PropertyToID("_LodFade");
 
         readonly Snowfield snow;
         readonly VisualsConfig visuals;
-        Mesh parkPoleMesh;
+        Mesh parkPoleMesh, chairMesh;
+        readonly List<(Vector3 a, Vector3 b, float start, float end)> haulRope = new();
 
         // Tier A: Persistent global landmarks across the whole 8.2 x 8.2 km range
-        // (villages, lodges, chalets, cabins, lift terminals/towers, trail signs, EnvTestArea, regression trunk)
+        // (lift towers, trail signs, EnvTestArea, regression trunk)
         readonly List<CellBucket> landmarkBuckets = new(64);
         readonly Dictionary<(int, int), CellBucket> landmarkMap = new();
         readonly SpatialObstacleIndex landmarkObstacles = new();
-        // Automatic tree/rock exclusion zones around every placed building, lift station, cabin & pylon!
-        readonly List<(float x, float z, float rSq)> buildingClearZones = new(160);
+        // Automatic tree/rock exclusion zones around every placed sign and pylon!
+        readonly List<(float x, float z, float rSq)> clearZones = new(160);
 
         // Tier B: Deterministic 128 m x 128 m streamed vegetation & boulder cells around the player
         readonly List<CellBucket> streamCells = new(256);
@@ -98,9 +96,9 @@ namespace Backcountry
         public int VisibleLod1Trees { get; private set; }
         public int VisibleLod2Trees { get; private set; }
         public int VisibleRocks { get; private set; }
-        public int VisibleBuildings { get; private set; }
+        public int VisibleTowers { get; private set; }
 
-        public InstancedForest(Snowfield snow, VisualsConfig visuals)
+        public InstancedForest(Snowfield snow, VisualsConfig visuals, Transform parent, Material props)
         {
             this.snow = snow;
             this.visuals = visuals;
@@ -115,7 +113,7 @@ namespace Backcountry
             }
 
             if (visuals == null || snow.IsPractice) return;
-            PopulateGlobalLandmarks();
+            PopulateGlobalLandmarks(parent, props);
         }
 
         CellBucket GetLandmarkBucket(Vector3 pos, float pad)
@@ -190,80 +188,44 @@ namespace Backcountry
             target.AddCapsule(a, b, 0.27f * scale, 0.20f * scale, ObstacleKind.FallenLog);
         }
 
-        static void RegisterBuildingCollider(SpatialObstacleIndex target, Matrix4x4 mat, byte arch, float sc)
-        {
-            Vector3 Pt(float lx, float ly, float lz) => mat.MultiplyPoint3x4(new Vector3(lx, ly, lz));
-            // Solid vertical wall pillars/volumes matching each Blender architecture footprint cleanly!
-            void AddFootprint(float halfX, float halfZ, float height)
-            {
-                float r = Mathf.Min(halfX, halfZ);
-                if (halfX >= halfZ)
-                {
-                    float span = Mathf.Max(0.1f, halfX - r);
-                    for (float lx = -span; lx <= span + 0.01f; lx += Mathf.Max(1.8f, r * 1.1f))
-                        target.AddCapsule(Pt(lx, -0.5f, 0f), Pt(lx, height, 0f), r * sc, r * sc, ObstacleKind.Building);
-                }
-                else
-                {
-                    float span = Mathf.Max(0.1f, halfZ - r);
-                    for (float lz = -span; lz <= span + 0.01f; lz += Mathf.Max(1.8f, r * 1.1f))
-                        target.AddCapsule(Pt(0f, -0.5f, lz), Pt(0f, height, lz), r * sc, r * sc, ObstacleKind.Building);
-                }
-            }
-
-            switch (arch)
-            {
-                case 13: AddFootprint(11.8f, 8.2f, 9.5f); break;  // AlpineLodge
-                case 14: AddFootprint(6.1f,  5.2f, 8.0f); break;  // AlpineChalet
-                case 15: AddFootprint(3.2f,  2.9f, 5.0f); break;  // BackcountryCabin
-                case 16: AddFootprint(4.8f,  7.2f, 6.8f); break;  // LiftTerminal
-                case 17: // LiftTower: solid concrete footing & central steel pylon (skier passes cleanly beneath 14.5m crossarm!)
-                    target.AddCapsule(Pt(0f, -0.6f, 0f), Pt(0f, 14.5f, 0f), 0.98f * sc, 0.42f * sc, ObstacleKind.LiftTower);
-                    break;
-                case 18: AddFootprint(1.9f,  0.8f, 3.2f); break;  // TrailMapKiosk
-                case 19: AddFootprint(8.0f,  5.5f, 6.5f); break;  // MaintenanceBarn
-            }
-        }
-
         void AddLandmark(float x, float z, byte arch, float yawDeg, float scale = 1f, Vector4? tint = null, float yOffset = 0f)
         {
             float y = snow.Height(x, z) + yOffset;
             var pos = new Vector3(x, y, z);
             var rot = Quaternion.Euler(0f, yawDeg, 0f);
             var mat = Matrix4x4.TRS(pos, rot, Vector3.one * scale);
-            float pad = arch == 13 ? 22f : (arch == 16 || arch == 19 ? 16f : (arch == 17 ? 18f : (arch == 20 ? 4f : 12f)));
+            float pad = arch == 17 ? 18f : arch == 20 ? 4f : 12f;
             GetLandmarkBucket(pos, pad * scale).items.Add(new InstanceData {
                 matrix = mat, position = pos, param = tint ?? Vector4.one, archetype = arch, radius = pad * scale
             });
 
-            if (arch >= 13 && arch <= 19)
+            if (arch == 17)
             {
-                RegisterBuildingCollider(landmarkObstacles, mat, arch, scale);
-                float clearR = arch == 13 ? 26f : (arch == 16 || arch == 19 ? 21f : (arch == 14 ? 17f : (arch == 15 ? 16f : (arch == 18 ? 10f : 11f))));
-                buildingClearZones.Add((x, z, clearR * clearR * scale * scale));
+                landmarkObstacles.AddCapsule(pos - Vector3.up * 0.6f, pos + Vector3.up * 14.5f, 0.98f, 0.42f, ObstacleKind.LiftTower);
+                clearZones.Add((x, z, 49f));
             }
             else if (arch == 9)
             {
                 landmarkObstacles.AddCapsule(pos + Vector3.down * 0.2f, pos + Vector3.up * 2.2f, 0.14f, 0.14f, ObstacleKind.SignPost);
-                buildingClearZones.Add((x, z, 25f));
+                clearZones.Add((x, z, 25f));
             }
             else if (arch < 4)
                 RegisterTreeTrunkCollider(landmarkObstacles, mat, arch, scale);
             LandmarkCount++;
         }
 
-        // Blender +Y front facade (lodge porch/dormer, chalet balcony, cabin entry, lift canopy, barn bay doors)
-        // exports to Unity -Z at yaw = 0 deg. FaceTarget aims local -Z directly from (bx, bz) toward (tx, tz)!
-        static float FaceTarget(float bx, float bz, float tx, float tz)
-            => Mathf.Atan2(-(tx - bx), -(tz - bz)) * Mathf.Rad2Deg;
-
-        bool IsInBuildingClearZone(float x, float z)
+        bool IsInClearZone(float x, float z)
         {
-            for (int i = 0; i < buildingClearZones.Count; i++)
+            for (int i = 0; i < clearZones.Count; i++)
             {
-                var c = buildingClearZones[i];
+                var c = clearZones[i];
                 float dx = x - c.x, dz = z - c.z;
                 if (dx * dx + dz * dz < c.rSq) return true;
+            }
+            foreach (var start in TerrainBlueprint.Spawns)
+            {
+                float dx = x - start.x, dz = z - start.z;
+                if (dx * dx + dz * dz < 64f) return true;
             }
             return false;
         }
@@ -317,7 +279,7 @@ namespace Backcountry
             return m;
         }
 
-        void PopulateGlobalLandmarks()
+        void PopulateGlobalLandmarks(Transform parent, Material props)
         {
             parkPoleMesh = BuildParkPoleMesh();
 
@@ -334,81 +296,8 @@ namespace Backcountry
                 TreeCount++;
             }
 
-            // 2. Consistent Alpine Timber-and-Stone Resort Villages, Mid-Mountain Lodges, Cabins & 6 Lift Corridors
-            if (visuals.HasArchitectureAssets)
+            if (visuals.liftTower && visuals.alpineBuilding)
             {
-                // --- A. JUNIPER BASE VILLAGE (X = +120, Z = 5180, 1,974 m ASL) ---
-                // Spacious snow-cleared arrival apron; grand front ski-deck porch & dormer face north (-Z) toward skiers!
-                AddLandmark(120f, 5218f, 13, FaceTarget(120f, 5218f, 120f, 5130f), 1.08f, new Vector4(1.00f, 0.98f, 0.96f, 1f)); // Grand Main Base Lodge
-                AddLandmark(165f, 5110f, 16, FaceTarget(165f, 5110f, 125f, 1410f), 1.00f);                                        // Juniper Base Gondola Terminal
-                AddLandmark(64f,  5136f, 16, FaceTarget(64f,  5136f, 40f,  4650f), 0.92f);                                        // Village Learning Lift Terminal
-                AddLandmark(112f, 5156f, 18, 0f, 1.05f);                                                                           // Main Plaza Trail Map Kiosk
-                AddLandmark(172f, 5152f, 18, 28f, 1.00f);                                                                          // Gondola Plaza Kiosk
-                AddLandmark(262f, 5205f, 19, FaceTarget(262f, 5205f, 180f, 5160f), 1.00f);                                        // Mountain Operations / Snowcat Barn
-                AddLandmark(224f, 5168f, 15, FaceTarget(224f, 5168f, 155f, 5155f), 1.00f);                                        // Base Ski Patrol HQ
-
-                // Curved pedestrian village promenade chalets — every cantilevered balcony faces into the central plaza (120, 5172)!
-                (float x, float z, float sc)[] mainChalets = {
-                    (42f,  5185f, 1.02f), (26f,  5216f, 0.96f), (45f,  5246f, 1.05f),
-                    (82f,  5256f, 0.98f), (158f, 5256f, 1.02f), (195f, 5244f, 0.95f),
-                    (206f, 5208f, 1.04f), (222f, 5132f, 0.94f), (18f,  5152f, 0.92f),
-                    (-14f, 5192f, 1.00f), (-8f,  5236f, 0.96f), (76f,  5292f, 1.06f),
-                    (145f, 5292f, 1.00f), (238f, 5248f, 0.98f)
-                };
-                for (int i = 0; i < mainChalets.Length; i++)
-                {
-                    var c = mainChalets[i];
-                    float warm = 0.92f + 0.14f * ((i * 37) % 10 / 9f);
-                    AddLandmark(c.x, c.z, 14, FaceTarget(c.x, c.z, 120f, 5172f), c.sc, new Vector4(warm, warm * 0.98f, 0.96f, 1f));
-                }
-
-                // --- B. SILVERHORN BASE VILLAGE (X = +2260, Z = 4400, 2,145 m ASL) ---
-                AddLandmark(2262f, 4438f, 13, FaceTarget(2262f, 4438f, 2258f, 4360f), 1.00f); // Silverhorn Base Lodge
-                AddLandmark(2220f, 4340f, 16, FaceTarget(2220f, 4340f, 2130f, 1970f), 0.96f); // Silverhorn Base Express Terminal (open bullwheel faces north!)
-                AddLandmark(2258f, 4385f, 18, 0f, 1.00f);                                      // Silverhorn Plaza Trail Kiosk
-                AddLandmark(2356f, 4424f, 19, FaceTarget(2356f, 4424f, 2265f, 4380f), 0.95f); // Silverhorn Ops Barn
-                (float x, float z, float sc)[] silverChalets = {
-                    (2192f, 4402f, 0.98f), (2182f, 4438f, 1.02f), (2212f, 4472f, 0.95f),
-                    (2305f, 4470f, 1.04f), (2322f, 4432f, 0.96f), (2316f, 4375f, 0.94f),
-                    (2165f, 4368f, 0.92f), (2260f, 4484f, 1.00f), (2346f, 4466f, 0.96f)
-                };
-                foreach (var c in silverChalets)
-                    AddLandmark(c.x, c.z, 14, FaceTarget(c.x, c.z, 2258f, 4395f), c.sc);
-
-                // --- C. JUNIPER MID-MOUNTAIN CROSSROADS (X = +105, Z = 1405, 2,660 m ASL) ---
-                // Spaced cleanly with generous ski plazas around the Lodge, Chalet & 4 Lift Terminals!
-                AddLandmark(104f, 1432f, 13, FaceTarget(104f, 1432f, 92f, 1365f), 0.92f);     // Juniper Mid-Mountain Lodge (front porch faces plaza!)
-                AddLandmark(156f, 1458f, 14, FaceTarget(156f, 1458f, 108f, 1405f), 0.88f);    // Mid-Mountain Warming Chalet
-                AddLandmark(154f, 1412f, 16, FaceTarget(154f, 1412f, 165f, 5110f), 0.94f);    // Base Gondola Top Terminal (faces south down lift line)
-                AddLandmark(96f,  1362f, 16, FaceTarget(96f,  1362f, 35f,  -730f), 0.92f);    // Juniper Summit Express Bottom (faces north up lift line)
-                AddLandmark(56f,  1352f, 16, FaceTarget(56f,  1352f, -1490f, -880f), 0.92f);  // Glacier Peak Tram Bottom (faces NW up Glacier Horn)
-                AddLandmark(164f, 1378f, 16, FaceTarget(164f, 1378f, 2095f, 1935f), 0.90f);   // Peak-to-Peak Connector West Terminal (faces east)
-                AddLandmark(86f,  1402f, 18, -12f, 1.00f);                                     // Crossroads Trail Kiosk
-                AddLandmark(132f, 1352f, 15, FaceTarget(132f, 1352f, 104f, 1395f), 0.95f);    // Mid-Mountain Ski Patrol Station
-
-                // --- D. SILVERHORN MID-LODGE (X = +2140, Z = 1940, 2,565 m ASL) ---
-                AddLandmark(2168f, 1966f, 13, FaceTarget(2168f, 1966f, 2135f, 1915f), 0.88f); // Silverhorn Mid-Mountain Lodge
-                AddLandmark(2130f, 1982f, 16, FaceTarget(2130f, 1982f, 2220f, 4340f), 0.92f); // Silverhorn Base Express Top
-                AddLandmark(2152f, 1906f, 16, FaceTarget(2152f, 1906f, 2430f, -250f), 0.92f); // Silverhorn Summit Quad Bottom
-                AddLandmark(2092f, 1935f, 16, FaceTarget(2092f, 1935f, 164f,  1378f), 0.90f); // Peak-to-Peak Connector East Terminal
-                AddLandmark(2128f, 1942f, 18, 0f, 1.00f);                                      // Silverhorn Mid Trail Kiosk
-
-                // --- E. SUMMIT STATIONS, PATROL HUTS & 3 REMOTE BACKCOUNTRY CABINS ---
-                AddLandmark(35f,    -730f, 16, FaceTarget(35f,    -730f, 96f,   1362f), 0.92f); // Mount Juniper Summit Express Top
-                AddLandmark(-22f,   -742f, 15, FaceTarget(-22f,   -742f, 10f,   -690f), 0.95f); // Mount Juniper Summit Patrol Hut
-                AddLandmark(14f,    -736f, 18, 0f, 1.00f);                                       // Mount Juniper Summit Map Kiosk
-                AddLandmark(-1490f, -880f, 16, FaceTarget(-1490f, -880f, 56f,   1352f), 0.94f); // Glacier Horn Tram Top Terminal
-                AddLandmark(-1534f, -892f, 15, FaceTarget(-1534f, -892f, -1480f,-820f), 0.92f); // Glacier Horn Patrol Hut
-                AddLandmark(2430f,  -250f, 16, FaceTarget(2430f,  -250f, 2152f, 1906f), 0.92f); // Silverhorn Peak Summit Lift Top
-                AddLandmark(2464f,  -254f, 18, 5f, 1.00f);                                       // Silverhorn Summit Kiosk
-                // Remote Backcountry Cabins & Terrain Park Kiosks
-                AddLandmark(-2320f, 1680f, 15, FaceTarget(-2320f, 1680f, -2300f, 1645f), 1.02f); // Northwind Alpine Hut (faces arriving backcountry skiers!)
-                AddLandmark(-2150f, 4520f, 15, FaceTarget(-2150f, 4520f, -2120f, 4470f), 1.08f); // Pine Hollow Backcountry Cabin
-                AddLandmark(1140f,  2860f, 15, FaceTarget(1140f,  2860f, 1130f,  2810f), 1.00f); // Timber Gorge Backcountry Shelter
-                AddLandmark(418f,   2452f, 18, 0f, 1.00f);                                        // Cascade Terrain Park Entrance Kiosk
-                AddLandmark(2015f,  2595f, 18, 0f, 1.00f);                                        // Silverhorn Park Kiosk
-
-                // --- F. FREESTYLE TERRAIN PARK FEATURE MARKER POLES (non-blocking visual kicker & pipe guides!) ---
                 void AddParkGate(float cx, float z, float halfSpan)
                 {
                     AddLandmark(cx - halfSpan, z, 20, 0f, 1.0f);
@@ -439,29 +328,9 @@ namespace Backcountry
                     AddParkGate(c - 15f, kz, 9.2f);
                 }
 
-                // --- G. SIX FUTURE CHAIRLIFT CORRIDORS (aligned LiftTower pylons across the mountain!) ---
-                var plan = snow.World?.Plan;
-                if (plan != null && plan.lifts != null)
-                {
-                    foreach (var lift in plan.lifts)
-                    {
-                        if (lift.start == null || lift.end == null || lift.start.Length < 2 || lift.end.Length < 2) continue;
-                        float x0 = lift.start[0], z0 = lift.start[1];
-                        float x1 = lift.end[0],   z1 = lift.end[1];
-                        float yaw = Mathf.Atan2(x1 - x0, z1 - z0) * Mathf.Rad2Deg;
-                        int count = Mathf.Clamp(lift.towers, 4, 24);
-                        for (int t = 1; t <= count; t++)
-                        {
-                            float frac = t / (float)(count + 1);
-                            float tx = Mathf.Lerp(x0, x1, frac);
-                            float tz = Mathf.Lerp(z0, z1, frac);
-                            // Keep classic Juniper Boulevard centerline & straight smoke path clear of lift towers!
-                            if ((Mathf.Abs(tx - TerrainBlueprint.MainTrailX(tz)) < 26f || Mathf.Abs(tx) < 18f) && tz > -20f && tz < 1310f)
-                                tx += tx >= TerrainBlueprint.MainTrailX(tz) ? 30f : -30f;
-                            AddLandmark(tx, tz, 17, yaw, 1.0f);
-                        }
-                    }
-                }
+                chairMesh = BuildChair();
+                if (snow.World?.Plan.lifts != null)
+                    foreach (var lift in snow.World.Plan.lifts) BuildLift(lift, parent, props);
             }
 
             // 3. Trail Junction Wooden Signposts (classic 5 Juniper signs strictly outside |x|<14 m + open-world junctions)
@@ -490,7 +359,104 @@ namespace Backcountry
             }
         }
 
-        // Deterministic integer cell hash (independent of visit order across all 64 km^2!)
+        static Mesh BuildChair()
+        {
+            var chair = new MeshBuilder();
+            Color steel = new(0.075f, 0.098f, 0.12f, 0.1f);
+            Color seat = new(0.72f, 0.12f, 0.035f, 0.1f);
+            chair.Tube(Vector3.zero, new Vector3(0, -1.5f, -0.5f), 0.065f, 0.05f, steel, 6);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Vector3 corner = new(1.12f * side, -1.7f, -0.5f);
+                chair.Tube(new Vector3(0, -1.5f, -0.5f), corner, 0.05f, 0.05f, steel, 5);
+                chair.Tube(corner, corner + Vector3.down * 1.15f, 0.05f, 0.05f, steel, 5);
+            }
+            chair.Tube(new(-1.18f, -2.85f, 0), new(1.18f, -2.85f, 0), 0.13f, 0.13f, steel, 6, 4f);
+            chair.Tube(new(-1.18f, -2.50f, -0.45f), new(1.18f, -2.50f, -0.45f), 0.30f, 0.30f, seat, 6, 0.35f);
+            return chair.Build("Lift chair");
+        }
+
+        void BuildLift(WorldLiftMeta lift, Transform parent, Material props)
+        {
+            if (lift.start == null || lift.end == null || lift.start.Length < 2 || lift.end.Length < 2) return;
+            Vector3 a = new(lift.start[0], 0, lift.start[1]), b = new(lift.end[0], 0, lift.end[1]);
+            Vector3 along = (b - a).normalized;
+            Vector3 side = Vector3.Cross(Vector3.up, along);
+            float yaw = Mathf.Atan2(along.x, along.z) * Mathf.Rad2Deg;
+            var rope = new MeshBuilder();
+            Color cable = new(0.045f, 0.057f, 0.065f);
+            const float radius = 3.35f;
+            var supports = new List<Vector3>();
+            Vector3 Support(float t)
+            {
+                Vector3 p = Vector3.Lerp(a, b, t);
+                p.y = snow.Height(p.x, p.z) + 14.1f;
+                return p;
+            }
+
+            // Split spans over convex terrain so the haul rope clears the snow.
+            void Span(Vector3 start, Vector3 end)
+            {
+                var mid = (start + end) * 0.5f;
+                if ((end - start).sqrMagnitude > 30 * 30 && mid.y < snow.Height(mid.x, mid.z) + 10f
+                    && !(mid.z > -20 && mid.z < 1310 && Mathf.Abs(mid.x - TerrainBlueprint.MainTrailX(mid.z)) < 26f))
+                {
+                    mid.y = snow.Height(mid.x, mid.z) + 14.1f;
+                    Span(start, mid);
+                    Span(mid, end);
+                    return;
+                }
+                supports.Add(end);
+            }
+            supports.Add(Support(0));
+            int spans = Mathf.Clamp(lift.towers + 1, 5, 25);
+            for (int i = 1; i <= spans; i++) Span(supports[^1], Support(i / (float)spans));
+            foreach (var p in supports) AddLandmark(p.x, p.z, 17, yaw);
+
+            int first = haulRope.Count;
+            float distance = 0;
+            Vector3 previous = supports[0] + side * radius;
+            void Link(Vector3 p)
+            {
+                float next = distance + Vector3.Distance(previous, p);
+                rope.Tube(previous, p, 0.046f, 0.046f, cable, 4);
+                haulRope.Add((previous, p, distance, next));
+                previous = p;
+                distance = next;
+            }
+            // Both directions share the same sampled cable with semicircular returns.
+            for (int dir = 1; dir >= -1; dir -= 2)
+            {
+                int i = dir > 0 ? 0 : supports.Count - 1;
+                for (; i + dir >= 0 && i + dir < supports.Count; i += dir)
+                {
+                    var from = supports[i];
+                    var to = supports[i + dir];
+                    float sag = Mathf.Min(2.4f, Vector3.Distance(from, to) * 0.014f);
+                    for (int j = 1; j <= 6; j++)
+                    {
+                        float t = j / 6f;
+                        Link(Vector3.Lerp(from, to, t) + side * (dir * radius) - Vector3.up * (4f * sag * t * (1 - t)));
+                    }
+                }
+                var wheel = supports[i];
+                rope.Tube(wheel - Vector3.up * 0.16f, wheel + Vector3.up * 0.16f, radius, radius, cable, 16);
+                for (int j = 1; j <= 12; j++)
+                {
+                    float angle = Mathf.PI * j / 12;
+                    Link(wheel + (side * Mathf.Cos(angle) + along * Mathf.Sin(angle)) * (dir * radius));
+                }
+            }
+            // Fit a whole number of chairs around each loop so none pop at the return wheel.
+            float scale = 62f * Mathf.Round(distance / 62f) / distance;
+            for (int i = first; i < haulRope.Count; i++)
+            {
+                var span = haulRope[i];
+                haulRope[i] = (span.a, span.b, span.start * scale, span.end * scale);
+            }
+            rope.Create($"Piste lift {lift.name}", parent, props, false);
+        }
+
         static int HashCell(int cx, int cz, int salt)
         {
             unchecked
@@ -535,23 +501,23 @@ namespace Backcountry
                 bucket.treeCount++;
             }
 
-            float spacing = 10.2f;
-            for (float gz = z0 + 5f; gz < z1; gz += spacing)
-            for (float gx = x0 + 5f; gx < x1; gx += spacing)
+            const float spacing = CellSize / 17f;
+            for (float gz = z0 + spacing * 0.5f; gz < z1; gz += spacing)
+            for (float gx = x0 + spacing * 0.5f; gx < x1; gx += spacing)
             {
                 float x = gx + Range(-spacing * 0.48f, spacing * 0.48f);
                 float z = gz + Range(-spacing * 0.48f, spacing * 0.48f);
                 if (x < snow.MinX + 20f || x > snow.MaxX - 20f || z < snow.MinZ + 20f || z > snow.MaxZ - 20f) continue;
 
-                // Keep classic Juniper Boulevard centerline regression corridor & all building plazas clear!
+                // Keep classic Juniper Boulevard centerline regression corridor & all trail junctions clear!
                 if (Mathf.Abs(x - TerrainBlueprint.MainTrailX(z)) < 16f && z > -25f && z < 1310f) continue;
-                if (IsInBuildingClearZone(x, z)) continue;
+                if (IsInClearZone(x, z)) continue;
 
                 var zone = snow.ZoneDataAt(x, z);
-                if (zone.isVillagePlaza || zone.isTerrainPark || zone.groomedWeight > 0.22f || zone.forestDensity < 0.08f) continue;
+                if (zone.trailId != 0 || zone.isVillagePlaza || zone.isTerrainPark || zone.groomedWeight > 0.22f || zone.forestDensity < 0.08f) continue;
 
                 float grove = Mathf.PerlinNoise(x * 0.036f + 123f, z * 0.036f + 41f);
-                float prob = zone.forestDensity * (0.30f + 0.88f * grove);
+                float prob = zone.forestDensity * (0.42f + 0.92f * grove);
                 if (rng.NextDouble() > prob) continue;
 
                 float elevAsl = WorldData.ElevDatum + snow.Height(x, z);
@@ -599,7 +565,7 @@ namespace Backcountry
                     float cx2 = x + Mathf.Cos(a) * d;
                     float cz2 = z + Mathf.Sin(a) * d;
                     var z2 = snow.ZoneDataAt(cx2, cz2);
-                    if (!IsInBuildingClearZone(cx2, cz2) && !z2.isVillagePlaza && !z2.isTerrainPark && z2.groomedWeight < 0.14f)
+                    if (!IsInClearZone(cx2, cz2) && z2.trailId == 0 && z2.forestDensity > 0.08f && z2.groomedWeight < 0.14f)
                         AddTree(cx2, cz2, rng.NextDouble() < 0.65 ? (byte)3 : (byte)1,
                             Range(0.66f, 1.04f), Range(0f, 360f), 4f, Range(0.82f, 1.15f));
                 }
@@ -637,15 +603,14 @@ namespace Backcountry
                     float x = gx + RRange(-rSpace * 0.45f, rSpace * 0.45f);
                     float z = gz + RRange(-rSpace * 0.45f, rSpace * 0.45f);
                     if (Mathf.Abs(x - TerrainBlueprint.MainTrailX(z)) < 19f && z > -20f && z < 1300f) continue;
-                    if (IsInBuildingClearZone(x, z)) continue;
+                    if (IsInClearZone(x, z)) continue;
 
                     var zone = snow.ZoneDataAt(x, z);
-                    if (zone.isVillagePlaza || zone.isTerrainPark || zone.groomedWeight > 0.12f) continue;
+                    if (zone.trailId != 0 || zone.isVillagePlaza || zone.isTerrainPark || zone.groomedWeight > 0.12f) continue;
 
                     float ny = snow.NormalY(x, z);
-                    float elevAsl = WorldData.ElevDatum + snow.Height(x, z);
-                    bool alpineOrSteep = zone.rockWeight > 0.16f || ny < 0.84f || elevAsl > 3040f;
-                    float chance = alpineOrSteep ? 0.50f : 0.11f;
+                    bool alpineOrSteep = zone.rockWeight > 0.16f || ny < 0.81f;
+                    float chance = alpineOrSteep ? 0.56f : 0.045f;
                     if (rockRng.NextDouble() > chance) continue;
 
                     double pick = rockRng.NextDouble();
@@ -664,7 +629,7 @@ namespace Backcountry
                         float cx2 = x + Mathf.Cos(ang) * dist;
                         float cz2 = z + Mathf.Sin(ang) * dist;
                         var z2 = snow.ZoneDataAt(cx2, cz2);
-                        if (!z2.isVillagePlaza && !z2.isTerrainPark && z2.groomedWeight < 0.12f)
+                        if (z2.trailId == 0 && !z2.isVillagePlaza && !z2.isTerrainPark && z2.groomedWeight < 0.12f)
                             AddRock(cx2, cz2, (byte)(4 + rockRng.Next(3)), RRange(0.55f, 1.05f), snow.Normal(cx2, cz2));
                     }
                 }
@@ -679,9 +644,9 @@ namespace Backcountry
                 {
                     float x = gx + RRange(-sSpace * 0.48f, sSpace * 0.48f);
                     float z = gz + RRange(-sSpace * 0.48f, sSpace * 0.48f);
-                    if (IsInBuildingClearZone(x, z)) continue;
+                    if (IsInClearZone(x, z)) continue;
                     var zone = snow.ZoneDataAt(x, z);
-                    if (zone.isVillagePlaza || zone.isTerrainPark || zone.groomedWeight > 0.14f) continue;
+                    if (zone.trailId != 0 || zone.isVillagePlaza || zone.isTerrainPark || zone.groomedWeight > 0.14f) continue;
 
                     bool edgeZone = (zone.forestDensity > 0.05f && zone.forestDensity < 0.65f) || zone.rockWeight > 0.14f;
                     if (rockRng.NextDouble() > (edgeZone ? 0.30 : 0.06)) continue;
@@ -708,9 +673,9 @@ namespace Backcountry
                 {
                     float x = gx + RRange(-lSpace * 0.42f, lSpace * 0.42f);
                     float z = gz + RRange(-lSpace * 0.42f, lSpace * 0.42f);
-                    if (IsInBuildingClearZone(x, z)) continue;
+                    if (IsInClearZone(x, z)) continue;
                     var zone = snow.ZoneDataAt(x, z);
-                    if (zone.isVillagePlaza || zone.isTerrainPark || zone.groomedWeight > 0.08f || zone.forestDensity < 0.16f) continue;
+                    if (zone.trailId != 0 || zone.isVillagePlaza || zone.isTerrainPark || zone.groomedWeight > 0.08f || zone.forestDensity < 0.16f) continue;
                     if (rockRng.NextDouble() > 0.16) continue;
 
                     float y = snow.Height(x, z);
@@ -880,7 +845,7 @@ namespace Backcountry
             bool anyHit = false;
             Vector3 curTo = to;
 
-            // 1. Test persistent global landmarks (buildings, lift towers, signs, EnvTestArea, regression trunk)
+            // 1. Test persistent global landmarks (lift towers, signs, EnvTestArea, regression trunk)
             if (landmarkObstacles.ResolveMovement(from, curTo, velocity, bodyRadius, bodyHeight, out var lmHit))
             {
                 contact = lmHit;
@@ -929,11 +894,12 @@ namespace Backcountry
             GeometryUtility.CalculateFrustumPlanes(cam, frustum);
             Vector3 camPos = cam.transform.position;
 
-            float tLod0 = 50f * lodBias;
+            float tLod0 = 43f * lodBias;
             float tLod0Half = 4.5f * lodBias;
-            float tLod1 = 165f * lodBias;
+            float tLod1 = 142f * lodBias;
             float tLod1Half = 10f * lodBias;
-            float tMax = 760f * lodBias;
+            float tMax = 440f * lodBias;
+            Shader.SetGlobalFloat("_BackcountryTreeRange", tMax);
             float tMaxFade = 70f * lodBias;
             float tMaxSq = tMax * tMax;
             float shadowCastMax = shadowDistance + 24f;
@@ -947,7 +913,7 @@ namespace Backcountry
 
             float shrubMaxSq = (135f * lodBias) * (135f * lodBias);
             float logMaxSq = (240f * lodBias) * (240f * lodBias);
-            // Buildings & lift towers stay visible across whole alpine valleys (up to 3,600 m!)
+            // Lift towers stay visible across whole alpine valleys (up to 3,600 m!)
             float buildMax = 3600f;
             float buildMaxSq = buildMax * buildMax;
 
@@ -957,7 +923,7 @@ namespace Backcountry
                 batchParams[i].Clear();
                 batchFades[i].Clear();
             }
-            VisibleLod0Trees = VisibleLod1Trees = VisibleLod2Trees = VisibleRocks = VisibleBuildings = 0;
+            VisibleLod0Trees = VisibleLod1Trees = VisibleLod2Trees = VisibleRocks = VisibleTowers = 0;
 
             void CullBucketList(List<CellBucket> listBuckets, float maxCullSq)
             {
@@ -979,6 +945,15 @@ namespace Backcountry
                         {
                             if (dSq > tMaxSq) continue;
                             float dist = Mathf.Sqrt(dSq);
+                            if (dSq <= shadowCastMaxSq)
+                            {
+                                if (dist < tLod0) PushSlot(26 + item.archetype, item.matrix, item.param, 1f);
+                                else if (lod1Shadows || dist < shadowDistance * 0.85f) PushSlot(30 + item.archetype, item.matrix, item.param, 1f);
+                            }
+                            // Trees behind the camera still cast shadows onto the piste.
+                            float r = item.radius;
+                            var bounds = new Bounds(item.position + Vector3.up * (1.5f * r), new Vector3(2f, 4f, 2f) * r);
+                            if (!GeometryUtility.TestPlanesAABB(frustum, bounds)) continue;
                             byte prev = lodsCache[i];
                             float h0 = prev == 0 ? 3.5f : (prev == 1 ? -3.5f : 0f);
                             float h1 = prev == 1 ? 6.0f : (prev == 2 ? -6.0f : 0f);
@@ -1019,11 +994,6 @@ namespace Backcountry
                                 if (farFade > 0.02f) PushSlot(baseSlot + 2, item.matrix, item.param, farFade);
                             }
 
-                            if (dSq <= shadowCastMaxSq)
-                            {
-                                if (dist < tLod0) PushSlot(26 + item.archetype, item.matrix, item.param, 1f);
-                                else if (lod1Shadows || dist < shadowDistance * 0.85f) PushSlot(30 + item.archetype, item.matrix, item.param, 1f);
-                            }
                         }
                         else if (item.archetype < 9)
                         {
@@ -1050,24 +1020,24 @@ namespace Backcountry
                         else if (item.archetype == 10) { if (dSq <= shrubMaxSq) PushSlot(23, item.matrix, item.param, 1f); }
                         else if (item.archetype == 11) { if (dSq <= logMaxSq) PushSlot(24, item.matrix, item.param, 1f); }
                         else if (item.archetype == 12) { if (dSq <= tMaxSq) PushSlot(25, item.matrix, item.param, 1f); }
-                        else if (item.archetype >= 13 && item.archetype <= 19)
+                        else if (item.archetype == 17)
                         {
                             if (dSq > buildMaxSq) continue;
-                            VisibleBuildings++;
+                            VisibleTowers++;
                             float dist = Mathf.Sqrt(dSq);
                             float fade = dist > buildMax - 240f ? Mathf.Clamp01((buildMax - dist) / 240f) : 1f;
-                            if (fade > 0.02f) PushSlot(39 + (item.archetype - 13), item.matrix, item.param, fade);
+                            if (fade > 0.02f) PushSlot(39, item.matrix, item.param, fade);
                         }
                         else if (item.archetype == 20)
                         {
-                            if (dSq <= rMaxSq) PushSlot(46, item.matrix, item.param, 1f);
+                            if (dSq <= rMaxSq) PushSlot(40, item.matrix, item.param, 1f);
                         }
                     }
                 }
             }
 
             CullBucketList(landmarkBuckets, buildMaxSq);
-            CullBucketList(streamCells, tMaxSq);
+            CullBucketList(streamCells, Mathf.Max(tMaxSq, rMaxSq));
 
             if (visuals.HasForestAssets)
             {
@@ -1135,30 +1105,32 @@ namespace Backcountry
                 DrawInstancedTwo(visuals.fallenLog, visuals.coniferBark, visuals.coniferSnow,
                     batchMatrices[24], batchParams[24], batchFades[24], ShadowCastingMode.On);
 
-            // Render consistent alpine timber-and-stone resort buildings & lift corridors!
-            if (visuals.HasArchitectureAssets)
-            {
-                Mesh[] archMeshes = {
-                    visuals.alpineLodge, visuals.alpineChalet, visuals.backcountryCabin,
-                    visuals.liftTerminal, visuals.liftTower, visuals.trailMapKiosk, visuals.maintenanceBarn
-                };
-                for (int i = 0; i < archMeshes.Length; i++)
-                {
-                    int slot = 39 + i;
-                    if (archMeshes[i] == null || batchMatrices[slot].Count == 0) continue;
-                    DrawInstancedTwo(archMeshes[i], visuals.alpineBuilding, visuals.coniferSnow,
-                        batchMatrices[slot], batchParams[slot], batchFades[slot], ShadowCastingMode.On);
-                }
-            }
+            if (batchMatrices[39].Count > 0)
+                DrawInstancedTwo(visuals.liftTower, visuals.alpineBuilding, visuals.coniferSnow,
+                    batchMatrices[39], batchParams[39], batchFades[39], ShadowCastingMode.On);
 
-            if (parkPoleMesh != null && visuals.alpineBuilding != null && batchMatrices[46].Count > 0)
-                DrawInstancedSingle(parkPoleMesh, visuals.alpineBuilding, batchMatrices[46], batchParams[46], batchFades[46], ShadowCastingMode.On);
+            float phase = Mathf.Repeat(Time.time * 4.2f, 62f);
+            foreach (var span in haulRope)
+            {
+                if ((span.a - camPos).sqrMagnitude > 1050f * 1050f) continue;
+                float d = span.start + Mathf.Repeat(phase - span.start, 62f);
+                if (d >= span.end) continue;
+                Vector3 pos = Vector3.Lerp(span.a, span.b, (d - span.start) / (span.end - span.start));
+                Vector3 heading = Vector3.ProjectOnPlane(span.b - span.a, Vector3.up);
+                PushSlot(41, Matrix4x4.TRS(pos, Quaternion.LookRotation(heading), Vector3.one), Vector4.one, 1f);
+            }
+            if (batchMatrices[41].Count > 0)
+                DrawInstancedSingle(chairMesh, visuals.alpineBuilding, batchMatrices[41], batchParams[41], batchFades[41], ShadowCastingMode.On);
+
+            if (parkPoleMesh != null && visuals.alpineBuilding != null && batchMatrices[40].Count > 0)
+                DrawInstancedSingle(parkPoleMesh, visuals.alpineBuilding, batchMatrices[40], batchParams[40], batchFades[40], ShadowCastingMode.On);
         }
 
         public void Dispose()
         {
             if (parkPoleMesh != null) Object.Destroy(parkPoleMesh);
             parkPoleMesh = null;
+            if (chairMesh) Object.Destroy(chairMesh);
         }
 
         void DrawInstancedTwo(Mesh mesh, Material mat0, Material mat1, List<Matrix4x4> mats, List<Vector4> prms,

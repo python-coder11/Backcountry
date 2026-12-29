@@ -228,8 +228,8 @@ namespace Backcountry
 
         public float MotionBlurIntensity => (MotionBlurChoice)motionBlur switch {
             MotionBlurChoice.Low => 0.075f,
-            MotionBlurChoice.Medium => 0.34f,
-            MotionBlurChoice.High => 0.52f,
+            MotionBlurChoice.Medium => 0.15f,
+            MotionBlurChoice.High => 0.24f,
             _ => 0f
         };
 
@@ -332,6 +332,8 @@ namespace Backcountry
                 mb.active = mbIntensity > 0.001f;
                 mb.intensity.overrideState = true;
                 mb.intensity.value = mbIntensity;
+                mb.quality.Override(MotionBlurQuality.High);
+                mb.clamp.Override(0.016f);
             }
 
             ApplyRuntimeOverrides(cam, visuals, volume, renderScale, shadowDistance, atmosphericEffects, ssaoEnabled);

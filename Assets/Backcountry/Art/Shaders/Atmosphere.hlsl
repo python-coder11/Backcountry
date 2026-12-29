@@ -79,7 +79,7 @@ float BackcountryFbm(float2 p)
 half3 EvaluateAlpineHorizon(float3 viewDir, float3 sunDir)
 {
     float sunCos = saturate(dot(viewDir, sunDir));
-    half3 coolHorizon = half3(0.71, 0.81, 0.99);
+    half3 coolHorizon = half3(0.60, 0.76, 0.98);
     half3 warmHorizon = half3(1.48, 1.06, 0.79);
     return lerp(coolHorizon, warmHorizon, pow(sunCos, 2.2) * 0.66);
 }
@@ -93,7 +93,7 @@ half3 EvaluateAlpineSky(float3 dir, float3 sunDir)
 
     // Crisp cold clear-winter-morning Rayleigh gradient (deep cobalt zenith -> crystalline azure -> luminous horizon)
     half3 zenith = half3(0.055, 0.156, 0.33);
-    half3 midSky = half3(0.15, 0.34, 0.67);
+    half3 midSky = half3(0.095, 0.276, 0.595);
     half3 horizon = EvaluateAlpineHorizon(v, sunDir);
 
     half3 sky = lerp(horizon, midSky, pow(h, 0.34));
@@ -120,7 +120,7 @@ half3 EvaluateAlpineSky(float3 dir, float3 sunDir)
             cloudMacro = BackcountryFbm(uv * float2(0.86, 2.38) + warp * 0.88);
             cloudDetail = BackcountryFbm2(uv * float2(3.8, 7.2) - warp * 0.52 + drift * 1.4);
         }
-        float density = smoothstep(0.44, 0.71, cloudMacro * 0.62 + cloudDetail * 0.38);
+        float density = smoothstep(0.49, 0.76, cloudMacro * 0.62 + cloudDetail * 0.38);
         density *= smoothstep(0.012, 0.13, h) * (1.0 - smoothstep(0.74, 0.98, h) * 0.45);
 
         // Silver-lined cloud rims catching the blazing low morning sun
@@ -176,12 +176,12 @@ half3 ApplyAlpineAtmosphere(half3 color, float3 worldPos, float3 sunDir)
     // Altitude-layered winter morning mist: dense luminous golden-blue mist settles in the glacial valley
     // while upper ridges & foreground snow stay razor-crisp!
     float valleyMist = exp(-max(0.0, (worldPos.y + 420.0)) * 0.0026);
-    float density = (0.000042 + 0.00022 * valleyMist) * (0.45 + 0.55 * atmos);
+    float density = (0.000047 + 0.000092 * valleyMist) * (0.45 + 0.55 * atmos);
     half fog = saturate(1.0 - exp(-dist * density));
     fog *= smoothstep(16.0, 105.0, dist);
 
     float sunCos = saturate(dot(viewDir, sunDir));
-    half3 fogCool = half3(0.40, 0.53, 0.74);
+    half3 fogCool = half3(0.32, 0.46, 0.68);
     half3 fogWarm = half3(1.08, 0.87, 0.69);
     half3 fogCol = lerp(fogCool, fogWarm, pow(sunCos, 5.2) * 0.55);
     fogCol = lerp(fogCol, EvaluateAlpineHorizon(float3(viewDir.x, max(0.0, viewDir.y), viewDir.z), sunDir),
@@ -194,7 +194,7 @@ half3 ApplyAlpineAtmosphere(half3 color, float3 worldPos, float3 sunDir)
     {
         float shaftNoise = BackcountryNoise(float2(atan2(viewDir.x, viewDir.z) * 14.0, viewDir.y * 8.0 + _Time.y * 0.03));
         float shaftMask = pow(sunCos, 6.0) * (0.65 + 0.35 * shaftNoise) * smoothstep(35.0, 520.0, dist) * (0.35 + 0.65 * valleyMist);
-        result += half3(0.42, 0.34, 0.22) * shaftMask * 0.30 * atmos;
+        result += half3(0.42, 0.34, 0.22) * shaftMask * 0.19 * atmos;
     }
 
     return result;

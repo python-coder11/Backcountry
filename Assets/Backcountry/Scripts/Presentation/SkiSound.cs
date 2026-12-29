@@ -72,7 +72,7 @@ namespace Backcountry
             bool touring = m.Mode == TraversalMode.SkiTouring;
 
             // Alpine wind builds nonlinearly with speed + gentle ambient mountain breeze at rest
-            targetWind = 0.045f + pace * pace * 0.955f;
+            targetWind = 0.045f + (0.25f * pace + 0.705f * pace * pace) * (1f - 0.32f * targetForest);
 
             // Detect landing touchdown impact -> snow thump + crunch burst
             if (m.Grounded && m.Compression > lastCompression + 0.08f)
@@ -97,7 +97,7 @@ namespace Backcountry
                 }
             }
 
-            if (!m.Grounded || onFoot)
+            if (!m.Grounded || onFoot || m.Surface == Surface.Rock)
             {
                 targetScrape = 0f;
                 targetEdgeRing = 0f;

@@ -16,6 +16,8 @@ Shader "Backcountry/Alpine"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Atmosphere.hlsl"
 
+            #pragma multi_compile_local _ DISTANT_PINES
+            float _BackcountryTreeRange;
             struct Vertex { float4 pos:POSITION; float3 normal:NORMAL; half4 tint:COLOR; };
             struct Pixel { float4 pos:SV_POSITION; float3 world:TEXCOORD0; half3 normal:TEXCOORD1; half4 tint:COLOR; };
 
@@ -23,6 +25,11 @@ Shader "Backcountry/Alpine"
             {
                 Pixel o;
                 o.world = TransformObjectToWorld(v.pos.xyz);
+                #if defined(DISTANT_PINES)
+                float d = distance(_WorldSpaceCameraPos, o.world);
+                float grown = smoothstep(_BackcountryTreeRange - 105, _BackcountryTreeRange + 65, d);
+                o.world.y -= (1 - grown) * v.tint.a * 20;
+                #endif
                 o.pos = TransformWorldToHClip(o.world);
                 o.normal = TransformObjectToWorldNormal(v.normal);
                 o.tint = v.tint;
@@ -31,6 +38,9 @@ Shader "Backcountry/Alpine"
 
             half4 Frag(Pixel p) : SV_Target
             {
+                #if defined(DISTANT_PINES)
+                return half4(ApplyAlpineAtmosphere(p.tint.rgb, p.world, GetMainLight().direction), 1);
+                #else
                 float3 toCam = _WorldSpaceCameraPos - p.world;
                 float dist = length(toCam);
                 half3 V = half3(toCam / max(dist, 1e-4));
@@ -51,6 +61,7 @@ Shader "Backcountry/Alpine"
 
                 rgb = ApplyAlpineAtmosphere(rgb, p.world, L);
                 return half4(rgb, 1.0);
+                #endif
             }
             ENDHLSL
         }
