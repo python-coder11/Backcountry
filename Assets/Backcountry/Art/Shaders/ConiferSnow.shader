@@ -11,6 +11,7 @@ Shader "Backcountry/ConiferSnow"
         Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="TransparentCutout" "Queue"="AlphaTest" }
         HLSLINCLUDE
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Wind.hlsl"
             CBUFFER_START(UnityPerMaterial)
                 float _WindStrength;
             CBUFFER_END
@@ -26,10 +27,7 @@ Shader "Backcountry/ConiferSnow"
                 if (color.b < 0.9 && snowLoad > 0.01)
                     position.y += color.b * (snowLoad - 1.0) * 0.55;
                 float3 world = TransformObjectToWorld(position);
-                float phase = _Time.y * 1.15 + world.x * 0.17 + world.z * 0.13;
-                float gust = sin(phase) + 0.42 * sin(phase * 2.3 + world.y * 0.35);
-                world.x += gust * _WindStrength * color.r;
-                world.z += cos(phase * 0.85) * _WindStrength * 0.6 * color.r;
+                world = Sway(world, _WindStrength * color.r);
                 return world;
             }
         ENDHLSL
@@ -97,6 +95,7 @@ Shader "Backcountry/ConiferSnow"
 
                 float3 toCam = _WorldSpaceCameraPos - p.world;
                 float dist = length(toCam);
+                if (dist < .62) BackcountryLodDither(p.pos.xy, max(.002, smoothstep(.20, .62, dist)));
                 half3 V = half3(toCam / max(dist, 1e-4));
 
                 half3 N = normalize(p.normal);

@@ -184,7 +184,7 @@ namespace Backcountry
             {
                 EffectiveShadowDistance = Mathf.Max(MinShadowDistance, EffectiveShadowDistance - 35f);
                 EffectiveAtmos = Mathf.Max(MinAtmos, EffectiveAtmos - 0.22f);
-                EffectiveParticles = Mathf.Max(MinParticles, EffectiveParticles - 0.22f);
+                EffectiveParticles = Mathf.Max(Mathf.Min(MinParticles, baseParticles), EffectiveParticles - 0.22f);
                 return true;
             }
             // Tier 3: Disable SSAO & LOD1 tree shadows under extreme high-res / thermal load
@@ -212,7 +212,7 @@ namespace Backcountry
             if (EffectiveLodBias > MinLodBias + 0.01f)
             {
                 EffectiveLodBias = Mathf.Max(MinLodBias, EffectiveLodBias - 0.08f);
-                EffectiveParticles = Mathf.Max(MinParticles, EffectiveParticles - 0.15f);
+                EffectiveParticles = Mathf.Max(Mathf.Min(MinParticles, baseParticles), EffectiveParticles - 0.15f);
                 return true;
             }
             return false;

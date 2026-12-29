@@ -77,7 +77,7 @@ Shader "Backcountry/EquipmentPBR"
                         half4 shell = SAMPLE_TEXTURE2D(_ShellDetail, sampler_ShellDetail, p.uv);
                         relief += (shell.rg * 2.0 - 1.0) * 0.82;
                         albedo *= shell.b * 1.42;
-                        albedo = lerp(albedo, half3(0.8,0.88,1.0), shell.a * saturate(N.y));
+                        albedo = lerp(albedo, half3(0.8,0.88,1.0), shell.a * saturate(N.y) * (.25 + .75 * _SkiSnowCover));
                     }
                     else
                     {
@@ -91,6 +91,11 @@ Shader "Backcountry/EquipmentPBR"
                     N = normalize(N + (T * relief.x + B * relief.y) * strength);
                 }
 
+                if (dist < 7.0 && smoothness < .89 && _SkiSnowCover > .01)
+                {
+                    half flecks = smoothstep(.62, .83, BackcountryNoise(p.uv * 73.0));
+                    albedo = lerp(albedo, half3(.8,.87,.94), flecks * saturate(N.y) * _SkiSnowCover * .46);
+                }
                 Light sun = GetMainLight(TransformWorldToShadowCoord(p.world));
                 half3 L = normalize(sun.direction);
                 half shadow = lerp(sun.shadowAttenuation, 1.0, saturate((dist - 195.0) / 45.0));

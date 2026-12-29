@@ -3,15 +3,12 @@ using UnityEngine.Rendering;
 
 namespace Backcountry
 {
-    /// <summary>
-    /// Lush, sunlit billowing powder plumes & carving rooster-tail spray (inspired by Steep & Riders Republic)
-    /// driven by edge load, lateral slip, braking, landing compression and snow surface type.
-    /// </summary>
+    // Ballistic chips and slower suspended powder share a fixed particle pool.
     sealed class SnowSpray
     {
         readonly ParticleSystem flakes;
         float remainder;
-        float lastCompression;
+        float drift;
 
         public SnowSpray(Transform root, Material material)
         {
@@ -22,7 +19,7 @@ namespace Backcountry
             var main = flakes.main;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
             main.maxParticles = 420;
-            main.gravityModifier = 0.58f;
+            main.gravityModifier = .64f;
             main.startColor = new Color(.96f, .98f, 1f, 0.90f);
 
             var emission = flakes.emission;
@@ -33,7 +30,7 @@ namespace Backcountry
             var sizeOverLife = flakes.sizeOverLifetime;
             sizeOverLife.enabled = true;
             sizeOverLife.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
-                new Keyframe(0f, 0.42f), new Keyframe(0.32f, 1.25f), new Keyframe(1f, 2.20f)));
+                new Keyframe(0f, 0.42f), new Keyframe(0.32f, 1.25f), new Keyframe(1f, 1.75f)));
 
             var colOverLife = flakes.colorOverLifetime;
             colOverLife.enabled = true;
@@ -51,73 +48,75 @@ namespace Backcountry
             flakes.Play();
         }
 
-        public void Update(SkiMotor m, Vector3 p, float dt)
+        public void Update(SkiMotor m, SkierView skier, Snowfield field, SnowFeedback f, float density, float dt)
         {
-            if (!m.Grounded || m.Mode == TraversalMode.OnFoot)
+            if (density <= 0) return;
+            if (f.shed || f.hit.Kind == ObstacleKind.TreeTrunk && f.impact > .12f)
             {
-                lastCompression = m.Compression;
-                return;
+                Vector3 branch = f.shed ? f.tree : f.hit.ResolvedPosition - f.hit.Normal * .65f;
+                branch.y = field.Height(branch.x, branch.z) + 3.4f;
+                for (int i = 0; i < 16 * density; i++)
+                    Puff(branch + Random.insideUnitSphere * .72f, Random.insideUnitSphere + f.wind * .3f - Vector3.up,
+                        Random.Range(.06f, .34f), Random.Range(.52f, .93f), .48f);
             }
 
-            // Dramatic powder cloud burst on landing touchdown
-            if (m.Compression > lastCompression + 0.10f)
+            if (f.wind.sqrMagnitude > 7 && f.surface != Surface.Ice)
             {
-                int burst = Mathf.Clamp(Mathf.RoundToInt(m.Compression * 34f), 10, 32);
-                float puffScale = m.Surface == Surface.Powder ? 1.75f : 1.15f;
-                for (int i = 0; i < burst; i++)
+                drift += dt * density * (f.wind.magnitude - 2) * 4;
+                while (drift >= 1)
                 {
-                    float a = Random.Range(0f, Mathf.PI * 2f);
-                    Vector3 outDir = new Vector3(Mathf.Cos(a), Random.Range(0.28f, 1.05f), Mathf.Sin(a));
-                    flakes.Emit(new ParticleSystem.EmitParams {
-                        position = p + new Vector3(outDir.x * 0.40f, 0.14f, outDir.z * 0.50f),
-                        velocity = m.Velocity * 0.40f + outDir * Random.Range(1.5f, 4.4f),
-                        startLifetime = Random.Range(0.38f, 0.92f),
-                        startSize = Random.Range(0.34f, 0.85f) * puffScale,
-                        startColor = new Color(.96f, .98f, 1f, 0.88f)
-                    }, 1);
+                    drift--;
+                    Vector3 point = m.Position + Random.insideUnitSphere * 13;
+                    point.y = field.Height(point.x, point.z) + .16f;
+                    Puff(point, f.wind * .82f + Vector3.up * .9f, Random.Range(.3f, .75f), .53f, .16f);
                 }
             }
-            lastCompression = m.Compression;
 
-            if (m.Mode == TraversalMode.SkiTouring || m.Speed < 3.6f) return;
-
-            float effSpeed = Mathf.Max(0f, m.Speed - 3.0f);
-            float softness = m.Surface == Surface.Powder ? 1.85f : m.Surface == Surface.Ice ? .55f : 1.35f;
-            float hockey = Mathf.Abs(m.HockeyStop);
-            float cut = Mathf.Abs(m.Slip) * 1.45f + m.Brake * 3.2f + hockey * 5.2f + Mathf.Abs(m.Edge) * 1.30f + m.Compression * 2.6f;
-            remainder += dt * Mathf.Min(380f, softness * cut * effSpeed * Mathf.Clamp01(m.Load) * 6.8f);
-
-            while (remainder >= 1f)
+            bool walking = m.Mode == TraversalMode.OnFoot;
+            if (walking && f.step >= 0)
+                Puff(skier.Contact(f.step), Vector3.up * .68f + f.wind * .16f, .14f, .28f, .48f);
+            if (walking || !m.Grounded && !f.takeoff) return;
+            float pace = Mathf.Clamp01(m.Speed / 16);
+            float cut = Mathf.Clamp01(.44f * Mathf.Abs(m.Edge) + f.skid + f.chatter * .16f);
+            float loose = Mathf.Clamp01(f.depth * 28);
+            float rate = pace * (10 + 62 * loose + 158 * cut) * Mathf.Clamp01(m.Load);
+            if (m.Mode == TraversalMode.SkiTouring) rate *= .32f;
+            float burst = f.landing * 26 + f.impact * 18 + (f.takeoff ? 5 : 0);
+            remainder += (dt * rate + burst) * density * f.snow.spray;
+            while (remainder >= 1)
             {
                 remainder--;
-                float side = Random.value < m.LeftPressure ? -1f : 1f;
-                float sprayOut = hockey > 0.15f
-                    ? -Mathf.Sign(m.HockeyStop)
-                    : (m.Edge != 0f ? -Mathf.Sign(m.Edge) : side);
-                float life = Random.Range(0.28f, m.Surface == Surface.Powder ? 0.85f : 0.62f) * (1f + hockey * 0.25f);
-                float size = Random.Range(0.24f, m.Surface == Surface.Powder ? 0.88f : 0.56f) * softness * (1f + hockey * 0.22f);
-                // Separate fast grains from the slower cloud at the ski edge.
-                bool grain = Random.value < 0.30f;
-                if (grain) size *= 0.18f;
-                Vector3 localPos = new Vector3(0.20f * side, 0.12f, Random.Range(-0.92f, 0.25f));
-                Vector3 localVel = new Vector3(
-                    sprayOut * Random.Range(1.8f, 5.2f + hockey * 2.4f) + Random.Range(-0.55f, 0.55f),
-                    Random.Range(0.8f + hockey * 0.5f, m.Surface == Surface.Powder ? 2.9f : 2.2f),
-                    Random.Range(-3.4f, -0.6f));
-
-                flakes.Emit(new ParticleSystem.EmitParams {
-                    position = p + m.Rotation * localPos,
-                    velocity = m.Velocity * 0.40f + m.Rotation * localVel * (grain ? 1.48f : 1f),
-                    startLifetime = life,
-                    startSize = size,
-                    startColor = m.Surface == Surface.Ice
-                        ? new Color(.88f, .94f, 1f, 0.65f)
-                        : new Color(.98f, .99f, 1f, m.Surface == Surface.Powder ? 0.82f : 0.72f)
-                }, 1);
+                int ski = Random.value < m.LeftPressure ? 0 : 1;
+                Vector3 forward = skier.Forward(ski);
+                Vector3 across = Vector3.Cross(Vector3.up, forward).normalized;
+                float side = Mathf.Abs(m.Slip) > .65f ? Mathf.Sign(m.Slip) :
+                    Mathf.Abs(m.Edge) > .15f ? -Mathf.Sign(m.Edge) : ski == 0 ? -1 : 1;
+                bool bowWave = loose > .48f && Random.value < .28f;
+                Vector3 p = skier.Contact(ski) + forward * (bowWave ? Random.Range(.48f, .8f) : Random.Range(-.68f, .4f));
+                p.y = field.Height(p.x, p.z) + .045f;
+                bool grain = f.surface == Surface.Ice || Random.value > .32f + loose * .4f;
+                float lift = .48f + cut + f.landing + f.impact;
+                Vector3 fan = across * side * Random.Range(.38f, 2.8f) + Vector3.up * Random.Range(.7f, 1.68f);
+                Vector3 v = m.Velocity * (grain ? .35f : .14f) + fan * lift + f.wind * (grain ? .08f : .32f);
+                if (bowWave) v = v * .52f + m.Velocity * .52f;
+                float size = grain ? Random.Range(.024f, .082f) : Random.Range(.16f, .37f) * (1 + loose * .92f);
+                float life = grain ? Random.Range(.18f, .46f) : Random.Range(.34f, .54f) + loose * .31f;
+                Puff(p, v, size, life, grain ? .84f : .54f);
             }
         }
 
-        public void Dispose() { }
-        public void Clear() => flakes.Clear();
+        void Puff(Vector3 p, Vector3 v, float size, float life, float alpha)
+        {
+            flakes.Emit(new ParticleSystem.EmitParams {
+                position = p, velocity = v, startSize = size, startLifetime = life,
+                rotation = Random.Range(0f, 360f), startColor = new Color(.96f, .98f, 1, alpha)
+            }, 1);
+        }
+
+        public void Clear()
+        {
+            remainder = drift = 0;
+            flakes.Clear();
+        }
     }
 }

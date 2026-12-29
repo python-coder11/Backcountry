@@ -131,6 +131,35 @@ namespace Backcountry.Tests
         }
 
         [UnityTest]
+        public IEnumerator TracksStayOnSnowAndDoNotBridgeDrops()
+        {
+            run.EnterFreeSki(0);
+            run.Settings.particleDensity = 0;
+            run.Settings.goggles = true;
+            InputSystem.QueueStateEvent(pad, new GamepadState { rightTrigger = 1 });
+            yield return new WaitForSeconds(1.25f);
+            var mesh = run.transform.Find("Tracks").GetComponent<MeshFilter>().sharedMesh;
+            var marks = mesh.vertices;
+            Assert.Greater(marks[2].z, .1f);
+            Assert.Less(marks[0].x, marks[4].x);
+            Assert.AreEqual(0, run.transform.Find("Edge spray").GetComponent<ParticleSystem>().particleCount);
+            run.EnterFreeSki(1);
+            yield return new WaitForSeconds(1.25f);
+            var next = mesh.vertices;
+            Assert.AreEqual(marks[0], next[0]);
+            bool west = false;
+            for (int i = 0; i < next.Length; i += 4)
+            {
+                Vector3 v = next[i];
+                if (v == Vector3.zero) continue;
+                west |= v.x < -100;
+                Assert.Less(Vector3.Distance(v, next[i + 2]), 1);
+                Assert.That(v.y - run.MainSnow.Height(v.x, v.z), Is.InRange(.008f, .010f));
+            }
+            Assert.IsTrue(west);
+        }
+
+        [UnityTest]
         public IEnumerator SeededTrunkStopsRun()
         {
             run.Motor.Reset(-103.6993f, -30.5595f);

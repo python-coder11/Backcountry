@@ -68,6 +68,8 @@ namespace Backcountry
         SnowSpray spray;
         AlpineAtmosphere atmosphere;
         SkiSound sound;
+        SnowFeedback feedback = new();
+        bool resetFeedback;
         ChaseCamera view;
         RunHud hud;
         MenuSystem menu;
@@ -134,12 +136,17 @@ namespace Backcountry
         }
 
         void OnEnable() => actions.Enable();
-        void OnDisable() => actions.Disable();
+        void OnDisable()
+        {
+            feedback.Silence();
+            actions.Disable();
+        }
 
         public void ApplyAudioSettings()
         {
             if (sound != null && Settings != null)
-                sound.SetVolumes(Settings.masterVolume, Settings.windVolume, Settings.skiFoleyVolume);
+                sound.SetVolumes(Settings.masterVolume, Settings.windVolume, Settings.skiFoleyVolume,
+                    Settings.equipmentVolume, Settings.environmentVolume);
         }
 
         public void ApplyPerspective(bool firstPerson)
@@ -247,6 +254,7 @@ namespace Backcountry
         {
             menu?.Close();
             StartIndex = -1;
+            ResetFeedback(mountain != ridge);
             if (mountain != ridge)
             {
                 mountain?.Root.SetActive(false);
@@ -258,8 +266,6 @@ namespace Backcountry
             Motor.FreeExplore = true;
             Motor.Reset(x, z, heading);
             mountain.WarmupStreaming(Motor.Position, Quality != null ? Quality.EffectiveShadowDistance : 225f);
-            tracks.Clear();
-            spray.Clear();
             previous = Motor.Position;
             previousRotation = Motor.Rotation;
             RunDistanceMeters = 0f;
@@ -272,12 +278,22 @@ namespace Backcountry
             snap = true;
         }
 
+        void ResetFeedback(bool clearTracks)
+        {
+            tracks.Break(clearTracks);
+            spray.Clear();
+            feedback.Silence();
+            feedback = new SnowFeedback { drift = feedback.drift };
+            resetFeedback = true;
+        }
+
         public void Restart()
         {
             Replay = null;
             Lab.StopRecording();
             if (StartIndex >= 0) practice ??= new Mountain(transform, LabSnow, alpine, visuals);
             var selected = StartIndex < 0 ? ridge : practice;
+            ResetFeedback(mountain != selected || StartIndex >= 0);
             if (mountain != selected)
             {
                 mountain?.Root.SetActive(false);
@@ -300,8 +316,6 @@ namespace Backcountry
                 int z = Practice.Starts[StartIndex].z;
                 Motor.Reset(Snowfield.Trail(z), z);
             }
-            tracks.Clear();
-            spray.Clear();
             previous = Motor.Position;
             previousRotation = Motor.Rotation;
             RunDistanceMeters = 0f;
@@ -437,6 +451,7 @@ namespace Backcountry
 
         void OnApplicationFocus(bool focused)
         {
+            if (!focused) feedback.Silence();
             if (!focused && !IsAutomated && State == Phase.Skiing)
             {
                 State = Phase.Paused;
@@ -456,7 +471,9 @@ namespace Backcountry
             jumpWindow = input.Jump ? 0 : Mathf.Max(0, jumpWindow - Time.fixedDeltaTime);
             if (Replay.HasValue) Controls = input = SkiTrial.Input(Replay.Value, replayTick++);
             Motor.LandingAssist = Settings.assistLandings ? 1 : 0;
+            bool grounded = Motor.Grounded;
             Motor.Step(input, Time.fixedDeltaTime);
+            feedback.Observe(Motor, grounded);
             Lab.Sample(Motor, input);
             Vector3 p = Motor.Position;
             RunElapsedSeconds += Time.fixedDeltaTime;
@@ -477,12 +494,6 @@ namespace Backcountry
             {
                 sessionSaveTimer += Time.fixedDeltaTime;
                 if (sessionSaveTimer > 6f) { sessionSaveTimer = 0f; SaveSessionProgress(); }
-
-                if (Motor.LastObstacleContact.Hit)
-                {
-                    var hit = Motor.LastObstacleContact;
-                    sound?.TriggerObstacleImpact(hit.Kind, hit.ImpactSpeed, hit.ImpactCos);
-                }
 
                 bool outOfWorld = p.x < mountain.Snow.MinX + 14 || p.x > mountain.Snow.MaxX - 14
                     || p.z < mountain.Snow.MinZ + 14 || p.z > mountain.Snow.MaxZ - 14;
@@ -519,10 +530,12 @@ namespace Backcountry
 
             if (State == Phase.Menu)
             {
-                sound.Drive(null, false, 0.35f);
+                feedback.Silence();
+                feedback.Sample(Motor, mountain, visuals, Motor.Position, Time.deltaTime, resetFeedback);
+                sound.Drive(Motor, false, feedback, chase.transform);
                 view.FollowMenu(mountain.Snow, Time.unscaledTime);
                 mountain?.UpdateStreaming(chase.transform.position, shadowDist);
-                atmosphere?.Update(chase, 2f, atmosEff);
+                atmosphere?.Update(chase, 2f, atmosEff, feedback.wind);
                 mountain?.RenderForest(chase, lodBias, shadowDist, lod1Shadows);
                 return;
             }
@@ -531,11 +544,15 @@ namespace Backcountry
             Vector3 p = Vector3.Lerp(previous, Motor.Position, t);
             Quaternion rot = Quaternion.Slerp(previousRotation, Motor.Rotation, t);
             mountain?.UpdateStreaming(EnvCameraOverride ? EnvCamPos : p, shadowDist);
-            float canopy = mountain != null ? mountain.CanopyDensityAt(p) : 0f;
-            sound.Drive(Motor, State == Phase.Skiing, canopy);
-            if (State == Phase.Skiing) spray.Update(Motor, p, Time.deltaTime);
-            tracks.Trace(p, rot, Motor, mountain.Snow);
-            skier.Pose(p, rot, Motor, mountain.Snow, snap ? 1f : Time.deltaTime);
+            bool active = State == Phase.Skiing;
+            feedback.Sample(Motor, mountain, visuals, p, Time.deltaTime, resetFeedback);
+            resetFeedback = false;
+            skier.Pose(p, rot, Motor, mountain.Snow, snap ? 1f : Time.deltaTime, feedback);
+            if (State != Phase.Paused && State != Phase.Finish)
+            {
+                spray.Update(Motor, skier, mountain.Snow, feedback, Quality.EffectiveParticles, Time.deltaTime);
+                tracks.Trace(skier, Motor, mountain.Snow, feedback);
+            }
 
             bool drag = !MenuOpen && actions["Drag"].IsPressed();
             Vector2 stick = !MenuOpen ? actions["Look"].ReadValue<Vector2>() : Vector2.zero;
@@ -549,10 +566,15 @@ namespace Backcountry
             {
                 view.Follow(p, Motor, mountain.Snow, skier, FirstPerson, Time.deltaTime, snap,
                     delta, drag || stick != Vector2.zero, MenuOpen ? 0f : actions["Zoom"].ReadValue<float>(),
-                    Settings, sceneVolume);
+                    Settings, sceneVolume, feedback);
             }
 
-            atmosphere?.Update(chase, Motor.Speed, atmosEff);
+            sound.Drive(Motor, active || State == Phase.Collision, feedback, chase.transform);
+            if ((active || State == Phase.Collision && feedback.hit.Hit) && !IsAutomated && Application.isFocused)
+                feedback.Vibrate(Settings.vibration, Time.deltaTime);
+            else feedback.Silence();
+            feedback.Consume();
+            atmosphere?.Update(chase, Motor.Speed, atmosEff, feedback.wind);
             mountain?.RenderForest(chase, lodBias, shadowDist, lod1Shadows);
             snap = false;
         }
@@ -567,7 +589,7 @@ namespace Backcountry
         {
             SaveSessionProgress();
             Perf?.Dispose();
-            spray?.Dispose();
+            feedback.Silence();
             skier?.Dispose();
             menu?.Dispose();
             Lab?.Dispose();

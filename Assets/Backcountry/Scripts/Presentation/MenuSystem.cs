@@ -576,13 +576,17 @@ namespace Backcountry
                 SliderRow(10, "Field of View", ref s.baseFov, 64f, 92f, "F0", 1f, "°");
                 CycleRow("Dynamic Speed FOV", s.dynamicFov ? "On" : "Off", _ => { s.dynamicFov = !s.dynamicFov; });
                 SliderRow(11, "Camera Movement & Banking", ref s.cameraMovement, 0f, 1f, "F0", 100f, "%");
+                CycleRow("Goggle Tint & Powder Mist", s.goggles ? "On" : "Off", _ => s.goggles = !s.goggles);
+                SliderRow(12, "Snow Particle Density", ref s.particleDensity, 0f, 1.25f, "F0", 100f, "%");
                 CycleRow("Hide Gameplay HUD (H)", s.hideHud ? "Hidden" : "Visible", _ => { s.hideHud = !s.hideHud; });
             }
             else if (settingsTab == 2) // AUDIO
             {
                 SliderRow(20, "Master Volume", ref s.masterVolume, 0f, 1f, "F0", 100f, "%");
-                SliderRow(21, "Alpine Wind & Forest Ambience", ref s.windVolume, 0f, 1f, "F0", 100f, "%");
-                SliderRow(22, "Ski Contact, Carving & Foley", ref s.skiFoleyVolume, 0f, 1f, "F0", 100f, "%");
+                SliderRow(21, "Wind", ref s.windVolume, 0f, 1f, "F0", 100f, "%");
+                SliderRow(22, "Ski & Snow Contact", ref s.skiFoleyVolume, 0f, 1f, "F0", 100f, "%");
+                SliderRow(23, "Forest, Rocks & Resort", ref s.environmentVolume, 0f, 1f, "F0", 100f, "%");
+                SliderRow(24, "Equipment & Breathing", ref s.equipmentVolume, 0f, 1f, "F0", 100f, "%");
             }
             else // CONTROLS
             {
@@ -590,6 +594,7 @@ namespace Backcountry
                 SliderRow(31, "Free-Look Sensitivity", ref s.lookSensitivity, 0.4f, 2.0f, "F2");
                 CycleRow("Invert Vertical Look", s.invertLookY ? "Inverted" : "Normal", _ => { s.invertLookY = !s.invertLookY; });
 
+                SliderRow(32, "Controller Vibration", ref s.vibration, 0f, 1f, "F0", 100f, "%");
                 CycleRow("Landing tolerance", s.assistLandings ? "Assisted" : "Manual", _ => s.assistLandings = !s.assistLandings);
                 CycleRow("Pivot / Grab", s.swapTrickButtons ? "Q / Shift   RB / LB" : "Shift / Q   LB / RB", _ => s.swapTrickButtons = !s.swapTrickButtons);
                 string pivot = s.swapTrickButtons ? "Q / RB" : "Shift / LB";

@@ -48,10 +48,11 @@ Shader "Backcountry/SnowSpray"
                 float2 d = p.uv * 2.0 - 1.0;
                 half r2 = dot(d, d);
                 if (r2 >= 1.0) discard;
-                half puff = pow(saturate(1.0 - r2), 1.85);
-                half cloudNoise = BackcountryFbm(p.uv * 4.8 + p.world.xz * 1.4);
+                half puff = pow(saturate(1.0 - r2), 1.5);
+                half cloudNoise = BackcountryFbm(p.uv * 5.6 + p.world.xz * .36);
                 half alpha = puff * (0.42 + 0.58 * cloudNoise) * p.color.a * 0.58;
 
+                alpha *= smoothstep(.22, .82, distance(_WorldSpaceCameraPos, p.world));
                 float3 viewDir = normalize(p.world - _WorldSpaceCameraPos);
                 Light sun = GetMainLight(TransformWorldToShadowCoord(p.world));
                 half3 L = normalize(sun.direction);

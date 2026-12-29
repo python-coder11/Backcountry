@@ -30,9 +30,7 @@ namespace Backcountry
         public Surface SurfaceAt(float x, float z)
         {
             if (IsPractice) return Practice.SurfaceAt(z);
-            var zone = ZoneDataAt(x, z);
-            if (zone.rockWeight > 0.62f && zone.groomedWeight < 0.15f) return Surface.Ice;
-            return zone.surface;
+            return ZoneDataAt(x, z).ContactSurface;
         }
 
         public TerrainZoneData ZoneDataAt(float x, float z)

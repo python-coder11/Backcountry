@@ -52,7 +52,13 @@ Shader "Backcountry/SkiTracks"
                 // Cross-track profile (u in 0..1): carved trench in center, soft sunlit snow berm at edges
                 half across = p.uv.x * 2.0 - 1.0;
                 half trench = 1.0 - abs(across);
-                half edgeSoft = smoothstep(1.0, 0.72, abs(across));
+                half edgeSoft = 1.0 - smoothstep(.72 - .24 * p.color.g, 1.0, abs(across));
+                if (p.color.r < .5)
+                {
+                    half toe = abs(p.uv.y * 2.0 - 1.0);
+                    edgeSoft *= 1.0 - smoothstep(.72, 1.0, toe + across * across * .28);
+                    trench *= .65 + .35 * step(.32, frac(p.uv.y * 7.0));
+                }
                 half berm = smoothstep(0.45, 0.85, abs(across)) * edgeSoft;
 
                 Light sun = GetMainLight(TransformWorldToShadowCoord(p.world));
@@ -67,9 +73,10 @@ Shader "Backcountry/SkiTracks"
                 acrossDir *= rsqrt(max(dot(acrossDir, acrossDir), 1e-16));
                 half wall = smoothstep(0.20, 0.61, abs(across)) - smoothstep(0.61, 0.82, abs(across));
                 half grain = BackcountryNoise(p.world.xz * 38.0);
-                half tilt = sign(across) * (wall * 0.70 - berm * 0.42) * (0.80 + grain * 0.40);
+                half tilt = sign(across) * (wall * (.70 - p.color.g * .36) - berm * 0.42) * (0.80 + grain * 0.40);
                 half3 N = normalize(p.normal - acrossDir * tilt);
                 half3 albedo = lerp(half3(0.49, 0.59, 0.73), half3(0.90, 0.93, 0.98), berm);
+                if (p.color.r < .5) albedo *= .68;
                 half ndotl = saturate((dot(N, L) + 0.12) / 1.12) * shadow;
                 half3 rgb = albedo * (EvaluateAlpineAmbient(N) * (1.0 - 0.24 * trench) + AlpineSun * ndotl);
                 rgb = ApplyAlpineAtmosphere(rgb, p.world, L);

@@ -7,6 +7,7 @@ Run from the repository root. Unity must have an active local license. Close any
 | `Tools/unity.sh import` | Headless import and script compilation in Logs/import.log |
 | `Tools/unity.sh test` | Edit Mode tests, TestResults/edit.xml and Logs/test.log |
 | `Tools/unity.sh play` | Play Mode scene and virtual device tests, TestResults/play.xml and Logs/play.log |
+| `Tools/unity.sh immersion` | [Eleven synced gameplay clips](Immersion.md) in one MP4. Requires FFmpeg with libx264 and AAC. |
 | `Tools/unity.sh profile` | Real-time frame intervals in Logs/profile.log for the current build |
 | `Tools/unity.sh build` | Strict Mac player build in Builds/Backcountry.app and Logs/build.log |
 | `Tools/unity.sh capture` | Launch the current local player, play the scripted route, take ten PNGs and quit |

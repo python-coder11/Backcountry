@@ -26,6 +26,7 @@ Shader "Backcountry/ConiferFoliage"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Wind.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Atmosphere.hlsl"
 
@@ -72,10 +73,7 @@ Shader "Backcountry/ConiferFoliage"
                 UNITY_SETUP_INSTANCE_ID(v);
                 UNITY_TRANSFER_INSTANCE_ID(v, o);
                 float3 world = TransformObjectToWorld(v.pos.xyz);
-                float phase = _Time.y * 1.15 + world.x * 0.17 + world.z * 0.13;
-                float gust = sin(phase) + 0.42 * sin(phase * 2.3 + world.y * 0.35);
-                world.x += gust * _WindStrength * v.color.r;
-                world.z += cos(phase * 0.85) * _WindStrength * 0.6 * v.color.r;
+                world = Sway(world, _WindStrength * v.color.r);
                 o.world = world;
                 o.pos = TransformWorldToHClip(world);
                 o.normal = TransformObjectToWorldNormal(v.normal);
@@ -106,6 +104,7 @@ Shader "Backcountry/ConiferFoliage"
 
                 float3 toCam = _WorldSpaceCameraPos - p.world;
                 float dist = length(toCam);
+                if (dist < .62) BackcountryLodDither(p.pos.xy, max(.002, smoothstep(.20, .62, dist)));
                 half3 V = half3(toCam / max(dist, 1e-4));
                 half nearFade = saturate(1.0 - dist / 80.0);
 
@@ -161,6 +160,7 @@ Shader "Backcountry/ConiferFoliage"
             #pragma fragment Frag
             #pragma multi_compile_instancing
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Wind.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             CBUFFER_START(UnityPerMaterial)
@@ -177,11 +177,7 @@ Shader "Backcountry/ConiferFoliage"
                 UNITY_SETUP_INSTANCE_ID(v);
                 UNITY_TRANSFER_INSTANCE_ID(v, o);
                 float3 world = TransformObjectToWorld(v.pos.xyz);
-                // Damp high-frequency wind sway in shadow pass so fine needles don't shimmer across shadow texels.
-                float phase = _Time.y * 0.85 + world.x * 0.17 + world.z * 0.13;
-                float gust = sin(phase);
-                world.x += gust * (_WindStrength * 0.28) * v.color.r;
-                world.z += cos(phase * 0.85) * (_WindStrength * 0.16) * v.color.r;
+                world = Sway(world, _WindStrength * v.color.r);
                 o.pos = TransformWorldToHClip(ApplyShadowBias(world, TransformObjectToWorldNormal(v.normal), _LightDirection));
                 o.uv = v.uv;
                 return o;

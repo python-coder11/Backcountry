@@ -13,6 +13,10 @@ MonoBehaviour:
   m_Name: BackcountryVisuals
   m_EditorClassIdentifier: Backcountry::Backcountry.VisualsConfig
   ssaoFeature: {fileID: 7686138184316580223, guid: f288ae1f4751b564a96ac7587541f7a2, type: 2}
+  groomed: {depth: 0.005, spray: 0.72, roughness: 0.26, brightness: 0.3}
+  powder: {depth: 0.036, spray: 1.35, roughness: 0.09, brightness: 0.08}
+  ice: {depth: 0.001, spray: 0.23, roughness: 0.78, brightness: 0.78}
+  ridgeWind: {x: 5.4, y: 0, z: 2.2}
   snowTerrain: {fileID: 2100000, guid: 191d43d4442c1464992281c1a46a02ee, type: 2}
   coniferBark: {fileID: 2100000, guid: 8ff39f247f55440f387b83032cbf39c7, type: 2}
   coniferFoliage: {fileID: 2100000, guid: c7dffb7171cd945e0a96d4ff71ddbc86, type: 2}

@@ -66,14 +66,15 @@ namespace Backcountry
             dust.Play();
         }
 
-        public void Update(Camera cam, float speed, float atmosIntensity)
+        public void Update(Camera cam, float speed, float atmosIntensity, Vector3 wind)
         {
             if (cam == null) return;
             anchor.position = cam.transform.position + cam.transform.forward * 9f + Vector3.up * 2.2f;
             float active = Mathf.Clamp(atmosIntensity, 0f, 1.25f);
-            emission.rateOverTime = active < 0.05f ? 0f : (24f + Mathf.Clamp01(speed / 24f) * 32f) * active;
-            float gust = 0.85f + 0.45f * Mathf.Sin(Time.time * 0.42f);
-            vel.x = new ParticleSystem.MinMaxCurve(0.65f * gust, 1.50f * gust);
+            emission.rateOverTime = active < 0.05f ? 0f : (24f + Mathf.Clamp01(speed / 24f) * 32f) * active * Mathf.Clamp(.22f + wind.magnitude * .18f, .2f, 1.1f);
+            vel.x = wind.x * .76f;
+            vel.y = -.12f;
+            vel.z = wind.z * .76f;
         }
     }
 }

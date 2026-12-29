@@ -18,6 +18,63 @@ namespace Backcountry
         bool landed;
         readonly bool film = Array.IndexOf(Environment.GetCommandLineArgs(), "-movementFilm") >= 0;
         bool failed;
+        public static readonly bool ImmersionFilm = !Application.isEditor && Array.IndexOf(Environment.GetCommandLineArgs(), "-immersionFilm") >= 0;
+        static readonly int[] Shots = { 7, 0, 0, 1, 3, 4, 7, 13, 5, 5, 0 };
+        BinaryWriter audio;
+        float[] stereo;
+
+        // Render the same mix offline. PNG writes take much longer than a 30 Hz simulation tick.
+        void ImmersionTour()
+        {
+            int shot = (frame - 1) / 180, tick = (frame - 1) % 180;
+            if (shot == Shots.Length)
+            {
+                audio.Dispose();
+                Debug.Log("IMMERSION COMPLETE");
+                Application.Quit();
+                return;
+            }
+            var sound = run.GetComponent<SkiSound>();
+            if (frame == 1)
+            {
+                stereo = new float[3200];
+                audio = new BinaryWriter(File.Create(Path.Combine(Folder, "ski.f32")));
+            }
+            if (tick == 0)
+            {
+                run.EnterFreeSki(Shots[shot]);
+                run.Motor.FreeExplore = true;
+                run.ApplyPerspective(shot is not (3 or 5 or 9));
+                run.Settings.hideHud = true;
+            }
+            var keys = new KeyboardState();
+            if (shot == 10)
+            {
+                keys.Set(Key.T, tick == 2);
+                keys.Set(Key.RightBracket, tick == 5 || tick == 8 || tick == 11);
+            }
+            keys.Set(Key.B, shot == 8 && tick == 4);
+            keys.Set(Key.E, shot == 9 && tick == 4);
+            keys.Set(Key.W, shot != 0 && tick > 15 && (shot != 2 || tick < 135));
+            keys.Set(Key.Space, shot == 1 && tick == 127);
+            keys.Set(Key.D, shot is 1 or 2 or 3 or 5 or 6 or 10 && tick >= 102 && tick < 119);
+            keys.Set(Key.A, shot is 3 or 4 or 5 && tick >= 136 && tick < 154);
+            keys.Set(Key.S, shot == 2 && tick >= 135);
+            InputSystem.QueueStateEvent(Keys, keys);
+            var mouse = new MouseState();
+            if (shot is 2 or 8 && tick >= 83 && tick < 152)
+            {
+                mouse = mouse.WithButton(MouseButton.Right);
+                if (tick < 95) mouse.delta = new Vector2(0, -14);
+            }
+            InputSystem.QueueStateEvent(Pointer, mouse);
+            if (tick % 30 == 29)
+                Debug.Log($"Shot {shot} t={tick} {run.Motor.Position} {run.Motor.Mode} {run.Motor.Surface} {run.Motor.Speed:F1} grounded={run.Motor.Grounded} rock={run.MainSnow.ZoneDataAt(run.Motor.Position.x, run.Motor.Position.z).rockWeight:F2}");
+            sound.Mix(stereo, 2);
+            if (tick < 90) return;
+            foreach (float sample in stereo) audio.Write(sample);
+            ScreenCapture.CaptureScreenshot(Path.Combine(Folder, $"frame-{shot * 90 + tick - 90:D4}.png"));
+        }
 
         public static RunCapture FromArguments(SkiRun run)
         {
@@ -674,6 +731,7 @@ namespace Backcountry
         public void Tick()
         {
             frame++;
+            if (ImmersionFilm) { ImmersionTour(); return; }
             if (times != null)
             {
                 Profile();

@@ -122,7 +122,7 @@ namespace Backcountry
             }
         }
 
-        public int CountTreeTrunksWithin(Vector3 pos, float radius)
+        public int CountTreeTrunksWithin(Vector3 pos, float radius, ref Vector3 nearest)
         {
             int count = 0;
             float rSq = radius * radius;
@@ -143,7 +143,11 @@ namespace Backcountry
                     var v = volumes[idx];
                     if (v.Kind != ObstacleKind.TreeTrunk) continue;
                     float dx = v.A.x - pos.x, dz = v.A.z - pos.z;
-                    if (dx * dx + dz * dz < rSq) count++;
+                    float distanceSq = dx * dx + dz * dz;
+                    if (distanceSq >= rSq) continue;
+                    count++;
+                    if (distanceSq < (nearest - pos).sqrMagnitude)
+                        nearest = new Vector3(v.A.x, pos.y, v.A.z);
                 }
             }
             return count;

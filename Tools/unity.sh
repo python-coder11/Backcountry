@@ -101,6 +101,14 @@ case "${1:-}" in
     play) test_play ;;
     build) build_mac ;;
     capture) capture_run ;;
+    immersion)
+        out=$(mktemp -d "$PWD/Captures/Immersion.XXXXXX")
+        Builds/Backcountry.app/Contents/MacOS/Backcountry -screen-fullscreen 0 -screen-width 1280 -screen-height 720 \
+            -logFile "$out/player.log" -backcountryCapture "$out" -immersionFilm > "$out/startup.log"
+        grep -q '^IMMERSION COMPLETE' "$out/player.log"
+        ffmpeg -loglevel error -framerate 30 -i "$out/frame-%04d.png" -f f32le -ar 48000 -ac 2 -i "$out/ski.f32" \
+            -c:v libx264 -crf 18 -preset fast -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart "$out.mp4"
+        echo "$out.mp4" ;;
     scenic) scenic_run ;;
     envqa) envqa_run ;;
     lodqa) lodqa_run "$@" ;;
@@ -109,5 +117,5 @@ case "${1:-}" in
     profile) profile_run ;;
     review) python3 Tools/review.py ;;
     verify) test_skiing; test_play; build_mac; capture_run; python3 Tools/review.py ;;
-    *) echo 'Usage: Tools/unity.sh import|test|play|build|capture|scenic|envqa|lodqa|worldqa|bench|profile|review|verify' >&2; exit 2 ;;
+    *) echo 'Usage: Tools/unity.sh import|test|play|build|capture|immersion|scenic|envqa|lodqa|worldqa|bench|profile|review|verify' >&2; exit 2 ;;
 esac

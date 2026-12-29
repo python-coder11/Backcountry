@@ -10,6 +10,7 @@ namespace Backcountry
         float yaw, orbit, pitch, tilt, roll, lookLead, distance = 4.65f;
         float smoothDynDist = 4.65f, smoothTerrainLift;
         Vector3 eyeOffset;
+        float inertia, compression;
 
         public float CurrentHeading => Mathf.Repeat(yaw + orbit, 360f);
 
@@ -33,7 +34,7 @@ namespace Backcountry
 
         public void Follow(Vector3 p, SkiMotor motor, ISnow field, SkierView skier, bool firstPerson,
             float dt, bool reset, Vector2 look, bool looking, float scroll,
-            GameSettings settings, Volume volume)
+            GameSettings settings, Volume volume, SnowFeedback feedback)
         {
             float clampedDt = reset ? 1f : Mathf.Min(dt, 0.05f);
             if (reset)
@@ -41,6 +42,7 @@ namespace Backcountry
                 yaw = motor.Heading;
                 orbit = pitch = roll = lookLead = smoothTerrainLift = 0f;
                 smoothDynDist = distance;
+                inertia = compression = 0;
             }
             float smooth = reset ? 1f : 1f - Mathf.Exp(-7.5f * clampedDt);
             float fastSmooth = reset ? 1f : 1f - Mathf.Exp(-14f * clampedDt);
@@ -86,7 +88,10 @@ namespace Backcountry
             float hNow = field.Height(p.x, p.z);
             float gradeNear = Mathf.Atan2(hNow - field.Height(nearAhead.x, nearAhead.z), 8f) * Mathf.Rad2Deg;
             float gradeFar = Mathf.Atan2(hNow - field.Height(farAhead.x, farAhead.z), 24f) * Mathf.Rad2Deg;
-            float targetGrade = Mathf.Lerp(gradeNear, gradeFar, 0.38f);
+            float targetGrade = Mathf.Lerp(gradeNear, gradeFar, .38f + speed * .25f);
+            if (!motor.Grounded && !reset) targetGrade = Mathf.Lerp(tilt, gradeFar, .18f);
+            inertia = Mathf.Lerp(inertia, Mathf.Clamp(-motor.Acceleration / 12, -1, 1), smooth);
+            compression = Mathf.Max(Mathf.Max(feedback.landing, feedback.impact), compression * Mathf.Exp(-7 * clampedDt));
             tilt = Mathf.Lerp(tilt, Mathf.Clamp(targetGrade, -24f, 38f), smooth);
 
             // Configurable Field of View with smooth speed-dependent peripheral expansion.
@@ -104,7 +109,10 @@ namespace Backcountry
             {
                 vig.active = true;
                 vig.intensity.overrideState = true;
-                vig.intensity.value = Mathf.Lerp(0.08f, 0.22f, speed * speed * camMotion);
+                bool lens = firstPerson && settings.goggles;
+                vig.color.Override(lens ? Color.Lerp(new Color(.095f, .05f, .014f), new Color(.68f, .8f, .93f), feedback.frost) : Color.black);
+                vig.intensity.value = Mathf.Lerp(.08f, .18f, speed * speed * camMotion)
+                    + (lens ? .055f + feedback.frost * .14f : 0);
             }
 
             if (settings != null && volume != null && volume.sharedProfile != null &&
@@ -120,10 +128,14 @@ namespace Backcountry
                     : 0f;
                 Vector3 offset = skier.FirstPersonEyePos - p;
                 eyeOffset = Vector3.Lerp(eyeOffset, offset, reset ? 1f : 1f - Mathf.Exp(-20f * clampedDt));
-                Vector3 eyePoint = p + offset + Vector3.ClampMagnitude(eyeOffset - offset, 0.055f) + Vector3.up * bob;
-                float bank = touringOrFoot ? 0f : -(motor.Edge + motor.HockeyStop * 0.6f) * Mathf.Clamp01(motor.Speed / 7f) * 6.5f * camMotion;
+                Vector3 lag = eyeOffset - offset;
+                lag.y += bob - compression * .026f * camMotion;
+                lag += forward * (inertia * .025f * camMotion);
+                Vector3 eyePoint = p + offset + Vector3.ClampMagnitude(lag, .048f);
+                float bank = touringOrFoot || !motor.Grounded ? 0 : -Mathf.Clamp(motor.Edge + motor.HockeyStop * .45f, -1, 1)
+                    * Mathf.Clamp01(motor.Speed / 7) * 4.2f * camMotion;
                 roll = Mathf.Lerp(roll, bank, smooth);
-                float fpPitch = tilt * 0.80f + 20f + pitch;
+                float fpPitch = tilt * .8f + 18f + pitch + (inertia * 1.25f + compression * 1.65f) * camMotion;
                 camera.transform.SetPositionAndRotation(eyePoint, Quaternion.Euler(fpPitch, yaw + orbit, roll));
                 return;
             }

@@ -31,6 +31,27 @@ namespace Backcountry.Tests
         }
 
         [Test]
+        public void ContactProfilesAndComfortLimits()
+        {
+            var config = UnityEditor.AssetDatabase.LoadAssetAtPath<VisualsConfig>(
+                "Assets/Backcountry/Settings/BackcountryVisuals.asset");
+            var ice = config.Response(Surface.Ice);
+            var groomed = config.Response(Surface.Groomed);
+            var powder = config.Response(Surface.Powder);
+            Assert.That(groomed.depth, Is.InRange(ice.depth, powder.depth));
+            Assert.Less(ice.spray, groomed.spray);
+            Assert.Greater(powder.spray, groomed.spray);
+            Assert.Greater(ice.roughness, powder.roughness);
+            var settings = new GameSettings { vibration = -1, equipmentVolume = 2, particleDensity = 0 };
+            settings.ClampAll();
+            Assert.Zero(settings.vibration);
+            Assert.AreEqual(1, settings.equipmentVolume);
+            var adaptive = new AdaptivePerformanceController();
+            adaptive.SyncBaseline(settings, 1920, 1080);
+            Assert.Zero(adaptive.EffectiveParticles);
+        }
+
+        [Test]
         public void DisplayChoicesPreserveNativeAndRoundTrip4K()
         {
             var settings = GameSettings.Load(automated: true);

@@ -9,6 +9,8 @@
 //  - Altitude-layered cold crisp air + golden sunlit valley mist & aerial perspective
 //  - Runtime global scalar _BackcountryAtmosIntensity (controlled by Settings -> Atmospheric Effects)
 
+#include "Wind.hlsl"
+float _SkiSnowCover;
 float _BackcountryAtmosIntensity;
 float2 _BackcountryShadowFade; // x = fadeStart, y = fadeRange
 static const half3 AlpineSun = half3(1.86, 1.53, 1.20);
@@ -105,7 +107,7 @@ half3 EvaluateAlpineSky(float3 dir, float3 sunDir)
     // Gently drifting high-altitude alpine cirrus & sunlit lenticular cloud banks (scales cleanly with atmos quality!)
     if (v.y > 0.010 && atmos > 0.05)
     {
-        float2 drift = float2(_Time.y * 0.0024, _Time.y * 0.0010);
+        float2 drift = -_AlpineWind.zw;
         float2 uv = v.xz / (h + 0.15) + drift;
         float cloudMacro, cloudDetail;
         if (atmos < 0.65)

@@ -54,11 +54,15 @@ namespace Backcountry
         public float baseFov = 78f;
         public bool dynamicFov = true;
         public float cameraMovement = 0.85f;
+        public bool goggles = false;
+        public float vibration = .35f;
         public bool hideHud = false;
 
         // Audio
         public float masterVolume = 0.85f;
         public float windVolume = 0.85f;
+        public float environmentVolume = .8f;
+        public float equipmentVolume = .7f;
         public float skiFoleyVolume = 0.90f;
 
         // Controls
@@ -136,13 +140,16 @@ namespace Backcountry
             shadowResolution = shadowResolution <= 1024 ? 1024 : (shadowResolution >= 4096 ? 4096 : 2048);
             vegetationLodBias = Mathf.Clamp(vegetationLodBias, 0.55f, 1.40f);
             atmosphericEffects = Mathf.Clamp(atmosphericEffects, 0f, 1.25f);
-            particleDensity = Mathf.Clamp(particleDensity, 0.25f, 1.25f);
+            particleDensity = Mathf.Clamp(particleDensity, 0f, 1.25f);
             antiAliasing = Mathf.Clamp(antiAliasing, 0, 3);
             motionBlur = Mathf.Clamp(motionBlur, 0, 3);
             baseFov = Mathf.Clamp(baseFov, 64f, 92f);
             cameraMovement = Mathf.Clamp01(cameraMovement);
             masterVolume = Mathf.Clamp01(masterVolume);
             windVolume = Mathf.Clamp01(windVolume);
+            environmentVolume = Mathf.Clamp01(environmentVolume);
+            equipmentVolume = Mathf.Clamp01(equipmentVolume);
+            vibration = Mathf.Clamp01(vibration);
             skiFoleyVolume = Mathf.Clamp01(skiFoleyVolume);
             steeringSensitivity = Mathf.Clamp(steeringSensitivity, 0.4f, 1.8f);
             lookSensitivity = Mathf.Clamp(lookSensitivity, 0.4f, 2.0f);

@@ -53,8 +53,8 @@ Shader "Backcountry/SkiTopsheet"
                 half buildup = edge * 0.31 + 0.18 * saturate(1.0 - abs(p.uv.y - 0.60) * 5.0);
                 half coarse = BackcountryNoise(uv);
                 half fine = lerp(BackcountryNoise(uv * 3.85), 0.5, saturate(length(fwidth(uv)) * 1.8));
-                half powder = smoothstep(0.83, 1.09, coarse * 0.63 + fine * 0.37 + buildup);
-                powder *= saturate((9.0 - dist) * 0.25);
+                half powder = smoothstep(0.83, 1.09, coarse * 0.63 + fine * 0.37 + buildup + _SkiSnowCover * .29);
+                powder *= (.21 + .79 * _SkiSnowCover) * saturate((9.0 - dist) * 0.25);
                 albedo = lerp(albedo, half3(0.78,0.87,0.99), powder);
                 half ndotl = saturate(dot(N, L));
                 half diff = saturate((dot(N, L) + 0.08) / 1.08) * lerp(0.22, 1.0, shadow);

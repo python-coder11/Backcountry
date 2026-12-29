@@ -44,7 +44,10 @@ Transformed Backcountry into a geographically coherent, freely explorable alpine
 - **Cohesive Pacific-Northwest timber-and-stone architecture (`Tools/build_alpine_architecture.py`, `AlpineBuilding.shader`)**: 7 snow-roofed FBX building assets populating *Juniper Base Village*, *Silverhorn Base Village*, *Juniper Mid-Mountain Crossroads*, *Silverhorn Mid-Lodge*, summit patrol/lift stations, 3 remote backcountry cabins, 6 future chairlift tower corridors, trail map kiosks, and terrain-park feature markers with automatic tree-clearing zones and solid building collisions.
 - **Interactive 8.2 km ski trail map & run telemetry (`MenuSystem.cs`, `RunHud.cs`)**: Zoomable (`1.0×–3.5×`) & pannable 8.2 km trail map with 14 drop points (`1–9, 0` quick-drops), live skier pin, trail difficulty badges (`● ■ ◆ ◆◆ ★`), live distance/vertical drop HUD, and `Tools/unity.sh worldqa` 16-frame open-world QA.
 
-## Next priorities (v0.8+)
+### v0.8 — Snow contact, wind and sensory feedback
+The [immersion pass](Documentation/Immersion.md) links the shared skier rig, tracks, bootprints, edge spray, wind, equipment, camera, stereo audio and optional controller pulses to terrain and fixed-step events.
+
+## Next priorities (v0.9+)
 
 ### Rideable chairlifts, gondolas & village life
 - Activate the 6 staged chairlift and Peak-to-Peak gondola corridors with rideable chairs/cabins extending `TraversalMode` (boarding, scenic ride-up, unloading, return loops), moving haul ropes, and ambient resort audio around base villages.
@@ -54,5 +57,5 @@ Transformed Backcountry into a geographically coherent, freely explorable alpine
 - Compare assisted and manual landings on changing grades, extend F4 telemetry traces with trick input/orientation, and add interactive per-action input rebinding inside Settings → Controls.
 
 ### Dynamic weather, time-of-day & human playtest tuning
-- Add dynamic alpine weather and time-of-day presets (clearing storm, active snowfall, overcast flat light, golden alpenglow, fresh powder accumulation) plus recessed bootprint decals in `OnFoot` mode.
+- Add dynamic alpine weather and time-of-day presets (clearing storm, active snowfall, overcast flat light, golden alpenglow, fresh powder accumulation) plus weather-driven filling of ski tracks and bootprints.
 - Collect human playtest feedback across keyboard, trackpad, and physical controllers to tune `SkiTuning.asset` defaults and expand modular ski/apparel equipment loadouts.

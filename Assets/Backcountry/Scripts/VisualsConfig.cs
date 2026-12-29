@@ -11,6 +11,22 @@ namespace Backcountry
         public Mesh lod2;
     }
 
+    [System.Serializable]
+    public struct SnowResponse
+    {
+        [Range(0, .06f)] public float depth;
+        [Range(0, 2)] public float spray;
+        [Range(0, 1)] public float roughness, brightness;
+
+        public SnowResponse(float depth, float spray, float roughness, float brightness)
+        {
+            this.depth = depth;
+            this.spray = spray;
+            this.roughness = roughness;
+            this.brightness = brightness;
+        }
+    }
+
     /// <summary>
     /// Serialized visual asset catalog wiring CC0 Poly Haven textures & cliff scans,
     /// 8.2 km x 8.2 km Juniper–Cascade open-world terrain data, Grand Teton 16-bit DEM panorama,
@@ -22,6 +38,16 @@ namespace Backcountry
     {
         [Header("URP Runtime Renderer Features")]
         public ScriptableRendererFeature ssaoFeature;
+
+        [Header("Snow contact and wind")]
+        public SnowResponse groomed = new(.005f, .72f, .26f, .3f);
+        public SnowResponse powder = new(.036f, 1.35f, .09f, .08f);
+        public SnowResponse ice = new(.001f, .23f, .78f, .78f);
+        public Vector3 ridgeWind = new(5.4f, 0, 2.2f);
+
+        public SnowResponse Response(Surface surface) => surface switch {
+            Surface.Powder => powder, Surface.Ice => ice, _ => groomed
+        };
 
         [Header("Materials")]
         public Material snowTerrain;

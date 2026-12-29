@@ -12,6 +12,7 @@ namespace Backcountry
     {
         public MountainZone zone;
         public Surface surface;
+        public Surface ContactSurface => rockWeight > .62f && groomedWeight < .15f ? Surface.Ice : surface;
         public float groomedWeight;
         public float iceWeight;
         public float rockWeight;

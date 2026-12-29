@@ -16,6 +16,14 @@ Stand at **Glacier Horn Summit** (`3,745 m`) or **Mount Juniper Summit** (`3,605
 
 The skier uses one pose in both views. Press **H** for a clear view, hold **W** to tuck, and steer with **A** or **D**. Drag down with the right mouse button to see the gloves and ski edges. Press **C** and scroll in for a closer look at the skier.
 
+## v0.8 skiing and immersion
+
+Try West Cirque in chase view, then look down in Spruce Glades and compare the ski tips with the Physics Lab ice start. Turn back across your line to see the paired trenches. A stop leaves a wide scrape, a jump breaks the tracks, and walking leaves individual boot marks. The most recent 8,192 marks survive mountain restarts until you enter Practice or close the game.
+
+Under **Settings → Camera**, adjust movement, speed FOV and snow particle density. Goggle tint and temporary powder mist are opt-in. **Graphics** controls motion blur. **Audio** separates wind, snow contact, surroundings and equipment. **Controls** sets vibration on supported gamepads (35% by default, zero disables it).
+
+See [immersion notes and replay guide](Documentation/Immersion.md) for the contact model, footage references, test route and limitations.
+
 ## Play
 
 On the development Mac, open [Backcountry.app](Builds/Backcountry.app) in Finder. The build stays local. On a fresh checkout, install Git LFS and Unity **6000.7.1f1** with Mac Build Support, then run the following from the repository root:
@@ -63,7 +71,7 @@ The gamepad stick and triggers are analog. The speed display reads km/h. Losing 
 
 In **Settings → Graphics**, **Adaptive** is the recommended default on Apple Silicon (targeting a smooth 60 FPS with automatic GPU/CPU bottleneck detection, smart Retina/4K initial render-scale protection, hysteresis, and gradual quality recovery). Static presets (**Performance**, **Balanced**, **High**, **Ultra**) scale URP render scale, shadow cascades/resolution, SSAO, MSAA, tree shadow casting, atmosphere octaves, and vegetation LOD bias.
 
-For 4K output, select **Borderless** and **3840 × 2160 (4K)** with **Adaptive** enabled (which dynamically holds ~55–72 FPS by stepping render scale down cleanly under heavy GPU load without ever compromising skiing physics or controls), or **2560 × 1440** with **Adaptive** for locked >60 FPS (`71–82 FPS` uncapped headroom across all mountain zones).
+For 4K output, select **Borderless** and **3840 × 2160 (4K)** with **Adaptive** enabled. The latest [M5 measurements](DEVELOPMENT_LOG.md#tests-and-measurements) cover 1080p benchmarks and a 720p frame-pacing sample. Frame times vary with terrain, render scale and load.
 
 ## Free ski movement
 
@@ -81,12 +89,13 @@ Press **T** to enter the test area, **]** to select Moderate, and **F2** to open
 
 Close the project in the editor before using batch mode. With a logged-in graphical Mac session:
 
-- `Tools/unity.sh verify` runs all 32 Edit Mode and 8 Play Mode tests, builds the strict arm64 Mac player, plays the 10-frame scripted smoke run + Physics Lab trace check, and assembles [Captures/review.jpg](Captures/review.jpg).
+- `Tools/unity.sh verify` runs all 33 Edit Mode and 9 Play Mode tests, builds the strict arm64 Mac player, plays the 10-frame scripted smoke run + Physics Lab trace check, and assembles [Captures/review.jpg](Captures/review.jpg).
 - `Tools/unity.sh worldqa` runs an automated 16-frame open-world visual QA tour covering the zoomable 8.2 km trail map, all major peaks and bowls, Mid-Mountain Lodge, Cascade Terrain Park, Cedar Crest glades, Silverhorn & Juniper Base Villages, remote backcountry cabins, chairlift corridors, and the high aerial massif overview.
 - `Tools/unity.sh bench <w> <h> <preset> [-backcountryUncapped]` runs a repeatable 6-scenario standalone Metal benchmark across groomed high-speed, dense Spruce Glades, Timberline Cut, rocky West Bowl, Bumps Alley moguls, and sustained descent, reporting avg FPS, 1% low, p50/p95/p99/max ms, CPU/GPU/render-thread/physics ms, draw calls, triangles, memory, GC, and active forest LOD counts.
 - `Tools/unity.sh lodqa <dir>` captures a 6-distance telephoto approach sequence (`215 m → 18 m`) targeting the same conifer to verify zero-pop LOD silhouette, branch, and snow consistency across `LOD2 → LOD1 → LOD0`.
 - `Tools/unity.sh envqa` runs an automated 11-frame Environmental Test Area visual QA capture comparing conifer snow architectures side-by-side, sunlit, backlit and underside canopy inspection, and front/180°-rear/oblique-side 360° watertight rock gallery shots.
 - `Tools/unity.sh scenic` runs an automated 18-frame visual QA tour covering the Main Menu, Mountain Selection topographic map, Settings, First-Person Summit/Carve/Look-Down/Glades, Pause Menu, West Cirque Bowl, Timberline Cut, Ski Touring, On-Foot Bootpacking, and a HUD-free skier sequence through a carve, jump, landing, and orbit.
+- `Tools/unity.sh immersion` records a 33-second, 11-shot 720p gameplay reel with stereo sound using the current build and FFmpeg.
 - `Tools/unity.sh profile` measures real-time Metal frame intervals on Apple Silicon (chase + first-person).
 
 See [verification notes](Documentation/Verification.md) for individual commands and review criteria.

@@ -446,3 +446,36 @@ Researched real-world alpine destinations (Whistler Blackcomb, Big Sky, Jackson 
 *Additional measured configs*:
 - `2560 × 1440 Adaptive` (SSAO ON, `rs=0.71`): **80.2–93.0 fps** across dense glades, Timberline Cut, West Bowl, Bumps Alley, and sustained descent (`p50 10.9–12.5 ms`, `0.0 gc`, `318–369 MB` RAM).
 - `1280 × 720 VSync 60` (`Tools/unity.sh profile`, 1,800 frames): Chase **58.91 fps** (`p50 16.68 ms`, `p95 16.90 ms`), First-Person **58.95 fps** (`p50 16.68 ms`, `p95 16.85 ms`, `p99 17.59 ms`).
+
+## 2026-12-29 · v0.8 — Ski contact and environmental feedback
+
+Started from `c42a2ec`. Used Unity 6000.7.1f1, URP 17.7.0 and the pinned Input System. The iCloud-based import lost package assembly references on its next compile. Verification used local temporary copies of the tracked sources with independent Unity caches. The build outputs and recordings remain untracked.
+
+### What changed
+
+- Added surface response values to the existing visuals asset. Shared the rock-to-ice rule with the snowfield. Retained fixed-step takeoff, landing and obstacle events for presentation. The motor, 120 Hz step, terrain interpolation and collision shape definitions are unchanged.
+- Replaced fixed ski offsets with the animated contacts, bounded partial mesh uploads, per-foot stamps and pressure-dependent marks. Reduced spray opacity after inspecting the West Cirque turn, added near-tip displacement and matched snow accumulation to the surface. Corrected the jump pose's inverted use of interpolation limits and moved touring heel rotation to the toe.
+- Shared gusts across cloud drift, nearby spindrift, boughs, shadows and audio. Added listener-relative stereo direction, short rock reflections, village machinery, clothing and breathing. The second pass softened collision attacks, reduced clothing speckle and deflected flexible vegetation near the skier after a dense glade replay.
+- Added optional goggle shading, snow density, environment and equipment levels, and controller vibration. See the [replay route, references, tuning controls and limitations](Documentation/Immersion.md).
+
+### Tests and measurements
+
+- 33/33 Edit Mode and 9/9 Play Mode passed, including profile ordering, comfort bounds, particle disable, paired tracks, height alignment and a return to the mountain without a connecting ribbon.
+- arm64 Metal player passed deep code-signature verification. Smoke passed 10/10, with zero magenta samples and all 1,200 Physics Lab ticks matching preset B. Reviewed the world (16), scenic (18), environment (11) and vegetation LOD (6) captures.
+- The first 1920 × 1080 Adaptive run on Apple M5 averaged 83.1–134.2 FPS before and 69.5–97.8 FPS after. Scale varied from 0.77–0.85 before and 0.83–0.87 after. Frames over 20 ms rose from 19 to 38 of 1,500. The revised sustained segment averaged 78.1 FPS with a 15.39 ms p95 and no frames over 20 ms in 450. These runs used different internal resolutions and do not establish the isolated cost of the changes.
+- The capped 1280 × 720 profile measured 58.97 FPS chase and 58.06 FPS first person. P95 was 17.25 and 17.38 ms, respectively. 17 and 33 of 900 frames exceeded 20 ms, including an 83.53 ms first-person outlier. This sample lasted about 30 seconds. Long-session thermal stability and hardware rumble remain unverified.
+- Captured v0.7 plus the recording harness, an intermediate pass, and the revised player. Each final reel has 990 frames over 33 seconds and matching 48 kHz stereo audio duration. The 66 sampled motor states across 11 shots matched at log precision. The comparison uses the revised mix. These scripted runs exercise the Input System and standalone scene, without a human comfort study.
+- At 1080p Performance the revised build averaged 105.6–186.1 FPS across the six scenarios. For the fixed-scale comparison below, the unmodified v0.7 player and revised player ran sequentially at 1920 × 1080 Balanced, 0.90 render scale with SSAO. Then the revised player repeated Adaptive. All three runs were uncapped.
+
+| Scenario | Balanced FPS before → after | Balanced p95 ms before → after | Adaptive repeat FPS | Adaptive repeat p95 ms |
+| --- | ---: | ---: | ---: | ---: |
+| Juniper Ridge | 155.0 → 82.4 | 7.65 → 21.73 | 75.6 | 39.48 |
+| Spruce Glades | 59.4 → 107.9 | 62.86 → 12.74 | 129.5 | 12.14 |
+| Timberline Cut | 85.9 → 109.3 | 13.58 → 11.05 | 115.2 | 9.90 |
+| West Cirque | 99.0 → 103.4 | 12.22 → 11.29 | 101.4 | 12.05 |
+| Bumps Alley | 124.5 → 120.3 | 10.29 → 11.59 | 110.4 | 12.08 |
+| Sustained descent | 108.5 → 103.5 | 11.13 → 11.54 | 87.9 | 15.33 |
+
+The first Balanced pair had 39 → 23 frames above 20 ms in 1,500. Adaptive recorded 39 in the repeat, including eight in the sustained segment. The monitor reported 0.0 GC allocations per frame throughout these benchmarks. The opener and glades showed particularly variable stalls. Neither the Adaptive nor the Balanced figures imply a locked frame rate.
+
+Reversing the Balanced run order produced the following v0.7 → v0.8 averages in the same scenario order. Juniper 60.6 → 65.8, Spruce 81.7 → 83.6, Timberline 72.2 → 89.8, West Cirque 86.1 → 76.4, Bumps 77.5 → 75.3 and sustained 88.7 → 85.0 FPS. Frames over 20 ms were 44 → 51 of 1,500. Sustained p95 was 14.24 → 17.05 ms. Both pairs showed a roughly 4–5% reduction in sustained average FPS. The largest opening differences changed direction, so the results do not establish a consistent cause for those stalls.

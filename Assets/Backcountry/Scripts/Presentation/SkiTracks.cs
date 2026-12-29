@@ -3,20 +3,23 @@ using UnityEngine.Rendering;
 
 namespace Backcountry
 {
-    // A bounded ring of independent segments so jumps never bridge gaps in the snow.
-    // Tracks each ski's real world edge position & width with soft recessed snow shading.
+    // Session ring. Only upload new quads, even when retracing an old line.
     sealed class SkiTracks
     {
-        const int Capacity = 260;
+        const int Capacity = 8192;
+        struct Vertex
+        {
+            public Vector3 position, normal;
+            public Color32 tint;
+            public Vector2 uv;
+        }
+
         readonly Mesh mesh;
-        readonly Vector3[] vertices = new Vector3[Capacity * 8];
-        readonly Vector3[] normals = new Vector3[Capacity * 8];
-        readonly Vector2[] uvs = new Vector2[Capacity * 8];
-        readonly Color32[] colors = new Color32[Capacity * 8];
-        readonly Vector3[] lastEdges = new Vector3[4];
-        Vector3 lastPosition;
+        readonly Vertex[] buffer = new Vertex[Capacity * 4];
+        readonly Vertex[] edge = new Vertex[4];
+        readonly Vector3[] previous = new Vector3[2];
+        readonly bool[] connected = new bool[2];
         int cursor;
-        bool connected;
 
         public SkiTracks(Transform parent, Material material)
         {
@@ -25,15 +28,8 @@ namespace Backcountry
             var renderer = obj.GetComponent<MeshRenderer>();
             renderer.sharedMaterial = material;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
-            var triangles = new int[Capacity * 12];
-            for (int i = 0; i < vertices.Length; i++)
-            {
-                colors[i] = new Color32(255, 255, 255, 210);
-                normals[i] = Vector3.up;
-                int vInQuad = i % 4;
-                uvs[i] = new Vector2((vInQuad & 1) == 0 ? 0f : 1f, vInQuad < 2 ? 0f : 1f);
-            }
-            for (int i = 0, j = 0; i < vertices.Length; i += 4)
+            var triangles = new int[Capacity * 6];
+            for (int i = 0, j = 0; i < buffer.Length; i += 4)
             {
                 triangles[j++] = i;
                 triangles[j++] = i + 2;
@@ -44,60 +40,77 @@ namespace Backcountry
             }
             mesh = new Mesh { name = "Tracks" };
             mesh.MarkDynamic();
-            mesh.vertices = vertices;
-            mesh.normals = normals;
-            mesh.uv = uvs;
-            mesh.colors32 = colors;
+            mesh.SetVertexBufferParams(buffer.Length,
+                new VertexAttributeDescriptor(VertexAttribute.Position),
+                new VertexAttributeDescriptor(VertexAttribute.Normal),
+                new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4),
+                new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 2));
+            mesh.SetVertexBufferData(buffer, 0, 0, buffer.Length);
             mesh.triangles = triangles;
+            mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 16000);
             obj.GetComponent<MeshFilter>().sharedMesh = mesh;
         }
 
-        public void Clear()
+        public void Break(bool clear)
         {
-            connected = false;
+            connected[0] = connected[1] = false;
+            if (!clear) return;
             cursor = 0;
-            System.Array.Clear(vertices, 0, vertices.Length);
-            mesh.vertices = vertices;
+            System.Array.Clear(buffer, 0, buffer.Length);
+            mesh.SetVertexBufferData(buffer, 0, 0, buffer.Length);
         }
 
-        public void Trace(Vector3 p, Quaternion rotation, SkiMotor motor, ISnow field)
+        public void Trace(SkierView skier, SkiMotor motor, Snowfield field, SnowFeedback f)
         {
-            if (!motor.Grounded || motor.Mode == TraversalMode.OnFoot)
+            if (!motor.Grounded || f.takeoff) { Break(false); return; }
+            int start = cursor;
+            bool boot = motor.Mode == TraversalMode.OnFoot;
+            for (int i = 0; i < 2; i++)
             {
-                connected = false;
-                return;
+                Vector3 p = skier.Contact(i);
+                if (boot)
+                {
+                    connected[i] = false;
+                    if (i != f.step) continue;
+                }
+                Vector3 from = boot ? p - skier.Forward(i) * .11f : previous[i];
+                if (boot) p += skier.Forward(i) * .18f;
+                float length = Vector3.Distance(from, p);
+                bool link = connected[i] && length < 3 && f.landing == 0;
+                if (link && length < .18f) continue;
+                if (!link && !boot) from = p;
+                int count = link ? Mathf.CeilToInt(length / .34f) : 1;
+                Vector3 across = Vector3.Cross(Vector3.up, link ? p - from : skier.Forward(i)).normalized;
+                if (link && Vector3.Dot(across, edge[i*2+1].position - edge[i*2].position) < 0) across = -across;
+                float pressure = i == 0 ? motor.LeftPressure : 1 - motor.LeftPressure;
+                float spread = Mathf.Clamp01(f.skid + motor.Compression * .78f);
+                float width = boot ? .068f : .061f + f.depth - .018f * Mathf.Abs(motor.Edge) + spread * .19f;
+                float contrast = f.surface == Surface.Ice ? .23f : .47f + f.depth * 8;
+                Color32 tint = new Color(boot ? 0 : 1, spread, 1, Mathf.Clamp01(contrast * (.68f + pressure * .45f + spread * .36f)));
+                for (int n = boot ? 0 : 1; n <= count; n++)
+                {
+                    Vector3 center = Vector3.Lerp(from, p, (float)n / count);
+                    Vector3 normal = field.Normal(center.x, center.z);
+                    for (int j = 0; j < 2; j++)
+                    {
+                        Vector3 v = center + across * (j == 0 ? -width : width);
+                        v.y = field.Height(v.x, v.z) + .009f;
+                        int index = i * 2 + j;
+                        buffer[cursor + j] = edge[index];
+                        edge[index] = new Vertex { position = v, normal = normal, tint = tint, uv = new Vector2(j, n) };
+                        buffer[cursor + j + 2] = edge[index];
+                    }
+                    if (n > 0 && (link || boot)) cursor = (cursor + 4) % buffer.Length;
+                }
+                previous[i] = p;
+                connected[i] = !boot;
             }
-            if (connected && (p - lastPosition).sqrMagnitude < .08f) return;
-
-            Vector3 axis = rotation * Vector3.right;
-            Vector3 up = rotation * Vector3.up;
-            float slipRatio = Mathf.Clamp01(Mathf.Abs(motor.Slip) / 3.8f);
-            float surfaceDepth = motor.Surface == Surface.Powder ? 1.25f : motor.Surface == Surface.Ice ? 0.45f : 0.92f;
-            float width = Mathf.Lerp(.058f, .195f, slipRatio) * (motor.Surface == Surface.Powder ? 1.28f : 1f);
-            byte alpha = (byte)Mathf.Clamp(Mathf.RoundToInt(255f * Mathf.Clamp01((0.58f + 0.42f * slipRatio) * surfaceDepth)), 55, 245);
-            var col = new Color32(255, 255, 255, alpha);
-
-            for (int i = 0; i < 4; i++)
+            if (cursor < start)
             {
-                float offset = (i < 2 ? -.19f : .19f) + (i % 2 == 0 ? -width : width);
-                Vector3 edge = p + axis * offset;
-                edge.y = field.Height(edge.x, edge.z) + .028f;
-                int index = cursor * 8 + i / 2 * 4 + i % 2;
-                vertices[index] = connected ? lastEdges[i] : edge;
-                vertices[index + 2] = edge;
-                normals[index] = up;
-                normals[index + 2] = up;
-                colors[index] = col;
-                colors[index + 2] = col;
-                lastEdges[i] = edge;
+                mesh.SetVertexBufferData(buffer, start, start, buffer.Length - start);
+                start = 0;
             }
-            connected = true;
-            lastPosition = p;
-            cursor = (cursor + 1) % Capacity;
-            mesh.vertices = vertices;
-            mesh.normals = normals;
-            mesh.colors32 = colors;
-            mesh.RecalculateBounds();
+            if (cursor > start) mesh.SetVertexBufferData(buffer, start, start, cursor - start);
         }
     }
 }
