@@ -18,6 +18,12 @@ namespace Backcountry
         bool landed;
         readonly bool film = Array.IndexOf(Environment.GetCommandLineArgs(), "-movementFilm") >= 0;
         bool failed;
+        readonly int lensIndex = -1;
+        readonly bool povFilm;
+        BinaryWriter filmAudio;
+        float[] audioFrame;
+        byte[] pcm;
+        SkiSound filmSound;
 
         public static RunCapture FromArguments(SkiRun run)
         {
@@ -36,6 +42,9 @@ namespace Backcountry
             // Keep the virtual replay devices enabled if the player loses focus during capture.
             InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
             var args = Environment.GetCommandLineArgs();
+            int li = Array.IndexOf(args, "-backcountryLens");
+            if (li >= 0 && li + 1 < args.Length && int.TryParse(args[li + 1], out int index))
+                lensIndex = index;
             benchPreset = -1;
             int pi = Array.IndexOf(args, "-backcountryPreset");
             if (pi >= 0 && pi + 1 < args.Length) int.TryParse(args[pi + 1], out benchPreset);
@@ -61,6 +70,7 @@ namespace Backcountry
                 benchMode = true;
             else
             {
+                povFilm = Array.IndexOf(args, "-firstPersonFilm") >= 0;
                 ScenicMode = Array.IndexOf(args, "-backcountryScenic") >= 0;
                 envQaMode = Array.IndexOf(args, "-backcountryEnvQA") >= 0;
                 lodQaMode = Array.IndexOf(args, "-backcountryLodQA") >= 0;
@@ -679,7 +689,16 @@ namespace Backcountry
 
         public void LateTick()
         {
-            if (perfBenchMode) PerfBenchLateTick();
+            if (povFilm && frame <= 1080)
+            {
+                filmSound.RenderStereo(audioFrame);
+                Buffer.BlockCopy(audioFrame, 0, pcm, 0, pcm.Length);
+                filmAudio.Write(pcm);
+                ScreenCapture.CaptureScreenshot(Path.Combine(Folder, $"pov-{frame:D4}.png"));
+                if (frame % 15 == 0)
+                    Debug.Log($"POV {frame} {run.Motor.Position} {run.Motor.Speed:F2} m/s {run.Motor.Mode} {run.Motor.Surface} grounded={run.Motor.Grounded} switch={run.Motor.Switch}");
+            }
+            else if (perfBenchMode) PerfBenchLateTick();
             else if (enduranceMode) EnduranceLateTick();
             else if (goldRunMode) GoldRunLateTick();
         }
@@ -1025,6 +1044,48 @@ namespace Backcountry
             }
         }
 
+        // Six continuous POV shots at 30 Hz. Render the game's stereo mix on the same clock as the PNGs.
+        void FilmInput()
+        {
+            if (frame == 1)
+            {
+                filmAudio = new BinaryWriter(File.Create(Path.Combine(Folder, "mix.f32")));
+                audioFrame = new float[2 * 48000 / 30];
+                pcm = new byte[audioFrame.Length * sizeof(float)];
+                filmSound = run.GetComponent<SkiSound>();
+                run.Settings.hideHud = true;
+                run.StartScriptedFreeSki(6, true, DriveGoldRun);
+            }
+            if (frame == 181) run.StartScriptedFreeSki(0, true, m => {
+                int t = run.TotalFixedSteps;
+                return new SkiInput { Tuck = t < 560 ? 1 : 0, Turn = t >= 360 && t < 396 ? -1 : 0,
+                    Brake = t >= 560 ? 1 : 0 };
+            });
+            if (frame == 421) run.StartScriptedFreeSki(0, true, m => {
+                int t = run.TotalFixedSteps;
+                return new SkiInput { Tuck = 1, Technical = t >= 560 && t < 684, Jump = t == 628,
+                    Grab = t >= 628 && t < 684, Turn = t >= 628 && t < 684 ? 1 : 0 };
+            });
+            if (frame == 661) run.StartScriptedFreeSki(1, true, m => new SkiInput { Tuck = 1, Turn = run.TotalFixedSteps > 380 ? .55f : 0 });
+            if (frame == 811) run.StartScriptedFreeSki(4, true, m => new SkiInput { Tuck = 1 });
+            if (frame == 931)
+            {
+                run.StartScriptedFreeSki(5, true, m => new SkiInput { Tuck = run.TotalFixedSteps > 120 ? 1 : 0 });
+                run.Motor.SetMode(TraversalMode.SkiTouring);
+            }
+            var mouse = new MouseState();
+            if (frame >= 24 && frame < 68)
+                { mouse = mouse.WithButton(MouseButton.Right); mouse.delta = new Vector2(frame < 52 ? 10 : 0, 0); }
+            if (frame >= 241 && frame < 304 || frame >= 982 && frame < 1060)
+                { mouse = mouse.WithButton(MouseButton.Right); mouse.delta = new Vector2(0, -8); }
+            InputSystem.QueueStateEvent(Pointer, mouse);
+            if (frame == 1081)
+            {
+                filmAudio.Dispose();
+                Application.Quit(0);
+            }
+        }
+
         void ScenicTour()
         {
             // Autonomous v0.4 visual QA tour covering Main Menu, Mountain Selection, Settings,
@@ -1181,6 +1242,7 @@ namespace Backcountry
         public void Tick()
         {
             frame++;
+            if (frame == 1 && lensIndex >= 0) run.Settings.SelectLens(lensIndex);
             if (times != null)
             {
                 Profile();
@@ -1193,6 +1255,11 @@ namespace Backcountry
             }
             if (perfBenchMode || enduranceMode || goldRunMode)
             {
+                return;
+            }
+            if (povFilm)
+            {
+                FilmInput();
                 return;
             }
             if (ScenicMode)

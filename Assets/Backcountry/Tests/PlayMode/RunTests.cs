@@ -131,6 +131,65 @@ namespace Backcountry.Tests
         }
 
         [UnityTest]
+        public IEnumerator FisheyeIsLimitedToTheFirstPersonCamera()
+        {
+            var volume = Object.FindAnyObjectByType<UnityEngine.Rendering.Volume>();
+            Assert.IsTrue(volume.sharedProfile.TryGet<UnityEngine.Rendering.Universal.LensDistortion>(out var curve));
+#if UNITY_EDITOR
+            // URP strips distortion from the player if every source profile has zero intensity.
+            var variants = UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.Rendering.VolumeProfile>(
+                "Assets/Backcountry/Editor/FirstPersonLensVariants.asset");
+            Assert.IsTrue(variants.TryGet<UnityEngine.Rendering.Universal.LensDistortion>(out var lens) && lens.IsActive());
+#endif
+            run.Settings.SelectLens(2);
+            run.ApplyPerspective(true);
+            Press(GamepadButton.Select);
+            yield return null;
+            Assert.AreEqual(3, run.Settings.LensIndex);
+            run.ApplyPerspective(true);
+            yield return null;
+            yield return null;
+            Assert.AreEqual(114f, run.chase.fieldOfView, .01f);
+            Assert.Greater(curve.intensity.value, .5f);
+            Assert.Greater(curve.scale.value, 1f);
+            run.ApplyPerspective(false);
+            yield return null;
+            Assert.Zero(curve.intensity.value);
+            Assert.AreEqual(1f, curve.scale.value);
+            Assert.Less(run.chase.fieldOfView, 75f);
+        }
+
+        [UnityTest]
+        public IEnumerator LookDownKeepsBootsOnSkisAndFreeLookIndependent()
+        {
+            run.EnterFreeSki(0);
+            run.Settings.dynamicFov = false;
+            run.Settings.cameraBank = 0;
+            var rig = run.transform.Find("Skier");
+            var left = rig.Find("Ski_L");
+            var right = rig.Find("Ski_R");
+            var bones = rig.GetComponentsInChildren<Transform>();
+            InputSystem.QueueStateEvent(pad, new GamepadState { rightStick = Vector2.down });
+            yield return new WaitForSeconds(.85f);
+            Assert.AreEqual(SkiRun.Phase.Ready, run.State);
+            Assert.Less(run.chase.transform.forward.y, -.93f);
+            Assert.AreEqual(run.Settings.baseFov, run.chase.fieldOfView, .01f);
+            foreach (var ski in new[] { left, right })
+            {
+                var foot = System.Array.Find(bones, t => t.name == "Foot_" + ski.name[^1]);
+                Assert.Less(Vector3.Distance(foot.position, ski.TransformPoint(0f, .143f, -.01f)), .012f);
+                var tip = run.chase.WorldToViewportPoint(ski.TransformPoint(0, .09f, .98f));
+                Assert.That(tip.y, Is.InRange(0f, 1f));
+                Assert.Greater(tip.z, 0);
+                Assert.That(ski.position.y - run.MainSnow.Height(ski.position.x, ski.position.z), Is.InRange(-.01f, .01f));
+            }
+            InputSystem.QueueStateEvent(pad, new GamepadState { rightStick = Vector2.right });
+            yield return new WaitForSeconds(.42f);
+            Assert.Greater(run.CompassHeading, 25f);
+            Assert.AreEqual(0f, run.Motor.Heading, .01f);
+        }
+
+        [UnityTest]
         public IEnumerator SeededTrunkStopsRun()
         {
             run.Motor.Reset(-103.6993f, -30.5595f);

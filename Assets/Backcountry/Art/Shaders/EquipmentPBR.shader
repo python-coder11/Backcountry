@@ -2,6 +2,7 @@ Shader "Backcountry/EquipmentPBR"
 {
     Properties
     {
+        [PerRendererData] _SkiFlex ("Ski flex", Float) = 0
         _ShellDetail ("Outerwear detail", 2D) = "gray" {}
         _FabricNoise ("Micro Weave Normal", 2D) = "bump" {}
     }
@@ -13,6 +14,7 @@ Shader "Backcountry/EquipmentPBR"
             Tags { "LightMode"="UniversalForward" }
             HLSLPROGRAM
             #pragma vertex Vert
+            #include "SkiFlex.hlsl"
             #pragma fragment Frag
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW
@@ -45,7 +47,7 @@ Shader "Backcountry/EquipmentPBR"
             Pixel Vert(Vertex v)
             {
                 Pixel o;
-                o.world = TransformObjectToWorld(v.pos.xyz);
+                o.world = TransformObjectToWorld(FlexSki(v.pos.xyz));
                 o.pos = TransformWorldToHClip(o.world);
                 o.normal = TransformObjectToWorldNormal(v.normal);
                 o.uv = v.uv;
@@ -141,13 +143,14 @@ Shader "Backcountry/EquipmentPBR"
             ColorMask 0
             HLSLPROGRAM
             #pragma vertex Vert
+            #include "SkiFlex.hlsl"
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
             float3 _LightDirection;
             float4 Vert(float4 position : POSITION, float3 normal : NORMAL) : SV_POSITION
             {
-                float3 world = TransformObjectToWorld(position.xyz);
+                float3 world = TransformObjectToWorld(FlexSki(position.xyz));
                 return TransformWorldToHClip(ApplyShadowBias(world, TransformObjectToWorldNormal(normal), _LightDirection));
             }
             half4 Frag() : SV_Target { return 0; }

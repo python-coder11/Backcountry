@@ -531,3 +531,40 @@ Archived the pre-reconstruction terrain baseline (`Logs/TerrainBefore/`) and ver
   3. First visual review caught minor bare-rock cut-bank strips on diagonal lower trails (`world-16`), slight summit fracture teeth, and `goldrun` firing the legacy smoke tick concurrently → widened subalpine snowbank shoulder protection, added 3 post-fracture talus passes, and isolated `goldrun` + `05_Summit_To_Mid_Descent` steering down Upper Juniper Express.
 - **Gold-Standard live first-person descent (`Tools/unity.sh goldrun 1920 1080 4`)**: **5.5 min (`330.0 s`)** continuous skiing (`4,986 m`, `1,577 m` vertical drop, `19.1°` avg slope, only **`5.7%` `< 10°`**, `26.2%` `> 25°`), locked **`59.8 FPS`** (`1% low 52.4 FPS`, `p95 17.25 ms`, `p99 17.80 ms`, `max 23.64 ms`, **`0` frames `> 25 ms`, `0` `> 33 ms`** across ~19,800 frames).
 - **Verification & performance preservation**: `39/39` Edit Mode tests, `8/8` Play Mode tests, signed arm64 Metal build, `10/10` Smoke (`0` magenta), `1,200/1,200` Physics Lab replay, `20/20` WorldQA, `18/18` Scenic, `11/11` EnvQA, `6/6` LodQA, and matched `perfbench` at 1080p 60 Hz (**Performance** `59.8–59.9 FPS`, `0 >25 ms`; **Adaptive** `59.8 FPS`, `0 >25 ms`, `rs = 0.96, ao = 1`) all passed.
+
+## 2026-12-29 · Q4 first-person skiing and action-camera lenses
+
+### Changes
+
+- Tied the eye, boot IK, grips, per-ski terrain samples, tracks, spray and stereo contact mix to the same interpolated skier. The 120 Hz motor, terrain, collision field, streamers and map are unchanged. [Design and reference notes](Documentation/FirstPerson.md) cover the original gaps, equipment dimensions and limitations.
+- Rebuilt the boot and binding interface, jacket continuity, shovel and tail sections, steel edges and worn topsheets in the existing Blender generator. Both perspectives share the rig. A vertex function flexes each ski in the main and shadow passes.
+- Added four [first-person lenses](Documentation/FirstPersonLenses.jpg), independent field of view and curvature, separate bank and movement controls, stabilized tricks, optional amber tint and controller feedback. Wide is the new default. Existing saves keep their FOV. V and gamepad Select cycle lenses.
+- Replayed the same six scripted shots on the pre-change player with recording instrumentation and the rebuilt skier in Wide and Fisheye. Fixed exposed gaps above the legs on downward looks, excessive shoulder occlusion on switch landings, faint foreground grains and pole sounds disconnected from plants. The 36 s, 30 fps 720p recordings include synchronized stereo game audio. All 72 half-second telemetry lines matched, including position, speed, surface, grounded state and switch. Capture uses a fixed frame clock.
+- The first standalone lens check caught a missing URP shader variant. An editor-only profile now retains distortion and a Play Mode assertion checks that the profile is active. A clean build compiled 72 additional Metal UberPost fragment variants. Compared the same 114° view with and without the effect to verify edge curvature independently of FOV.
+
+### Verification
+
+- Unity 6000.7.1f1, URP 17.7.0, Apple M5 Metal. Passed 41/41 Edit Mode and 10/10 Play Mode tests, arm64 signature verification, 10 smoke frames with no magenta samples, 1,200 replay ticks, 20 WorldQA frames and four 18-frame scenic runs. The Fisheye and Ultra Wide look-down and glade shots were checked along with the normal forward view.
+- Local movies in `Captures/Q4` are `before.mp4`, `after.mp4` (Wide) and `fisheye.mp4`. Each contains 1,080 H.264 frames and 48 kHz stereo AAC audio. The Wide mix peaked at 0.232 linear and rose from about −36 dBFS in flight to −29 dBFS at touchdown. The after take preceded the lens selector. The Fisheye take used the clean player. Generated recordings and raw logs stay outside Git.
+- Subjective comfort, sense of speed and physical controller feedback still need a human playtest. Hard terrain breaks can clip the ski tips. A shoulder can enter the view on wide side glances and during switch.
+
+### Standalone performance
+
+Apple M5, 1920 × 1080, Adaptive, 60 Hz target on a 120 Hz display. All timings below use real frame intervals. The camera setting was Wide on the Q4 builds.
+
+- The 330 s Mount Juniper run covered 4,986 m with 1,577 m of descent, ending after the Lower Timber Gorge shot at the time limit. The archived v0.9 run on the same route averaged 59.8 FPS with a 52.4 FPS 1% low. Q4 measured **56.7 FPS with an 18.9 FPS 1% low**. Median frame time was 16.71 ms, p95 was 24.16 ms, p99 was 36.58 ms, and the worst frame took 317.15 ms. There were 795 frames over 25 ms versus zero previously. Mean GPU time rose from 8.1 to 15.1 ms and p95 active CPU time from 2.23 to 3.77 ms. Peak memory was 419 MB versus 425 MB and generation-zero collections were 23 versus 24. This is a frame-pacing regression.
+- Two development runs varied. Glacier Cirque hit 996.06 ms on the first pass and 34.02 ms on the second. Ridge averaged 58.13 FPS on the second pass. No cause for the near-second stall was established.
+- The first clean-build six-route run began immediately after encoding the last movie. Ridge averaged 47.34 FPS, Spruce Glades 53.55, Glacier Cirque 59.76, Bumps Alley 55.51, Summit to mid 57.43 and chase 59.20. Of 6,215 frames, 497 exceeded 25 ms and 237 exceeded 33 ms. GPU time averaged 21.79 ms on Ridge and 23.14 ms in Spruce Glades. Pose p95 ranged from 0.17 to 0.27 ms. Adaptive dropped render scale to 0.70. The longest frame took 420.39 ms on Summit to mid.
+
+The table compares the pre-change baseline with the same clean build after a 90 s idle interval. Both used the existing six-route benchmark. The two runs sampled 6,766 and 6,431 frames respectively.
+
+| Route | FPS | 1% low | p95 ms | Longest ms | Frames over 25 ms | Pose p95 ms | GPU mean ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Ridge, first person | 59.81 → 57.81 | 50.24 → 26.18 | 17.53 → 19.07 | 22.99 → 107.38 | 0 → 57 | 0.28 → 0.24 | 7.32 → 20.89 |
+| Spruce Glades | 59.82 → 58.05 | 50.68 → 24.19 | 17.43 → 17.87 | 23.40 → 83.72 | 0 → 20 | 0.24 → 0.21 | 7.24 → 22.00 |
+| Glacier Cirque | 59.82 → 59.46 | 51.44 → 38.66 | 17.16 → 17.43 | 23.07 → 33.03 | 0 → 5 | 0.34 → 0.25 | 7.00 → 12.28 |
+| Bumps Alley | 59.85 → 48.56 | 52.15 → 9.53 | 17.51 → 34.43 | 22.74 → 165.16 | 0 → 106 | 0.37 → 0.30 | 7.22 → 27.40 |
+| Summit to mid | 59.79 → 56.44 | 50.56 → 22.83 | 17.63 → 25.89 | 22.98 → 51.43 | 0 → 71 | 0.48 → 0.24 | 6.94 → 12.65 |
+| Ridge, chase | 59.86 → 56.87 | 53.06 → 22.82 | 17.10 → 24.38 | 21.39 → 53.95 | 0 → 38 | 0.28 → 0.24 | 7.02 → 10.30 |
+
+The repeat still had 297 frames over 25 ms and 130 over 33 ms. Worst-case pose p95 stayed at 0.30 ms, peak memory went from 416.4 to 418.4 MB and both runs counted nine generation-zero collections. Mean draws across routes rose from 378 to 387. GPU timings rose across all six routes, with the worst result moving to Bumps Alley. Adaptive reached 0.70 scale again. The changing workload and automatic quality reductions prevent attributing these timings to a single effect. Maintaining the earlier sustained cadence remains open. The curved presets received visual checks, without an isolated timing run.

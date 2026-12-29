@@ -2,6 +2,7 @@ using System.Diagnostics;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace Backcountry
 {
@@ -109,6 +110,12 @@ namespace Backcountry
         SnowSpray spray;
         AlpineAtmosphere atmosphere;
         SkiSound sound;
+        float landing, vibration;
+        Gamepad vibratingPad;
+        ColorAdjustments lens;
+        Color clearLens;
+        LensDistortion distortion;
+        float appliedCurvature = -1f;
         ChaseCamera view;
         RunHud hud;
         MenuSystem menu;
@@ -138,6 +145,11 @@ namespace Backcountry
             Quality = new GraphicsQuality(visuals, Settings);
             Perf = new PerformanceMonitor();
             sceneVolume = Object.FindAnyObjectByType<Volume>();
+            if (sceneVolume && sceneVolume.sharedProfile)
+            {
+                if (sceneVolume.sharedProfile.TryGet(out lens)) clearLens = lens.colorFilter.value;
+                sceneVolume.sharedProfile.TryGet(out distortion);
+            }
             Quality.BindScene(chase, sceneVolume, applyResolution: !IsAutomated, automated: IsAutomated);
             if (IsAutomated)
             {
@@ -182,7 +194,44 @@ namespace Backcountry
         }
 
         void OnEnable() => actions.Enable();
-        void OnDisable() => actions.Disable();
+        void OnDisable()
+        {
+            actions.Disable();
+            StopVibration();
+            SetLens(0f, false);
+        }
+
+        void SetLens(float curvature, bool amber)
+        {
+            if (lens) lens.colorFilter.value = amber ? clearLens * new Color(1f, .965f, .885f) : clearLens;
+            if (!distortion || appliedCurvature == curvature) return;
+            appliedCurvature = curvature;
+            float strength = .63f * curvature;
+            distortion.intensity.value = strength;
+            // Invert URP 17.7 DistortUV at the diagonal corner to avoid stretched borders.
+            float theta = Mathf.Deg2Rad * Mathf.Max(1.6f, 160f * strength);
+            float corner = Mathf.Atan(1.414214f * Mathf.Tan(.5f * theta));
+            distortion.scale.value = strength == 0f ? 1f : theta / (1.414214f * corner);
+        }
+
+        void StopVibration()
+        {
+            if (vibratingPad != null && vibratingPad.added) vibratingPad.ResetHaptics();
+            vibratingPad = null;
+            vibration = 0f;
+        }
+
+        void UpdateVibration()
+        {
+            var pad = Gamepad.current;
+            if (vibratingPad != null && (pad != vibratingPad || !Settings.controllerVibration ||
+                State != Phase.Skiing || Time.unscaledTime >= vibration)) StopVibration();
+            if (IsAutomated || pad == null || !Settings.controllerVibration || State != Phase.Skiing) return;
+            if (landing < .13f) return;
+            vibratingPad = pad;
+            pad.SetMotorSpeeds(.50f * landing, .27f * landing);
+            vibration = Time.unscaledTime + .06f + .09f * landing;
+        }
 
         public void ApplyAudioSettings()
         {
@@ -424,6 +473,11 @@ namespace Backcountry
                 else Lab.StartRecording(CourseName);
             }
             if (actions["View"].WasPressedThisFrame()) ApplyPerspective(!FirstPerson);
+            if (FirstPerson && actions["CycleLens"].WasPressedThisFrame())
+            {
+                Settings.SelectLens((Settings.LensIndex + 1) % GameSettings.Lenses.Length);
+                Settings.SaveAsync(IsAutomated);
+            }
             if (actions["Diagnostics"].WasPressedThisFrame()) Diagnostics = !Diagnostics;
 
             var kb = Keys;
@@ -526,6 +580,7 @@ namespace Backcountry
             }
             else if (!IsAutomated && State == Phase.Skiing)
             {
+                StopVibration();
                 State = Phase.Paused;
                 menu.Open(MenuScreen.Pause, MenuScreen.None);
                 jumpWindow = 0;
@@ -563,6 +618,9 @@ namespace Backcountry
 
             Vector3 beforePos = Motor.Position;
             Motor.Step(input, Time.fixedDeltaTime);
+            // A single render can span several steps. Latch touchdown before Impact clears.
+            if (!prevPose.Grounded && Motor.Grounded)
+                landing = Mathf.Max(landing, Mathf.Clamp01(Motor.Impact / 7f));
             currPose = SkierPoseState.Capture(Motor);
             frameFixedSteps++;
             TotalFixedSteps++;
@@ -597,6 +655,7 @@ namespace Backcountry
                 if (Motor.LastObstacleContact.Hit)
                 {
                     var hit = Motor.LastObstacleContact;
+                    landing = Mathf.Max(landing, Mathf.Clamp01(hit.ImpactSpeed * hit.ImpactCos / 14f));
                     sound?.TriggerObstacleImpact(hit.Kind, hit.ImpactSpeed, hit.ImpactCos);
                 }
 
@@ -638,9 +697,17 @@ namespace Backcountry
             long t0 = Stopwatch.GetTimestamp();
             double poseCamMs = 0.0, forestRenderMs = 0.0;
 
+            if (snap || State != Phase.Skiing) landing = 0f;
+            UpdateVibration();
+            bool throughGoggles = FirstPerson && State != Phase.Menu && !EnvCameraOverride;
+            float curvature = throughGoggles ? Settings.lensCurvature : 0f;
+            // Blend zoom and distortion together so a lens switch never kicks the view in opposite directions.
+            if (throughGoggles && !snap && appliedCurvature >= 0f && Mathf.Abs(appliedCurvature - curvature) > .001f)
+                curvature = Mathf.Lerp(appliedCurvature, curvature, ChaseCamera.LensBlend(Time.deltaTime));
+            SetLens(curvature, throughGoggles && Settings.goggleTint);
             if (State == Phase.Menu)
             {
-                sound.Drive(null, false, 0.35f);
+                sound.Drive(default, false, .35f, null, null, 0f, 0f);
                 view.FollowMenu(mountain.Snow, Time.unscaledTime);
                 poseCamMs = (Stopwatch.GetTimestamp() - t0) * TicksToMs;
                 mountain?.UpdateStreaming(chase.transform.position, Vector3.zero, shadowDist, lodBias, terrainBudget, cellBudget);
@@ -662,9 +729,6 @@ namespace Backcountry
 
                 t0 = Stopwatch.GetTimestamp();
                 float canopy = mountain != null ? mountain.CanopyDensityAt(p) : 0f;
-                sound.Drive(Motor, State == Phase.Skiing, canopy);
-                if (State == Phase.Skiing) spray.Update(Motor, p, Time.deltaTime);
-                tracks.Trace(p, interp.Rotation, Motor, mountain.Snow);
                 skier.Pose(in interp, mountain.Snow, snap ? 1f : Time.deltaTime);
 
                 bool drag = !MenuOpen && actions["Drag"].IsPressed();
@@ -681,6 +745,15 @@ namespace Backcountry
                         delta, drag || stick != Vector2.zero, MenuOpen ? 0f : actions["Zoom"].ReadValue<float>(),
                         Settings, sceneVolume);
                 }
+                sound.Drive(in interp, State == Phase.Skiing, canopy, skier.Contacts, chase.transform, landing, skier.PoleStrike);
+                if (State == Phase.Skiing)
+                {
+                    spray.Update(in interp, skier.Contacts, landing, Settings.particleDensity, Time.deltaTime);
+                    tracks.Trace(in interp, skier.Contacts, mountain.Snow);
+                }
+                if (FirstPerson && (State == Phase.Skiing || State == Phase.Ready))
+                    spray.Breath(chase, interp.Speed, Time.deltaTime);
+                landing = 0f;
                 poseCamMs = (Stopwatch.GetTimestamp() - t0) * TicksToMs;
 
                 t0 = Stopwatch.GetTimestamp();

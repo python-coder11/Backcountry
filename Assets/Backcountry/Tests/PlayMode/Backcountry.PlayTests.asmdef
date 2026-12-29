@@ -1,5 +1,5 @@
 {
   "name": "Backcountry.PlayTests",
-  "references": ["Backcountry", "Unity.InputSystem"],
+  "references": ["Backcountry", "Unity.InputSystem", "Unity.RenderPipelines.Core.Runtime", "Unity.RenderPipelines.Universal.Runtime"],
   "optionalUnityReferences": ["TestAssemblies"]
 }

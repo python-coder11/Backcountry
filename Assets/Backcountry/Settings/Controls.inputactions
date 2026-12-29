@@ -86,6 +86,12 @@
           "expectedControlType": "Button"
         },
         {
+          "name": "CycleLens",
+          "id": "b947b566-fa65-448d-8956-57761ef1601a",
+          "type": "Button",
+          "expectedControlType": "Button"
+        },
+        {
           "name": "View",
           "id": "757c98a5-afc5-44c7-a0c6-b1b85684472e",
           "type": "Button",
@@ -308,6 +314,16 @@
           "id": "0b0797e0-1f5e-413f-9fdc-375642e0fc4a",
           "action": "Diagnostics",
           "path": "<Gamepad>/dpad/up"
+        },
+        {
+          "id": "c230e65d-649a-41e5-baae-5c7b52888351",
+          "action": "CycleLens",
+          "path": "<Keyboard>/v"
+        },
+        {
+          "id": "67d0fed6-ed8c-45b8-a3f6-58758ff30025",
+          "action": "CycleLens",
+          "path": "<Gamepad>/select"
         },
         {
           "id": "76f1bc07-6931-438b-80ec-47c074c23b8e",

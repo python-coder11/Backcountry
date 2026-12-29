@@ -236,6 +236,8 @@ Shader "Backcountry/SnowTerrain"
                 half3 snowAlbedo = lerp(powderAlbedo, groomedAlbedo, groomedW * 0.78);
                 snowAlbedo = lerp(snowAlbedo, iceAlbedo, iceW);
                 snowAlbedo *= (0.92 + 0.12 * variation);
+                // Preserve near-field parallax in flat light with the existing world-space samples.
+                snowAlbedo *= 1.0 + (snowTex - .55) * .22 * (1.0 - smoothstep(4.0, 22.0, dist));
                 snowAlbedo *= lerp(half3(1.0, 1.0, 1.0), half3(0.94, 0.97, 1.03), steepShade * 0.55);
 
                 // Broken canopy shadows tie the low-detail crowns to the snow below.

@@ -52,6 +52,10 @@ Shader "Backcountry/SnowSpray"
                 half cloudNoise = BackcountryFbm(p.uv * 4.8 + p.world.xz * 1.4);
                 half alpha = puff * (0.42 + 0.58 * cloudNoise) * p.color.a * 0.58;
 
+                // Resolve shaded fragments of the ski plume against bright snow at arm's length.
+                half closeGrain = (1.0 - smoothstep(.48, .82, p.color.r)) * saturate(3.0 - distance(p.world, _WorldSpaceCameraPos));
+                alpha = lerp(alpha, smoothstep(.42, .08, r2) * p.color.a, closeGrain);
+
                 float3 viewDir = normalize(p.world - _WorldSpaceCameraPos);
                 Light sun = GetMainLight(TransformWorldToShadowCoord(p.world));
                 half3 L = normalize(sun.direction);

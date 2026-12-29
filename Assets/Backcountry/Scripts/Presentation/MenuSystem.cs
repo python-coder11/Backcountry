@@ -582,9 +582,17 @@ namespace Backcountry
             else if (settingsTab == 1) // CAMERA
             {
                 CycleRow("Primary Perspective", s.defaultFirstPerson ? "First-Person" : "Third-Person", _ => { s.defaultFirstPerson = !s.defaultFirstPerson; run.ApplyPerspective(s.defaultFirstPerson); });
-                SliderRow(10, "Field of View", ref s.baseFov, 64f, 92f, "F0", 1f, "°");
+                int lens = s.LensIndex;
+                int count = GameSettings.Lenses.Length;
+                CycleRow("First-Person Lens (V / Select)", lens < 0 ? "Custom" : GameSettings.Lenses[lens].name,
+                    d => s.SelectLens(lens < 0 ? (d > 0 ? 0 : count - 1) : (lens + d + count) % count));
+                SliderRow(10, "Vertical Field of View", ref s.baseFov, 64f, 120f, "F0", 1f, "°");
+                SliderRow(13, "Lens Curvature", ref s.lensCurvature, 0f, 1f, "F0", 100f, "%");
                 CycleRow("Dynamic Speed FOV", s.dynamicFov ? "On" : "Off", _ => { s.dynamicFov = !s.dynamicFov; });
-                SliderRow(11, "Camera Movement & Banking", ref s.cameraMovement, 0f, 1f, "F0", 100f, "%");
+                SliderRow(11, "Camera Movement", ref s.cameraMovement, 0f, 1f, "F0", 100f, "%");
+                SliderRow(12, "Turn Banking", ref s.cameraBank, 0f, 1f, "F0", 100f, "%");
+                CycleRow("Trick Camera", s.stabilizeTricks ? "Stabilized" : "Follow spin", _ => s.stabilizeTricks = !s.stabilizeTricks);
+                CycleRow("Goggle Tint", s.goggleTint ? "Amber" : "Clear", _ => s.goggleTint = !s.goggleTint);
                 CycleRow("Hide Gameplay HUD (H)", s.hideHud ? "Hidden" : "Visible", _ => { s.hideHud = !s.hideHud; });
             }
             else if (settingsTab == 2) // AUDIO
@@ -599,6 +607,7 @@ namespace Backcountry
                 SliderRow(31, "Free-Look Sensitivity", ref s.lookSensitivity, 0.4f, 2.0f, "F2");
                 CycleRow("Invert Vertical Look", s.invertLookY ? "Inverted" : "Normal", _ => { s.invertLookY = !s.invertLookY; });
 
+                CycleRow("Controller Vibration", s.controllerVibration ? "On" : "Off", _ => s.controllerVibration = !s.controllerVibration);
                 CycleRow("Landing tolerance", s.assistLandings ? "Assisted" : "Manual", _ => s.assistLandings = !s.assistLandings);
                 CycleRow("Pivot / Grab", s.swapTrickButtons ? "Q / Shift   RB / LB" : "Shift / Q   LB / RB", _ => s.swapTrickButtons = !s.swapTrickButtons);
                 string pivot = s.swapTrickButtons ? "Q / RB" : "Shift / LB";

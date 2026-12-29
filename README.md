@@ -12,7 +12,9 @@ Press **M → Back Valleys**. Start at **Glacier Backside** to ski northwest beh
 
 ![High aerial overview of the 8.2 × 8.2 km Juniper–Cascade Alpine Range](Documentation/WorldAerialMassif.png)
 
-![First-person carving on Juniper Ridge in the native Mac Metal player](Documentation/FirstPersonCarve.png)
+![First-person drop from Mount Juniper in the native Mac Metal player](Documentation/FirstPersonCarve.png)
+
+[First-person camera and equipment](Documentation/FirstPerson.md) use a stabilized action-camera view. Press **V** or gamepad **Select** in first person to cycle [Standard, Wide, Ultra Wide and Fisheye](Documentation/FirstPersonLenses.jpg). Choose **Settings → Camera** to fine-tune field of view and curvature separately, adjust banking, stabilize tricks or add an amber tint. New players start on **Wide**. Existing saves keep their FOV. **Settings → Controls** includes controller vibration.
 
 The skier uses one pose in both views. Press **H** for a clear view, hold **W** to tuck, and steer with **A** or **D**. Drag down with the right mouse button to see the gloves and ski edges. Press **C** and scroll in for a closer look at the skier.
 
@@ -45,6 +47,7 @@ For Play Mode, add the repository root in Unity Hub, open [JuniperRidge.unity](A
 | C | Right stick click | Switch between **First-Person** (primary) and **Third-Person** |
 | H | — | Toggle Hide Gameplay HUD |
 | M | — | Open interactive zoomable/pannable 8.2 km Mountain Selection & Ski Trail Map (21 drop zones) |
+| V | Select / View | Cycle first-person lenses |
 | Right drag | Right stick | Free-look (including glancing down at skis & boots). Release to recenter |
 | Scroll | — | Change third-person chase distance |
 | Esc | Start | Open Pause Menu (Resume, Respawn, Mountain Selection, Settings, Main Menu, Quit) |
@@ -84,7 +87,8 @@ Press **T** to enter the test area, **]** to select Moderate, and **F2** to open
 
 Close the project in the editor before using batch mode. With a logged-in graphical Mac session:
 
-- `Tools/unity.sh verify` runs all 39 Edit Mode and 8 Play Mode tests, builds the strict arm64 Mac player, plays the 10-frame scripted smoke run + Physics Lab trace check, and assembles [Captures/review.jpg](Captures/review.jpg).
+- `Tools/unity.sh verify` runs all 41 Edit Mode and 10 Play Mode tests, builds the strict arm64 Mac player, plays the 10-frame scripted smoke run + Physics Lab trace check, and assembles [Captures/review.jpg](Captures/review.jpg).
+- `Tools/unity.sh pov` records a 36-second, six-shot first-person run with stereo game audio to `Captures/FirstPerson.mp4` using FFmpeg. See the [shot list and review guide](Documentation/FirstPerson.md#review-the-recordings).
 - `Tools/unity.sh goldrun [w] [h] [preset]` runs the permanent 3–5+ minute Gold-Standard first-person benchmark descent from Mount Juniper Summit (`3,637 m`) down Upper Juniper Express, Juniper Boulevard, Juniper Junction, and Cascade Gorge toward Juniper Base (`1,758 m`), saving chronological screenshots under `Captures/GoldRun/` alongside slope distribution and frame-pacing metrics.
 - `Tools/unity.sh perfbench <w> <h> <preset> [-backcountryUncapped] [-backcountrySaveFrames]` runs the permanent 6-route matched FreeExplore standalone Metal benchmark (ridge high-speed, Spruce Glades, Glacier Cirque bowl, Bumps Alley moguls, summit descent, ridge chase) with per-subsystem CPU/GPU/streaming/GC/draw/triangle CSV summaries under `Captures/PerfBench/`.
 - `Tools/unity.sh endurance <minutes> <w> <h> <preset>` runs a continuous multi-route sustained endurance benchmark (e.g., 30 minutes) logging per-minute pacing, active CPU/GPU ms, streaming ceilings, memory, GC, and Adaptive stability to `Captures/Endurance/`.

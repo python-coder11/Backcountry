@@ -57,10 +57,13 @@ Reconstructed the 8.2 × 8.2 km mountain geography, actual & perceived steepness
 - **First-person steepness framing & abandoned-resort terrain identity (`ChaseCamera.cs`, `GameSettings.cs`, `SnowTerrain.shader`, `InstancedForest.cs`)**: Tuned default FOV (`70°`), dynamic speed FOV (`+5.5°`), speed-scaled look-ahead, and slope pitch-follow (`0.56`) to eliminate GoPro perspective flattening; replaced factory corduroy with wind-drifted weathered former-piste snow; added sparse young outer-trail `FirSapling` reclamation outside classic Juniper Boulevard; and authored [Documentation/AbandonedResortMasterPlan.md](Documentation/AbandonedResortMasterPlan.md).
 - **Gold-Standard Pilot Descent (`Tools/unity.sh goldrun`, `SkiTests.cs`)**: Established a repeatable 3–5+ min continuous first-person benchmark down Mount Juniper Summit → Upper Juniper Express → Juniper Ridge → Cascade Gorge → Juniper Base (`5.5 min` live run covering `4,986 m` / `1,577 m` vertical at `19.1°` avg slope, only `5.7%` `< 10°`, locked `59.8 FPS` with `0` `> 25 ms` frames; `6,396 m` / `1,868 m` full summit-to-base descent verified in `39/39` Edit Mode tests).
 
+### Q4 — First-person camera and equipment
+- Rebuilt the [first-person presentation](Documentation/FirstPerson.md) around four adjustable lenses, a stabilized view and one world-space skier. Individual ski contacts feed the pose, tracks, powder and stereo mix. The 36-second POV recording covers six repeatable shots.
+
 ## Next priorities (v1.0+)
 
 ### First-person contact, sensory/visual overhaul & soundscape
-- Complete first-person ski-snow contact events (edge load, front-shovel spray, track alignment, grounded pole plants), hero conifer/impostor replacements, unified sun/exposure/wind calibration, and directional alpine soundscapes across the Mount Juniper Gold-Standard Pilot.
+- Playtest contact timing, comfort and haptics on Mount Juniper. Extend the current pressure-weighted stereo mix with directional alpine soundscapes. Review hero conifers, impostors, exposure and wind together.
 
 ### Abandoned resort vertical slice & exploration loop
 - Execute [Documentation/AbandonedResortMasterPlan.md](Documentation/AbandonedResortMasterPlan.md): build **Juniper Mid-Crossroads** (single representative abandoned location) to production visual quality first — weathered timber-and-stone architecture, snow intrusion, frozen lift terminal, and environmental storytelling — before rolling out *The Forgotten Village*, *The Observatory* at *Sunridge Overlook*, the *Restored Personal Cabin* at *Pine Hollow*, recoverable historical maps, and personal route journals.

@@ -31,6 +31,51 @@ namespace Backcountry.Tests
         }
 
         [Test]
+        public void CameraPreferencesUpgradeAndRoundTripIndependently()
+        {
+            var s = new GameSettings();
+            JsonUtility.FromJsonOverwrite("{\"baseFov\":71,\"cameraMovement\":0}", s);
+            Assert.IsTrue(s.stabilizeTricks);
+            Assert.IsFalse(s.goggleTint);
+            s.cameraBank = 2;
+            s.goggleTint = true;
+            s.controllerVibration = s.dynamicFov = s.stabilizeTricks = false;
+            s = JsonUtility.FromJson<GameSettings>(JsonUtility.ToJson(s));
+            s.ClampAll();
+            Assert.AreEqual(1f, s.cameraBank);
+            Assert.AreEqual(0f, s.cameraMovement);
+            Assert.AreEqual(71f, s.baseFov);
+            Assert.IsTrue(s.goggleTint);
+            Assert.IsFalse(s.controllerVibration || s.dynamicFov || s.stabilizeTricks);
+        }
+
+        [Test]
+        public void LensPresetsAndCustomCurvaturePersistWithoutChangingComfort()
+        {
+            var s = new GameSettings { dynamicFov = false, cameraBank = 0 };
+            Assert.AreEqual(1, s.LensIndex);
+            float previous = 0f;
+            for (int i = 0; i < GameSettings.Lenses.Length; i++)
+            {
+                s.SelectLens(i);
+                s = JsonUtility.FromJson<GameSettings>(JsonUtility.ToJson(s));
+                s.ClampAll();
+                Assert.AreEqual(i, s.LensIndex);
+                Assert.Greater(s.baseFov, previous);
+                previous = s.baseFov;
+            }
+            s.lensCurvature = .33f;
+            Assert.AreEqual(-1, s.LensIndex);
+            Assert.IsFalse(s.dynamicFov);
+            Assert.AreEqual(0, s.cameraBank);
+            s.baseFov = 160;
+            s.lensCurvature = -1;
+            s.ClampAll();
+            Assert.AreEqual(120f, s.baseFov);
+            Assert.Zero(s.lensCurvature);
+        }
+
+        [Test]
         public void DisplayChoicesPreserveNativeAndRoundTrip4K()
         {
             var settings = GameSettings.Load(automated: true);

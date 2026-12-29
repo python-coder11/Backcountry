@@ -11,6 +11,9 @@ Run from the repository root. Unity must have an active local license. Close any
 | `Tools/unity.sh build` | Strict Mac player build in Builds/Backcountry.app and Logs/build.log |
 | `Tools/unity.sh capture` | Launch the current local player, play the scripted route, take ten PNGs and quit |
 | `Tools/unity.sh envqa` | Compare trees with and without snow volumes, inspect sunlit and backlit branches, look up through the canopy and inspect the rock gallery |
+| `Tools/unity.sh pov [absolute-output-directory]` | Record [six first-person shots](FirstPerson.md#review-the-recordings) with stereo sound. Requires FFmpeg with libx264. The MP4 is written beside the frame directory. |
+| `Tools/unity.sh perfbench 1920 1080 4` | Measure the six standalone Adaptive routes, independently of recorded gameplay |
+| `Tools/unity.sh goldrun 1920 1080 4` | Time the continuous Mount Juniper run. See Logs/goldrun_4.log for the summary and Captures/GoldRun for milestone images. |
 | `Tools/unity.sh scenic` | Capture the menus, traversal modes and skier in both perspectives |
 | `Tools/unity.sh review` | Check Logs/capture.log and current PNGs, then create Captures/review.jpg |
 | `Tools/unity.sh verify` | Run both test suites, build, capture and review in sequence |
@@ -26,6 +29,8 @@ Builds/Backcountry.app/Contents/MacOS/Backcountry -screen-fullscreen 0 \
   -screen-width 3840 -screen-height 2160 -logFile "$PWD/Logs/scenic4k.log" \
   -backcountryCapture "$PWD/Captures/4K" -backcountryScenic
 ```
+
+Add `-backcountryLens 0`, `1`, `2` or `3` to the player command for Standard, Wide, Ultra Wide or Fisheye. Use separate capture directories and compare `v04-05-fp-carve.png` and `v04-06-fp-lookdown.png` at the same resolution. See [checking the lens in a standalone build](FirstPerson.md#checking-the-lens-in-a-standalone-build) for the shader check.
 
 Check for `surface size 3840x2160` and `SCENIC PASSED` in the log. Substitute `-backcountryEnvQA` or `-backcountryProfile` for `-backcountryScenic` and use a separate log for each run.
 

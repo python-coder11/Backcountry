@@ -14,7 +14,7 @@ namespace Backcountry
         public readonly Vector3 Position;
         public readonly Quaternion Rotation;
         public readonly Vector3 Velocity;
-        public readonly float Speed;
+        public readonly float Speed, Slip, Acceleration;
         public readonly float Heading;
         public readonly float Travel;
         public readonly float Edge;
@@ -36,19 +36,19 @@ namespace Backcountry
         public readonly Surface Surface;
 
         public SkierPoseState(
-            Vector3 pos, Quaternion rot, Vector3 vel, float speed, float heading, float travel,
+            Vector3 pos, Quaternion rot, Vector3 vel, float speed, float slip, float acceleration, float heading, float travel,
             float edge, float hockeyStop, float load, float compression, float leftPressure,
             float tuck, float brake, float preload, float grab, float polePush, float stridePhase,
             float airTime, bool grounded, bool freeExplore, bool sw, TraversalMode mode, Surface surf)
         {
-            Position = pos; Rotation = rot; Velocity = vel; Speed = speed; Heading = heading; Travel = travel;
+            Position = pos; Rotation = rot; Velocity = vel; Speed = speed; Slip = slip; Acceleration = acceleration; Heading = heading; Travel = travel;
             Edge = edge; HockeyStop = hockeyStop; Load = load; Compression = compression; LeftPressure = leftPressure;
             Tuck = tuck; Brake = brake; Preload = preload; Grab = grab; PolePush = polePush; StridePhase = stridePhase;
             AirTime = airTime; Grounded = grounded; FreeExplore = freeExplore; Switch = sw; Mode = mode; Surface = surf;
         }
 
         public static SkierPoseState Capture(SkiMotor m) => new(
-            m.Position, m.Rotation, m.Velocity, m.Speed, m.Heading, m.Travel,
+            m.Position, m.Rotation, m.Velocity, m.Speed, m.Slip, m.Acceleration, m.Heading, m.Travel,
             m.Edge, m.HockeyStop, m.Load, m.Compression, m.LeftPressure,
             m.Tuck, m.Brake, m.Preload, m.Grab, m.PolePush, m.StridePhase,
             m.AirTime, m.Grounded, m.FreeExplore, m.Switch, m.Mode, m.Surface);
@@ -58,6 +58,8 @@ namespace Backcountry
             Quaternion.Slerp(a.Rotation, b.Rotation, t),
             Vector3.Lerp(a.Velocity, b.Velocity, t),
             Mathf.Lerp(a.Speed, b.Speed, t),
+            Mathf.Lerp(a.Slip, b.Slip, t),
+            Mathf.Lerp(a.Acceleration, b.Acceleration, t),
             Mathf.LerpAngle(a.Heading, b.Heading, t),
             Mathf.LerpAngle(a.Travel, b.Travel, t),
             Mathf.Lerp(a.Edge, b.Edge, t),
@@ -75,7 +77,24 @@ namespace Backcountry
             b.Grounded, b.FreeExplore, b.Switch, b.Mode, b.Surface);
     }
 
-    // Both cameras see the same pose. Hide the head, torso and pack from the goggle camera.
+    readonly struct SkiContact
+    {
+        public readonly Vector3 Point, Forward, Right, Up;
+        public readonly float Pressure;
+        public readonly Surface Surface;
+
+        public SkiContact(Vector3 point, Quaternion plane, float pressure, Surface surface)
+        {
+            Point = point;
+            Forward = plane * Vector3.forward;
+            Right = plane * Vector3.right;
+            Up = plane * Vector3.up;
+            Pressure = pressure;
+            Surface = surface;
+        }
+    }
+
+    // Both cameras see the same pose. Hide the head, collar and pack from the goggle camera.
     sealed class SkierView
     {
         readonly Transform root, rigRoot, skiCarryRack;
@@ -103,7 +122,17 @@ namespace Backcountry
 
         float lean, crouch, brakeBlend, tuckBlend, loadCompression, armSpread;
         float airBlend, airKneeLift, airSkiPitch, hockeyBlend, smoothLeftPressure = 0.5f;
-        readonly float[] smoothSkiYOffset = new float[2];
+        public readonly SkiContact[] Contacts = new SkiContact[2];
+        readonly MeshRenderer[] skiRenderers = new MeshRenderer[2];
+        readonly MaterialPropertyBlock skiBlock = new();
+        readonly float[] snowCover = new float[2];
+        readonly float[] sweepAngles = new float[2];
+        static readonly int FlexId = Shader.PropertyToID("_SkiFlex");
+        static readonly int SnowId = Shader.PropertyToID("_SnowCover");
+        static readonly int OffsetId = Shader.PropertyToID("_PowderOffset");
+        float idleTime, push, recoil, switchLook;
+        readonly bool[] planted = new bool[2];
+        public float PoleStrike { get; private set; }
         readonly Quaternion[] smoothSkiLocalRot = { Quaternion.identity, Quaternion.identity };
         bool skiFilterInit;
         bool skisOnPack;
@@ -185,12 +214,7 @@ namespace Backcountry
                     mr.sharedMaterials = visuals.freerideSki.subMeshCount > 1
                         ? new[] { topMat, equipMat }
                         : new[] { topMat };
-                    if (i == 1 && topMat && topMat.HasProperty("_PowderOffset"))
-                    {
-                        var powder = new MaterialPropertyBlock();
-                        powder.SetFloat("_PowderOffset", 37.5f);
-                        mr.SetPropertyBlock(powder, 0);
-                    }
+                    skiRenderers[i] = mr;
                 }
                 skis[i] = skiGo.transform;
 
@@ -314,6 +338,11 @@ namespace Backcountry
             bool touring = pose.Mode == TraversalMode.SkiTouring;
             SetSkisCarried(onFoot);
 
+            float still = pose.Grounded ? 1f - Mathf.Clamp01(pose.Speed / 1.5f) : 0f;
+            idleTime = snap ? 0f : idleTime + clampedDt;
+            float breath = still * Mathf.Sin(idleTime * 1.45f);
+            push = Mathf.Lerp(push, pose.PolePush, exp);
+            recoil = Mathf.Lerp(recoil, pose.Compression, softExp);
             float speedFactor = Mathf.Clamp01(pose.Speed / 7f);
             lean = Mathf.Lerp(lean, onFoot || touring ? 0f : pose.Edge * speedFactor, exp);
             hockeyBlend = Mathf.Lerp(hockeyBlend, onFoot || touring || !pose.Grounded ? 0f : pose.HockeyStop, exp);
@@ -332,10 +361,18 @@ namespace Backcountry
                 float takeoffPop = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.02f, 0.17f, pose.AirTime));
                 float landingReach = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-1.6f, -6.5f, vy));
                 float apexTuck = Mathf.Clamp01((1f - takeoffPop * 0.72f) * (1f - landingReach * 0.68f));
-                targetAirLift = 0.06f + 0.20f * apexTuck + pose.Grab * 0.24f;
+                targetAirLift = 0.06f + 0.20f * apexTuck + pose.Grab * 0.18f;
                 targetAirCrouch = 0.34f + 0.44f * apexTuck + pose.Grab * 0.22f;
                 // Natural tip-up on launch & apex, smoothly pitching down toward the landing slope as descent builds.
                 targetAirPitch = Mathf.Lerp(-13f, 8f, landingReach) - pose.Grab * 14f;
+            }
+            // Reach for the landing before contact, even on a descending trajectory.
+            if (!pose.Grounded && snow != null)
+            {
+                float clearance = position.y - snow.Height(position.x, position.z);
+                float extension = Mathf.Clamp01(clearance / .38f);
+                targetAirLift *= extension;
+                targetAirPitch *= extension;
             }
             airKneeLift = Mathf.Lerp(airKneeLift, targetAirLift, softExp);
             airSkiPitch = Mathf.Lerp(airSkiPitch, targetAirPitch, softExp);
@@ -388,52 +425,75 @@ namespace Backcountry
                     float airStagger = side * 0.065f * airBlend * (1f - pose.Grab * 0.65f);
                     float airFootLead = (i == 0 ? 0.045f : -0.025f) * airBlend * (1f - pose.Grab * 0.5f);
                     foreOff = 0.22f * (0.5f - share) + side * combinedLean * 0.045f + airStagger + pose.Grab * 0.16f;
-                    liftOff = 0.032f * Mathf.Abs(combinedLean) * (1f - airBlend) + airKneeLift + airFootLead;
+                    liftOff = pose.Grounded ? 0f : airKneeLift + airFootLead;
+                    foreOff += side * .017f * still * Mathf.Sin(idleTime * .62f);
                 }
 
                 Vector3 skiCenter = position + right * (side * stanceHalf) + fwd * foreOff + up * liftOff;
-                Quaternion targetLocalSkiRot = Quaternion.identity;
-                float targetYOff = 0f;
+                float slowPlow = pose.Grounded ? brakeBlend * (1f - Mathf.InverseLerp(1.5f, 4f, pose.Speed)) * (1f - hockeyMag) : 0f;
+                float skid = Mathf.Clamp01(Mathf.Abs(pose.Slip) / 4f);
+                float yaw = onFoot || touring ? 0f : side * (.9f * still - slowPlow * 6.5f
+                    + combinedLean * (1.5f + skid) + airBlend * (2f - 3f * pose.Grab));
+                Quaternion heading = rotation * Quaternion.Euler(0, yaw, 0);
+                Vector3 axis = heading * Vector3.forward;
+                Surface surface = pose.Surface;
+                Quaternion plane = heading;
+                float curve = 0f;
                 if (pose.Grounded && snow != null)
                 {
-                    float rawGroundY = snow.Height(skiCenter.x, skiCenter.z) + liftOff + (onFoot ? 0.01f : 0.012f);
-                    targetYOff = rawGroundY - skiCenter.y;
+                    float ground = snow.Height(skiCenter.x, skiCenter.z);
+                    skiCenter.y = ground + liftOff;
                     if (!onFoot)
                     {
-                        Vector3 tipPt = skiCenter + fwd * 0.85f;
-                        Vector3 tailPt = skiCenter - fwd * 0.85f;
-                        tipPt.y = snow.Height(tipPt.x, tipPt.z) + liftOff + 0.012f;
-                        tailPt.y = snow.Height(tailPt.x, tailPt.z) + liftOff + 0.012f;
-                        Vector3 skiFwd = (tipPt - tailPt).normalized;
-                        Vector3 localN = new Vector3(
-                            snow.Height(skiCenter.x - 0.5f, skiCenter.z) - snow.Height(skiCenter.x + 0.5f, skiCenter.z),
-                            1f,
-                            snow.Height(skiCenter.x, skiCenter.z - 0.5f) - snow.Height(skiCenter.x, skiCenter.z + 0.5f)).normalized;
-                        Quaternion rawWorldRot = Quaternion.LookRotation(skiFwd, localN);
-                        targetLocalSkiRot = Quaternion.Inverse(rotation) * rawWorldRot;
+                        surface = snow.SurfaceAt(skiCenter.x, skiCenter.z);
+                        Vector3 front = skiCenter + axis * .65f;
+                        Vector3 back = skiCenter - axis * .65f;
+                        front.y = snow.Height(front.x, front.z);
+                        back.y = snow.Height(back.x, back.z);
+                        curve = (front.y + back.y) * .5f - ground;
+                        Vector3 cross = heading * Vector3.right * .24f;
+                        cross.y = .5f * (snow.Height(skiCenter.x + cross.x, skiCenter.z + cross.z)
+                            - snow.Height(skiCenter.x - cross.x, skiCenter.z - cross.z));
+                        Vector3 normal = Vector3.Cross(front - back, cross).normalized;
+                        plane = Quaternion.LookRotation(front - back, normal);
                     }
                 }
-                smoothSkiYOffset[i] = Mathf.Lerp(smoothSkiYOffset[i], targetYOff, skiExp);
-                smoothSkiLocalRot[i] = Quaternion.Slerp(smoothSkiLocalRot[i], targetLocalSkiRot, skiExp);
-                skiCenter.y += smoothSkiYOffset[i];
-                Quaternion skiRot = rotation * smoothSkiLocalRot[i];
-
-                // Parallel uphill edge bite during hockey stop (no pizza-wedge snowplow at speed!).
-                float edgeRoll = onFoot || touring ? 0f : -combinedLean * 42f * (1f - airBlend * 0.72f);
-                float slowPlow = (!onFoot && !touring && pose.Grounded)
-                    ? brakeBlend * (1f - Mathf.Clamp01((pose.Speed - 1.5f) / 2.2f)) * (1f - hockeyMag)
-                    : 0f;
-                float plowYaw = -slowPlow * side * 6.5f;
-                float skiPitch = Mathf.Lerp(footPitch, airSkiPitch, airBlend);
-                Quaternion finalSkiRot = skiRot * Quaternion.Euler(skiPitch, plowYaw, edgeRoll);
-
-                if (!onFoot) skis[i].SetPositionAndRotation(skiCenter, finalSkiRot);
+                smoothSkiLocalRot[i] = Quaternion.Slerp(smoothSkiLocalRot[i], Quaternion.Inverse(heading) * plane, skiExp);
+                plane = heading * smoothSkiLocalRot[i];
+                float edgeRoll = onFoot || touring ? 0f : -combinedLean * (32f + share * 13f - skid * 7f) * (1f - airBlend * .72f);
+                float skiPitch = onFoot ? footPitch : pose.Grounded ? 0f : airSkiPitch + side * airBlend * 3f;
+                Quaternion finalSkiRot = plane * Quaternion.Euler(skiPitch, 0, edgeRoll);
+                float bite = Mathf.Sin(edgeRoll * Mathf.Deg2Rad);
+                Vector3 edge = skiCenter - (plane * Vector3.right) * (.052f * Mathf.Clamp(bite * 5f, -1f, 1f));
+                Contacts[i] = new SkiContact(edge, plane, share, surface);
+                if (!onFoot)
+                {
+                    bool soft = surface == Surface.Powder;
+                    float pressure = pose.Grounded ? Mathf.Clamp01(share * pose.Load) : 0f;
+                    float sink = soft ? .009f + .018f * pressure : 0f;
+                    if (pose.Grounded)
+                        skiCenter += (plane * Vector3.up) * (.052f * Mathf.Abs(bite) - sink);
+                    skis[i].SetPositionAndRotation(skiCenter, finalSkiRot);
+                    float deposit = soft && pose.Grounded ? .55f + .45f * pressure : .1f;
+                    snowCover[i] = snap ? deposit : Mathf.MoveTowards(snowCover[i], deposit, clampedDt * (soft ? 1.2f : .18f));
+                    float chatter = Mathf.Sin(idleTime * 77f + side) * skid * .003f;
+                    float bend = Mathf.Clamp(curve, -.018f, .023f) + pressure * (.009f + chatter);
+                    if (skiRenderers[i])
+                    {
+                        skiBlock.SetFloat(OffsetId, i * 37.5f);
+                        skiBlock.SetFloat(SnowId, snowCover[i]);
+                        skiBlock.SetFloat(FlexId, bend);
+                        skiRenderers[i].SetPropertyBlock(skiBlock);
+                    }
+                }
 
                 float heelLift = touring
                     ? Mathf.Max(0f, -Mathf.Sin(pose.StridePhase + (i == 0 ? 0f : Mathf.PI))) * 18f * Mathf.Clamp01(pose.Speed / 2f)
                     : 0f;
                 footRots[i] = finalSkiRot * Quaternion.Euler(heelLift, 0f, 0f);
-                ankleTargets[i] = skiCenter + (finalSkiRot * Vector3.up) * (onFoot ? 0.11f : 0.132f) - (finalSkiRot * Vector3.forward) * 0.01f;
+                // Touring heel rotates around the toe pin. The boot sole is 110 mm below the ankle.
+                Vector3 toe = skiCenter + finalSkiRot * new Vector3(0, onFoot ? 0f : .033f, .193f);
+                ankleTargets[i] = toe + footRots[i] * new Vector3(0, .11f, -.203f);
                 kneeHints[i] = skiCenter + (finalSkiRot * Vector3.up) * 0.52f + (finalSkiRot * Vector3.forward) * (0.65f + airBlend * 0.14f)
                     + right * (combinedLean * 0.25f + side * airBlend * 0.06f);
             }
@@ -461,18 +521,22 @@ namespace Backcountry
             float flex = Mathf.Clamp01(crouch * 0.78f + Mathf.Abs(combinedLean) * 0.30f + loadCompression);
             float hipLift = onFoot ? 0.73f : Mathf.Lerp(0.73f, 0.50f, flex) - airKneeLift * 0.55f - pose.Grab * 0.16f;
             hipLift = Mathf.Max(0.36f, hipLift);
-            float hipBack = onFoot ? 0.03f : Mathf.Lerp(0.135f, 0.26f, flex) + brakeBlend * 0.03f + hockeyMag * 0.045f - airBlend * 0.04f;
+            float hipBack = onFoot ? 0.03f : Mathf.Lerp(0.14f, 0.33f, flex) + brakeBlend * 0.03f + hockeyMag * 0.045f - airBlend * 0.04f;
             hips.position = (ankleTargets[0] + ankleTargets[1]) * 0.5f
                 + up * hipLift - fwd * hipBack + right * (combinedLean * 0.24f);
 
-            float pitch = onFoot ? 4f : touring ? 12f : Mathf.Lerp(12f, 38f, flex) + airBlend * 8f;
-            float chestCounterYaw = -lean * 5f - hockeyBlend * 14f;
+            float downhill = Mathf.Clamp(-Mathf.Asin(Mathf.Clamp(fwd.y, -1f, 1f)) * Mathf.Rad2Deg, -24f, 36f);
+            float pitch = onFoot ? 4f : touring ? 12f : Mathf.Lerp(10f, 24f, flex) + airBlend * 6f;
+            pitch -= downhill * .36f * (1f - airBlend);
+            pitch += .42f * breath + 4f * (pose.Compression - recoil);
+            switchLook = Mathf.Lerp(switchLook, pose.Switch ? 1f : 0f, softExp);
+            float chestCounterYaw = -lean * 5f - hockeyBlend * 14f + switchLook * 38f;
             Quaternion inverse = Quaternion.Inverse(rotation);
             ApplyWorldDelta(hips, rotation * Quaternion.Euler(pitch * 0.35f, -combinedLean * 9f, -combinedLean * 18f) * inverse);
             ApplyWorldDelta(spine, rotation * Quaternion.Euler(pitch * 0.4f, -combinedLean * 5f, combinedLean * 6f) * inverse);
             ApplyWorldDelta(chest, rotation * Quaternion.Euler(pitch * 0.25f, chestCounterYaw, combinedLean * 9f) * inverse);
-            ApplyWorldDelta(head, rotation * Quaternion.Euler(-pitch * 0.86f, combinedLean * 16f + hockeyBlend * 12f, combinedLean * 3f) * inverse);
-            FirstPersonEyePos = head.position + up * 0.12f + fwd * 0.09f;
+            ApplyWorldDelta(head, rotation * Quaternion.Euler(-pitch * 0.86f, combinedLean * 16f + hockeyBlend * 12f + switchLook * 50f, combinedLean * 3f) * inverse);
+            FirstPersonEyePos = head.position + up * .105f + rotation * (Quaternion.Euler(0, switchLook * 95f, 0) * Vector3.forward) * .07f;
 
             // Keep the boot soles aligned with the edged skis.
             for (int i = 0; i < 2; i++)
@@ -491,7 +555,8 @@ namespace Backcountry
 
             // Reach for the plant on edge change, carry outside hand forward through carve/hockey stop,
             // and keep arms dynamically balanced (never frozen stiff!) during jumps.
-            float stride = onFoot || touring ? Mathf.Clamp01(pose.Speed / 2.4f) : pose.PolePush;
+            PoleStrike = 0f;
+            float stride = onFoot || touring ? Mathf.Clamp01(pose.Speed / 2.4f) : push;
             float tuck = tuckBlend * (1f - Mathf.Abs(combinedLean) * 0.74f);
             float glide = pose.Grounded && !touring && !onFoot ? speedFactor : 0f;
             float transition = Mathf.Clamp((pose.Edge * glide - lean) * 2f, -1f, 1f);
@@ -501,13 +566,14 @@ namespace Backcountry
             {
                 float side = i == 0 ? -1f : 1f;
                 float swing = side * Mathf.Sin(pose.StridePhase) * stride;
-                float give = glide * (terrain + 0.008f * Mathf.Sin(position.z * 0.65f + side * 1.2f));
+                float give = glide * terrain + .009f * breath + side * .012f * still * Mathf.Sin(idleTime * .84f)
+                    - .055f * (pose.Compression - recoil);
                 float reach = side * combinedLean;
-                float plant = Mathf.Max(0f, side * transition) * glide;
+                float plant = Mathf.Max(Mathf.Max(0f, side * transition) * glide, Mathf.Max(0f, swing));
                 Vector3 wrist = upperArms[i].position + rotation * new Vector3(
-                    side * (0.16f + armSpread * 0.14f - tuck * 0.11f - reach * 0.015f + airBlend * 0.05f),
-                    -0.295f + 0.08f * tuck + 0.005f * reach + 0.045f * swing + give + loadCompression * 0.14f + airBlend * 0.11f + side * airWave,
-                    0.36f + 0.012f * reach + 0.14f * swing + 0.065f * tuck + 0.075f * plant + airBlend * 0.04f - (onFoot ? 0.14f : 0f));
+                    side * (0.196f + armSpread * 0.14f - tuck * 0.045f - reach * 0.015f + airBlend * 0.05f),
+                    -0.245f + 0.094f * tuck + 0.005f * reach + 0.045f * swing - .14f * plant + give + loadCompression * 0.14f + airBlend * 0.11f + side * airWave,
+                    0.405f - 0.046f * reach + 0.13f * swing + 0.056f * tuck + 0.055f * plant + airBlend * 0.04f - (onFoot ? 0.14f : 0f) - .12f * still);
                 if (pose.Grab > 0)
                     wrist = Vector3.Lerp(wrist, skis[i].position + fwd * .24f + up * .11f, pose.Grab);
                 SolveBoneTwoBoneIK(upperArms[i], forearms[i], hands[i], wrist,
@@ -516,15 +582,28 @@ namespace Backcountry
                 // Match the grip offset in build_skinned_skier.py.
                 float sweep = onFoot || touring ? 22f - 28f * swing
                     : 33f + 14f * speedFactor + 24f * tuck - reach * 15f - 22f * swing + give * 180f - airBlend * 12f;
-                // Sweep back just enough to keep the basket above the local snow plane.
-                if (pose.Grounded && !onFoot && !touring)
+                sweepAngles[i] = Mathf.Lerp(sweepAngles[i], sweep - plant * 22f, exp);
+                sweep = sweepAngles[i];
+                // Match the 1.14 m pole tip to the snow at the plant, keeping the basket clear.
+                float gripYaw = -side * (12f + 14f * tuck);
+                Quaternion grip = rotation * Quaternion.Euler(sweep, gripYaw, side * 11f);
+                bool touching = false;
+                if (pose.Grounded && snow != null)
                 {
-                    float clearance = Vector3.Dot(hands[i].position - position, up);
-                    // The basket is 0.985 m below the wrist and 4 degrees forward in grip space.
-                    float minSweep = Mathf.Acos(Mathf.Clamp01((clearance - 0.055f) / 0.985f)) * Mathf.Rad2Deg + 4f;
-                    sweep = Mathf.Max(sweep - plant * 22f, minSweep);
+                    Vector3 wristToTip = new Vector3(0f, -1.085f, .065f);
+                    Vector3 tip = hands[i].position + grip * wristToTip;
+                    float gap = tip.y - snow.Height(tip.x, tip.z);
+                    float depth = Mathf.Lerp(-.035f, .045f, plant);
+                    if (gap < -depth)
+                    {
+                        float height = -Vector3.Dot(grip * wristToTip, up) + (gap + depth) * up.y;
+                        float minSweep = Mathf.Acos(Mathf.Clamp01(height / 1.067f)) * Mathf.Rad2Deg + 3.5f;
+                        grip = rotation * Quaternion.Euler(minSweep, gripYaw, side * 11f);
+                    }
+                    touching = plant > .45f && gap < .025f;
+                    if (touching && !planted[i] && !snap) PoleStrike = side;
                 }
-                Quaternion grip = rotation * Quaternion.Euler(sweep, -side * (12f + 14f * tuck), side * 11f);
+                planted[i] = touching;
                 hands[i].rotation = grip * handBindDelta[i];
                 poles[i].SetPositionAndRotation(hands[i].position + grip * new Vector3(0f, 0.055f, 0.065f), grip);
             }

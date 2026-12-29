@@ -58,6 +58,17 @@ scenic_run() {
     grep -q '^SCENIC PASSED' Logs/scenic.log
 }
 
+pov_run() {
+    local out="${2:-$PWD/Captures/FirstPerson}"
+    mkdir -p "$out"
+    Builds/Backcountry.app/Contents/MacOS/Backcountry -screen-fullscreen 0 -screen-width 1280 -screen-height 720 \
+        -logFile "$PWD/Logs/pov.log" -backcountryCapture "$out" -firstPersonFilm > Logs/pov-startup.log
+    grep -q '^POV 1080 ' Logs/pov.log
+    ffmpeg -loglevel error -y -framerate 30 -start_number 1 -i "$out/pov-%04d.png" \
+        -f f32le -ar 48000 -ac 2 -i "$out/mix.f32" -t 36 -c:v libx264 -preset fast -crf 16 \
+        -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart "$out.mp4"
+}
+
 envqa_run() {
     mkdir -p Captures/EnvQA
     Builds/Backcountry.app/Contents/MacOS/Backcountry -screen-fullscreen 0 -screen-width 1280 -screen-height 720 \
@@ -142,6 +153,7 @@ case "${1:-}" in
     build) build_mac ;;
     capture) capture_run ;;
     scenic) scenic_run ;;
+    pov) pov_run "$@" ;;
     envqa) envqa_run ;;
     lodqa) lodqa_run "$@" ;;
     worldqa) worldqa_run "$@" ;;
@@ -152,5 +164,5 @@ case "${1:-}" in
     profile) profile_run ;;
     review) python3 Tools/review.py ;;
     verify) test_skiing; test_play; build_mac; capture_run; python3 Tools/review.py ;;
-    *) echo 'Usage: Tools/unity.sh import|test|play|build|capture|scenic|envqa|lodqa|worldqa|bench|perfbench|endurance|goldrun|profile|review|verify' >&2; exit 2 ;;
+    *) echo 'Usage: Tools/unity.sh import|test|play|build|capture|scenic|pov|envqa|lodqa|worldqa|bench|perfbench|endurance|goldrun|profile|review|verify' >&2; exit 2 ;;
 esac

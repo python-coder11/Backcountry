@@ -60,28 +60,28 @@ namespace Backcountry
             mesh.vertices = vertices;
         }
 
-        public void Trace(Vector3 p, Quaternion rotation, SkiMotor motor, ISnow field)
+        public void Trace(in SkierPoseState motor, SkiContact[] contacts, ISnow field)
         {
             if (!motor.Grounded || motor.Mode == TraversalMode.OnFoot || motor.Surface == Surface.Rock)
             {
                 connected = false;
                 return;
             }
+            Vector3 p = motor.Position;
             if (connected && (p - lastPosition).sqrMagnitude < .08f) return;
 
-            Vector3 axis = rotation * Vector3.right;
-            Vector3 up = rotation * Vector3.up;
-            float slipRatio = Mathf.Clamp01(Mathf.Abs(motor.Slip) / 3.8f);
-            float surfaceDepth = motor.Surface == Surface.Powder ? 1.25f : motor.Surface == Surface.Ice ? 0.45f : 0.92f;
-            float width = Mathf.Lerp(.058f, .195f, slipRatio) * (motor.Surface == Surface.Powder ? 1.28f : 1f);
-            byte alpha = (byte)Mathf.Clamp(Mathf.RoundToInt(255f * Mathf.Clamp01((0.58f + 0.42f * slipRatio) * surfaceDepth)), 55, 245);
-            var col = new Color32(255, 255, 255, alpha);
-
+            float slip = Mathf.Clamp01(Mathf.Abs(motor.Slip) / 3.8f);
             for (int i = 0; i < 4; i++)
             {
-                float offset = (i < 2 ? -.19f : .19f) + (i % 2 == 0 ? -width : width);
-                Vector3 edge = p + axis * offset;
-                edge.y = field.Height(edge.x, edge.z) + .028f;
+                ref readonly var contact = ref contacts[i / 2];
+                bool powder = contact.Surface == Surface.Powder;
+                float depth = powder ? 1.25f : contact.Surface == Surface.Ice ? .45f : .92f;
+                float width = Mathf.Lerp(.052f, .17f, slip) * (powder ? 1.24f : 1f);
+                byte alpha = (byte)Mathf.Clamp((92 + 110 * contact.Pressure + 75 * slip) * depth, 40, 245);
+                var col = new Color32(255, 255, 255, alpha);
+                Vector3 up = contact.Up;
+                Vector3 edge = contact.Point + contact.Right * (i % 2 == 0 ? -width : width);
+                edge.y = field.Height(edge.x, edge.z) + .012f;
                 int index = cursor * 8 + i / 2 * 4 + i % 2;
                 vertices[index] = connected ? lastEdges[i] : edge;
                 vertices[index + 2] = edge;

@@ -47,6 +47,12 @@ def generate_ski_topsheet_texture():
     rgb[np.abs(x) > 0.475] = ink
     rng = np.random.default_rng(38)
     rgb += rng.normal(0, 0.021, (h, w, 1))
+    # Fine longitudinal scuffs in the lacquer, concentrated near the sidewalls.
+    for _ in range(80):
+        u = rng.choice([-1, 1]) * rng.uniform(0.20, 0.49)
+        v = rng.uniform(0, 1)
+        mask = (abs(x-u+(y-v)*rng.uniform(-0.9, 0.9)) < 0.002) & (abs(y-v) < rng.uniform(.004, .032))
+        rgb[mask] = rgb[mask]*0.72 + np.array(ice)*0.28
     rgb[rng.random((h, w)) < (0.08 * (abs(x)*2)**12)] = ice
     np.clip(rgb, 0, 1, out=rgb)
 
@@ -624,8 +630,8 @@ def build_continuous_skier_mesh(arm_obj):
         bm_sub = bm.copy()
         pid_l = bm_sub.verts.layers.int["PartID"]
         def face_is_head_or_collar(f):
-            # Keep torso, pack and head in the shadow pass during first-person free-look.
-            return any(v[pid_l] in (0,1,2) for v in f.verts)
+            # Keep the zipped shell and belt visible between the legs and sleeves.
+            return any(v[pid_l] in (1,2) for v in f.verts)
         to_del = [f for f in bm_sub.faces if (face_is_head_or_collar(f) != is_head_collar)]
         bmesh.ops.delete(bm_sub, geom=to_del, context="FACES")
         orphan_verts = [v for v in bm_sub.verts if not v.link_faces]
@@ -751,15 +757,21 @@ def build_freeride_ski():
     ]
 
     rings = []
+    # Smooth the shovel and rocker through the measured sections.
+    sections = np.array(stations)
+    tangents = np.gradient(sections, sections[:,0], axis=0)
+    for i, (a, b) in enumerate(zip(sections, sections[1:])):
+        midpoint = (a+b)*0.5 + (b[0]-a[0])*(tangents[i]-tangents[i+1])/8
+        stations[2*i+1:2*i+1] = [midpoint]
     for y, hw, th, rz in stations:
         v_coord = (y + 0.84) / 1.84
         pts = [
             (-hw,        y, rz),
             ( hw,        y, rz),
-            ( hw * 0.98, y, rz + th * 0.48),
+            ( hw,        y, rz + 0.002),
             ( hw * 0.94, y, rz + th),
             (-hw * 0.94, y, rz + th),
-            (-hw * 0.98, y, rz + th * 0.48),
+            (-hw,        y, rz + 0.002),
         ]
         rings.append(([bm.verts.new(p) for p in pts], v_coord))
 
@@ -803,15 +815,23 @@ def build_freeride_ski():
         for f in set(bm.faces) - existing:
             f.material_index = 1
 
-    add_binding_part((0, 0.02, 0.022), (0.068, 0.42, 0.012), 0.003, C_PACK_DARK)
-    add_binding_part((0, 0.195, 0.042), (0.080, 0.090, 0.036), 0.008, C_BOOT_SHELL)
-    add_binding_part((0, 0.185, 0.045), (0.094, 0.042, 0.018), 0.004, C_METAL)
-    add_binding_part((0, -0.155, 0.056), (0.072, 0.114, 0.062), 0.010, C_PACK_DARK)
-    for side in (-1,1):
-        add_binding_part((side*0.045, 0.202, 0.053), (0.022,0.077,0.043), 0.006, C_PACK_DARK)
-        add_binding_part((side*0.043,-0.125, 0.059), (0.013,0.112,0.018), 0.005, C_METAL)
-    add_binding_part((0,-0.197,0.075), (0.070,0.044,0.053),0.008,C_BOOT_SHELL)
-    add_binding_part((0, -0.175, 0.082), (0.058, 0.052, 0.020), 0.004, C_ACCENT_RED)
+    # 326 mm sole, 33 mm deck. Open jaws wrap the lugs rather than filling the toe.
+    add_binding_part((0, 0.025, .024), (.069, .453, .010), .003, C_PACK_DARK)
+    for y in (.167, -.088):
+        add_binding_part((0, y, .031), (.085, .063, .004), .001, C_METAL)
+    add_binding_part((0, .232, .046), (.075, .044, .041), .007, C_BOOT_SHELL)
+    add_binding_part((0, .243, .068), (.042, .020, .009), .003, C_ACCENT_RED)
+    for side in (-1, 1):
+        add_binding_part((side*.053, .204, .053), (.019, .056, .042), .005, C_PACK_DARK)
+        add_binding_part((side*.044, .202, .067), (.028, .035, .009), .003, C_METAL)
+        add_binding_part((side*.045, -.141, .061), (.016, .067, .020), .004, C_METAL)
+        add_binding_part((side*.057, -.084, .032), (.006, .100, .006), .002, C_METAL)
+        add_binding_part((side*.057, -.132, .035), (.011, .054, .012), .003, C_PACK_DARK)
+    add_binding_part((0, -.164, .055), (.075, .076, .065), .009, C_BOOT_SHELL)
+    add_binding_part((0, -.129, .078), (.073, .049, .020), .006, C_PACK_DARK)
+    add_binding_part((0, -.195, .088), (.056, .055, .018), .004, C_ACCENT_RED)
+    for y in (-.211, -.20, -.189):
+        add_binding_part((0, y, .098), (.044, .004, .004), .001, C_PACK_DARK)
 
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.normal_update()

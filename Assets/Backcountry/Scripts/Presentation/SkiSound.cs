@@ -25,12 +25,15 @@ namespace Backcountry
         uint seedL = 1539u, seedR = 7919u;
 
         // Main-thread event edge detectors
-        float lastCompression;
+        volatile float targetPan;
+        float pan;
         int lastStrideHalf = -1;
-        int lastPoleHalf = -1;
+        volatile float clickPan;
 
         void Awake()
         {
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-firstPersonFilm") >= 0)
+                return;
             sampleRateScale = 48000f / Mathf.Max(22050, AudioSettings.outputSampleRate);
             var source = GetComponent<AudioSource>();
             source.loop = true;
@@ -54,18 +57,19 @@ namespace Backcountry
                 pendingPoleClick = Mathf.Max(pendingPoleClick, Mathf.Clamp01(0.35f + strength * 0.55f));
         }
 
-        public void Drive(SkiMotor m, bool active, float canopyDensity = 0f)
+        internal void Drive(in SkierPoseState m, bool active, float canopyDensity, SkiContact[] skis, Transform listener, float landing, float poleStrike)
         {
             // Quiet living high-altitude mountain air even on the Main Menu or standing still!
             targetForest = Mathf.Clamp01(canopyDensity);
-            if (!active || m == null)
+            if (!active)
             {
                 targetWind = 0.045f;
                 targetScrape = 0f;
                 targetEdgeRing = 0f;
                 targetPowder = 0f;
                 targetTourSwish = 0f;
-                lastCompression = 0f;
+                targetPan = 0f;
+                lastStrideHalf = -1;
                 return;
             }
 
@@ -74,32 +78,26 @@ namespace Backcountry
             bool touring = m.Mode == TraversalMode.SkiTouring;
 
             // Alpine wind builds nonlinearly with speed + gentle ambient mountain breeze at rest
-            targetWind = 0.045f + (0.25f * pace + 0.705f * pace * pace) * (1f - 0.32f * targetForest);
+            targetWind = 0.045f + (0.35f * pace + 0.65f * pace * pace) * (1f - 0.32f * targetForest);
 
-            // Detect landing touchdown impact -> snow thump + crunch burst
-            if (m.Grounded && m.Compression > lastCompression + 0.08f)
-                pendingImpact = Mathf.Clamp01((m.Compression - lastCompression) * 2.4f + 0.25f);
-            lastCompression = m.Compression;
+            if (landing > 0f) pendingImpact = Mathf.Max(pendingImpact, Mathf.Clamp01(landing * 1.5f));
+            Vector3 source = Vector3.Lerp(skis[1].Point, skis[0].Point, skis[0].Pressure);
+            targetPan = Mathf.Clamp(Vector3.Dot(listener.right, source - listener.position) * .85f, -.32f, .32f);
+            Surface surface = skis[0].Pressure > .5f ? skis[0].Surface : skis[1].Surface;
 
-            // Detect rhythmic footstep crunch (OnFoot) and pole-push/touring clicks
             int strideHalf = Mathf.FloorToInt(m.StridePhase / Mathf.PI);
-            if ((onFoot || touring) && m.Grounded && m.Speed > 0.45f && strideHalf != lastStrideHalf)
+            if (onFoot && m.Grounded && m.Speed > .45f && strideHalf != lastStrideHalf)
             {
                 lastStrideHalf = strideHalf;
-                if (onFoot) pendingFootstep = Mathf.Clamp01(0.45f + m.Speed * 0.18f);
-                else pendingPoleClick = 0.42f;
+                pendingFootstep = Mathf.Clamp01(.45f + m.Speed * .18f);
             }
-            if (!onFoot && !touring && m.PolePush > 0.35f)
+            if (poleStrike != 0f)
             {
-                int poleHalf = Mathf.FloorToInt(m.StridePhase / Mathf.PI);
-                if (poleHalf != lastPoleHalf)
-                {
-                    lastPoleHalf = poleHalf;
-                    pendingPoleClick = 0.48f;
-                }
+                clickPan = poleStrike * .38f * Vector3.Dot(listener.right, skis[0].Right);
+                pendingPoleClick = touring ? .42f : .33f;
             }
 
-            if (!m.Grounded || onFoot || m.Surface == Surface.Rock)
+            if (!m.Grounded || onFoot || surface == Surface.Rock)
             {
                 targetScrape = 0f;
                 targetEdgeRing = 0f;
@@ -124,14 +122,14 @@ namespace Backcountry
             float slipBrake = Mathf.Clamp01(Mathf.Abs(m.Slip) / 3.0f + m.Brake);
             float baseContact = Mathf.Sqrt(pace) * (0.14f + 0.32f * edgeSq + 0.54f * slipBrake + m.Compression * 0.8f) * load;
 
-            if (m.Surface == Surface.Powder)
+            if (surface == Surface.Powder)
             {
                 targetPowder = Mathf.Sqrt(pace) * (0.35f + 0.65f * edgeSq + 0.45f * slipBrake) * load;
                 targetScrape = baseContact * 0.45f;
                 targetEdgeRing = 0f;
                 targetBrightness = 0.08f;
             }
-            else if (m.Surface == Surface.Ice)
+            else if (surface == Surface.Ice)
             {
                 targetPowder = 0f;
                 targetScrape = baseContact * 1.15f;
@@ -147,6 +145,8 @@ namespace Backcountry
             }
         }
 
+        internal void RenderStereo(float[] data) => OnAudioFilterRead(data, 2);
+
         void OnAudioFilterRead(float[] data, int channels)
         {
             // Consume main-thread one-shot triggers safely
@@ -159,7 +159,7 @@ namespace Backcountry
             float foleyVol = targetFoleyVol;
             float bright = targetBrightness;
             float sr = sampleRateScale;
-            float impDecay = Mathf.Pow(0.99935f, sr);
+            float impDecay = Mathf.Pow(0.99965f, sr);
             float stepDecay = Mathf.Pow(0.9988f, sr);
             float clickDecay = Mathf.Pow(0.9972f, sr);
 
@@ -171,6 +171,7 @@ namespace Backcountry
                 float nR = (seedR >> 8) / 8388608f - 1f;
 
                 // Smooth envelopes (sample-rate compensated for identical 44.1 / 48 kHz feel)
+                pan += .001f * sr * (targetPan - pan);
                 airSm += 0.0014f * sr * (targetWind - airSm);
                 forestSm += 0.0006f * sr * (targetForest - forestSm);
                 edgeSm += 0.0022f * sr * (targetScrape - edgeSm);
@@ -211,11 +212,11 @@ namespace Backcountry
                 float windL = (0.58f * airSm * bassL + 0.14f * airSm * (midL - bassL) + 0.11f * forestSm * (forestL - bassL)) * windVol;
                 float windR = (0.58f * airSm * bassR + 0.14f * airSm * (midR - bassR) + 0.11f * forestSm * (forestR - bassR)) * windVol;
 
-                float skiL = (0.24f * edgeSm * (hissL - bassL) * cordMod + 0.28f * powderSm * (midL * 0.85f) + 0.16f * tourSm * (midL - bassL) + edgeBite + impactS + stepS + clickS) * foleyVol;
-                float skiR = (0.24f * edgeSm * (hissR - bassR) * cordMod + 0.28f * powderSm * (midR * 0.85f) + 0.16f * tourSm * (midR - bassR) - edgeBite + impactS + stepS + clickS) * foleyVol;
+                float skiL = (0.24f * edgeSm * (hissL - bassL) * cordMod + 0.28f * powderSm * (midL * 0.85f) + 0.16f * tourSm * (midL - bassL) + edgeBite + impactS + stepS + clickS * (1f - clickPan)) * foleyVol;
+                float skiR = (0.24f * edgeSm * (hissR - bassR) * cordMod + 0.28f * powderSm * (midR * 0.85f) + 0.16f * tourSm * (midR - bassR) - edgeBite + impactS + stepS + clickS * (1f + clickPan)) * foleyVol;
 
-                float outL = Mathf.Clamp((windL + skiL) * master, -0.95f, 0.95f);
-                float outR = Mathf.Clamp((windR + skiR) * master, -0.95f, 0.95f);
+                float outL = Mathf.Clamp((windL + skiL * (1f - pan)) * master, -0.95f, 0.95f);
+                float outR = Mathf.Clamp((windR + skiR * (1f + pan)) * master, -0.95f, 0.95f);
 
                 data[i] = outL;
                 if (channels > 1) data[i + 1] = outR;

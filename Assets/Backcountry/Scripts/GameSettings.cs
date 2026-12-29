@@ -72,11 +72,38 @@ namespace Backcountry
         public int antiAliasing = (int)AntiAliasingChoice.FXAA;
         public int motionBlur = (int)MotionBlurChoice.Low;
 
-        // Camera & Immersion (First-Person is primary; 70 deg vertical FOV avoids fisheye steepness flattening!)
+        // Camera & Immersion
         public bool defaultFirstPerson = true;
-        public float baseFov = 70f;
+        public static readonly (string name, float fov, float curvature)[] Lenses = {
+            ("Standard", 70f, 0f), ("Wide", 80f, 0f), ("Ultra Wide", 98f, .60f), ("Fisheye", 114f, 1f)
+        };
+        public float baseFov = 80f;
+        public float lensCurvature;
+
+        public int LensIndex
+        {
+            get
+            {
+                for (int i = 0; i < Lenses.Length; i++)
+                    if (Mathf.Approximately(baseFov, Lenses[i].fov) && Mathf.Approximately(lensCurvature, Lenses[i].curvature))
+                        return i;
+                return -1;
+            }
+        }
+
+        public void SelectLens(int index)
+        {
+            var lens = Lenses[Mathf.Clamp(index, 0, Lenses.Length - 1)];
+            baseFov = lens.fov;
+            lensCurvature = lens.curvature;
+        }
+
         public bool dynamicFov = true;
-        public float cameraMovement = 0.85f;
+        public float cameraMovement = 0.70f;
+        public float cameraBank = 0.45f;
+        public bool stabilizeTricks = true;
+        public bool goggleTint;
+        public bool controllerVibration = true;
         public bool hideHud = false;
 
         // Audio
@@ -270,8 +297,10 @@ namespace Backcountry
             shaderTier = Mathf.Clamp(shaderTier, 0, 2);
             antiAliasing = Mathf.Clamp(antiAliasing, 0, 3);
             motionBlur = Mathf.Clamp(motionBlur, 0, 3);
-            baseFov = Mathf.Clamp(baseFov, 64f, 92f);
+            baseFov = Mathf.Clamp(baseFov, 64f, 120f);
+            lensCurvature = Mathf.Clamp01(lensCurvature);
             cameraMovement = Mathf.Clamp01(cameraMovement);
+            cameraBank = Mathf.Clamp01(cameraBank);
             masterVolume = Mathf.Clamp01(masterVolume);
             windVolume = Mathf.Clamp01(windVolume);
             skiFoleyVolume = Mathf.Clamp01(skiFoleyVolume);
