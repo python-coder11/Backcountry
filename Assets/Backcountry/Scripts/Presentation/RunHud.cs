@@ -280,21 +280,60 @@ namespace Backcountry
             frameTime = Mathf.Lerp(frameTime, Time.unscaledDeltaTime, .08f);
             if (run.Diagnostics && !menuOpen)
             {
-                Box(28, 90, 274, 222, InkDeep);
-                Box(28, 90, 274, 2, Ice);
-                Text(42, 98, 248, 22, $"DEV  •  {motor.Surface} / {(motor.Grounded ? motor.Mode.ToString() : "Air")}", 13, Ice);
-                Text(42, 123, 248, 22, $"{motor.Speed:F1} m/s      {motor.Acceleration:+0.0;-0.0;0} m/s²", 14, Color.white);
-                Text(42, 148, 248, 22, $"Slope {motor.Slope:F1}°    Friction {motor.Friction:F3}", 13, Color.white);
-                Text(42, 173, 248, 22, $"Slip {motor.Slip:F1} m/s   Edge {motor.Edge:F2}", 13, Color.white);
-                Text(42, 198, 248, 22, $"{1 / frameTime:F0} FPS  {frameTime * 1000:F1} ms   [{run.Quality?.Preset}]", 13, Ice);
-                Text(42, 226, 248, 22, $"Load {motor.Load:F2} g     Left {motor.LeftPressure:P0}", 13, Muted);
-                Text(42, 250, 248, 22, $"Spin {motor.Spin:F0}°   Flip {motor.Flip:F0}°   {(motor.Switch ? "Switch" : "Forward")}", 13, Ice);
-                Text(42, 274, 248, 22, $"Last hit {motor.LastHitSpeed:F1} m/s   Flex {motor.Compression:P0}   {(motor.Crash ? "Fall" : "")}", 13, Amber);
+                var perf = run.Perf != null ? run.Perf.Latest : default;
+                var q = run.Quality;
+                var fs = run.ForestStats;
+
+                Box(28, 90, 376, 260, InkDeep);
+                Box(28, 90, 376, 2, Ice);
+
+                float fps = perf.currentFps > 0.5f ? perf.currentFps : (1f / Mathf.Max(0.001f, frameTime));
+                string boundTag = perf.gpuBound ? "GPU" : (perf.cpuBound ? "CPU" : "OK");
+                Color boundCol = perf.gpuBound ? Amber : (perf.cpuBound ? new Color(1f, 0.35f, 0.35f) : Ice);
+                Text(42, 96, 348, 20, $"PERF  •  {fps:F0} FPS   AVG {perf.averageFps:F0}   1% LOW {perf.onePercentLowFps:F0}", 12, Ice);
+                Text(42, 116, 286, 18, $"CPU {perf.cpuFrameMs:F1} ms   GPU {perf.gpuFrameMs:F1} ms   P95 {perf.p95FrameMs:F1} ms", 11, Color.white);
+                Text(330, 116, 60, 18, $"[{boundTag}]", 11, boundCol, TextAnchor.MiddleRight);
+
+                // Live rolling frame-time bar graph (0..40 ms scale with 16.6 ms & 33.3 ms reference lines)
+                const float gx = 42f, gy = 138f, gw = 348f, gh = 46f;
+                Box(gx, gy, gw, gh, new Color(0.01f, 0.022f, 0.038f, 0.92f));
+                float line60 = gy + gh - (16.67f / 40f) * gh;
+                float line30 = gy + gh - (33.33f / 40f) * gh;
+                Box(gx, line60, gw, 1f, new Color(0.32f, 0.85f, 0.62f, 0.45f));
+                Box(gx, line30, gw, 1f, new Color(0.95f, 0.50f, 0.16f, 0.45f));
+                if (run.Perf != null && run.Perf.HistoryCount > 1)
+                {
+                    var hist = run.Perf.History;
+                    int count = Mathf.Min(run.Perf.HistoryCount, 174);
+                    int head = run.Perf.HistoryHead;
+                    float barW = gw / 174f;
+                    for (int i = 0; i < count; i++)
+                    {
+                        int idx = (head - count + i + PerformanceMonitor.HistoryLength) % PerformanceMonitor.HistoryLength;
+                        float ms = hist[idx];
+                        float bh = Mathf.Clamp01(ms / 40f) * (gh - 2f);
+                        Color c = ms <= 17.5f ? Ice : (ms <= 26f ? Amber : new Color(0.96f, 0.28f, 0.25f));
+                        Box(gx + i * barW, gy + gh - bh, Mathf.Max(1f, barW - 0.5f), bh, c);
+                    }
+                }
+
+                string adaptTag = q != null && run.Settings != null && run.Settings.adaptiveGraphics ? q.Adaptive.StatusLabel : "Fixed";
+                float effScale = q != null ? q.EffectiveRenderScale * 100f : 100f;
+                string ssaoTag = q != null && q.EffectiveSsao ? "SSAO" : "NoAO";
+                Text(42, 189, 348, 18, $"Preset {q?.Preset}  •  Scale {effScale:F0}%  •  {ssaoTag}  •  {adaptTag}", 11, Ice);
+                Text(42, 208, 348, 18, $"Draws {perf.drawCalls}   Tris {perf.triangles / 1000f:F0}K   Mem {perf.totalUsedMemoryMb:F0} MB   GC {perf.gcAllocCount}", 11, Muted);
+                Text(42, 227, 348, 18, $"Forest L0/L1/L2 {fs.lod0}/{fs.lod1}/{fs.lod2}   Rocks {fs.rocks}   Bias {q?.LodBias:F2}", 11, Muted);
+
+                Box(42, 249, 348, 1, Hairline);
+                Text(42, 255, 348, 19, $"PHYS  •  {motor.Surface} / {(motor.Grounded ? motor.Mode.ToString() : "Air")}", 12, Ice);
+                Text(42, 276, 348, 19, $"{motor.Speed:F1} m/s ({motor.Acceleration:+0.0;-0.0;0} m/s²)   Slope {motor.Slope:F1}°   Fric {motor.Friction:F3}", 12, Color.white);
+                Text(42, 297, 348, 19, $"Slip {motor.Slip:F1} m/s   Edge {motor.Edge:F2}   Load {motor.Load:F2} g   L {motor.LeftPressure:P0}", 12, Color.white);
+                Text(42, 318, 348, 19, $"Spin {motor.Spin:F0}°  Flip {motor.Flip:F0}°  {(motor.Switch ? "Switch" : "Fwd")}  Hit {motor.LastHitSpeed:F1} m/s  Flex {motor.Compression:P0}", 11, Amber);
             }
             if ((run.Lab.Recording || run.Replay.HasValue) && !menuOpen)
             {
-                Box(28, 318, 274, 34, InkDeep);
-                Text(42, 321, 248, 28, $"{run.Replay}  {(run.Lab.Recording ? $"REC   {run.Lab.Seconds:F1} s" : "Replay")}", 14, Amber);
+                Box(28, 358, 376, 34, InkDeep);
+                Text(42, 361, 348, 28, $"{run.Replay}  {(run.Lab.Recording ? $"REC   {run.Lab.Seconds:F1} s" : "Replay")}", 14, Amber);
             }
             if (run.Lab.Open && !menuOpen) Panel(run, w - 414, scale);
 

@@ -42,6 +42,7 @@ Shader "Backcountry/ConiferFoliage"
 
             UNITY_INSTANCING_BUFFER_START(Props)
                 UNITY_DEFINE_INSTANCED_PROP(half4, _InstanceParams)
+                UNITY_DEFINE_INSTANCED_PROP(half, _LodFade)
             UNITY_INSTANCING_BUFFER_END(Props)
 
             struct Vertex
@@ -87,6 +88,8 @@ Shader "Backcountry/ConiferFoliage"
             half4 Frag(Pixel p, bool isFrontFace : SV_IsFrontFace) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(p);
+                half lodFade = UNITY_ACCESS_INSTANCED_PROP(Props, _LodFade);
+                BackcountryLodDither(p.pos.xy, lodFade);
                 half4 inst = UNITY_ACCESS_INSTANCED_PROP(Props, _InstanceParams);
                 half3 treeTint = dot(inst.rgb, inst.rgb) > 0.01 ? inst.rgb : half3(1.0, 1.0, 1.0);
                 half instSnow = inst.a > 0.01 ? inst.a : 0.88;
@@ -128,7 +131,7 @@ Shader "Backcountry/ConiferFoliage"
 
                 Light sun = GetMainLight(TransformWorldToShadowCoord(p.world));
                 half3 L = normalize(sun.direction);
-                half shadow = lerp(sun.shadowAttenuation, lerp(0.50, 0.78, snowW), saturate((dist - 190.0) / 50.0));
+                half shadow = lerp(sun.shadowAttenuation, lerp(0.50, 0.78, snowW), BackcountryShadowFadeMask(dist));
 
                 half3 sunColor = AlpineSun;
                 half wrap = lerp(0.28, 0.34, snowW);

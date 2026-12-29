@@ -40,6 +40,7 @@ Shader "Backcountry/AlpineRock"
 
             UNITY_INSTANCING_BUFFER_START(Props)
                 UNITY_DEFINE_INSTANCED_PROP(half4, _InstanceParams)
+                UNITY_DEFINE_INSTANCED_PROP(half, _LodFade)
             UNITY_INSTANCING_BUFFER_END(Props)
 
             struct Vertex
@@ -104,6 +105,8 @@ Shader "Backcountry/AlpineRock"
             half4 Frag(Pixel p) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(p);
+                half lodFade = UNITY_ACCESS_INSTANCED_PROP(Props, _LodFade);
+                BackcountryLodDither(p.pos.xy, lodFade);
                 half4 inst = UNITY_ACCESS_INSTANCED_PROP(Props, _InstanceParams);
                 half3 tint = dot(inst.rgb, inst.rgb) > 0.01 ? inst.rgb : half3(1.0, 1.0, 1.0);
                 half instSnow = inst.a > 0.01 ? inst.a : 1.0;
@@ -128,8 +131,8 @@ Shader "Backcountry/AlpineRock"
                 half3 mColZ = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, p.world.xy * macroScale + 0.17).rgb;
                 half3 macroCol = lerp(mColX, mColZ, blend.z / max(0.001, blend.x + blend.z));
 
-                float strata = BackcountryFbm(float2((p.world.x + p.world.z) * 0.22, p.world.y * 0.68));
-                float fissure = smoothstep(0.24, 0.72, BackcountryFbm(p.world.xz * 0.45 + p.world.y * 0.35));
+                float strata = BackcountryFbm2(float2((p.world.x + p.world.z) * 0.22, p.world.y * 0.68));
+                float fissure = smoothstep(0.24, 0.72, BackcountryFbm2(p.world.xz * 0.45 + p.world.y * 0.35));
 
                 rockCol = lerp(rockCol, rockCol * macroCol * 2.05, 0.36);
                 rockCol *= (0.48 + 0.56 * strata) * (0.72 + 0.38 * fissure) * tint;
@@ -154,8 +157,8 @@ Shader "Backcountry/AlpineRock"
                 }
 
                 // 1. Natural snow accumulation on upper ledges & sheltered rock crevices
-                float snowNoise = BackcountryFbm(p.world.xz * 0.48 + p.world.y * 0.22);
-                float fineBreak = BackcountryFbm(p.world.xz * 1.9 + p.world.y * 1.1);
+                float snowNoise = BackcountryFbm2(p.world.xz * 0.48 + p.world.y * 0.22);
+                float fineBreak = BackcountryNoise(p.world.xz * 1.9 + p.world.y * 1.1);
                 half ledgeBias = p.color.g > 0.01 ? p.color.g : 0.75;
                 half upScore = rockN.y * 0.68 + geoN.y * 0.32;
                 half capSnow = smoothstep(0.46, 0.76, upScore + (snowNoise - 0.46) * 0.28 + (fineBreak - 0.5) * 0.12 + (ledgeBias - 0.65) * 0.14)
@@ -182,7 +185,7 @@ Shader "Backcountry/AlpineRock"
 
                 Light sun = GetMainLight(TransformWorldToShadowCoord(p.world));
                 half3 L = normalize(sun.direction);
-                half shadow = lerp(sun.shadowAttenuation, 0.82, saturate((dist - 195.0) / 50.0));
+                half shadow = lerp(sun.shadowAttenuation, 0.82, BackcountryShadowFadeMask(dist));
 
                 half3 sunColor = AlpineSun;
                 half NdotL = saturate(dot(N, L));

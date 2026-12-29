@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 
 namespace Backcountry
 {
@@ -18,6 +19,9 @@ namespace Backcountry
     [CreateAssetMenu(menuName = "Backcountry/Visuals config")]
     public sealed class VisualsConfig : ScriptableObject
     {
+        [Header("URP Runtime Renderer Features")]
+        public ScriptableRendererFeature ssaoFeature;
+
         [Header("Materials")]
         public Material snowTerrain;
         public Material coniferBark;

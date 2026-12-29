@@ -24,6 +24,10 @@ Shader "Backcountry/ConiferBark"
             TEXTURE2D(_BaseMap);   SAMPLER(sampler_BaseMap);
             TEXTURE2D(_NormalMap); SAMPLER(sampler_NormalMap);
 
+            UNITY_INSTANCING_BUFFER_START(Props)
+                UNITY_DEFINE_INSTANCED_PROP(half, _LodFade)
+            UNITY_INSTANCING_BUFFER_END(Props)
+
             struct Vertex
             {
                 float4 pos : POSITION;
@@ -59,6 +63,8 @@ Shader "Backcountry/ConiferBark"
             half4 Frag(Pixel p) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(p);
+                half lodFade = UNITY_ACCESS_INSTANCED_PROP(Props, _LodFade);
+                BackcountryLodDither(p.pos.xy, lodFade);
                 half3 geoN = normalize(p.normal);
                 half3 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, p.uv).rgb;
                 half3 nTex = SAMPLE_TEXTURE2D(_NormalMap, sampler_NormalMap, p.uv).xyz * 2.0 - 1.0;
@@ -71,7 +77,7 @@ Shader "Backcountry/ConiferBark"
 
                 // Subtle winter snow-collar frost ONLY near ground root flare (aoCollar.y < 0.22)
                 // and light rime dusting on the very top face of horizontal limbs (never painting limbs white!)
-                float frostNoise = BackcountryFbm(p.world.xz * 1.4 + p.world.y * 0.9);
+                float frostNoise = BackcountryFbm2(p.world.xz * 1.4 + p.world.y * 0.9);
                 half collarSnow = (1.0 - smoothstep(0.02, 0.20 + frostNoise * 0.10, p.aoCollar.y)) * 0.58;
                 half limbSnow = smoothstep(0.74, 0.94, N.y + (frostNoise - 0.5) * 0.14) * 0.38;
                 half snowW = saturate(max(collarSnow, limbSnow));
@@ -80,7 +86,7 @@ Shader "Backcountry/ConiferBark"
                 Light sun = GetMainLight(TransformWorldToShadowCoord(p.world));
                 half3 L = normalize(sun.direction);
                 float dist = distance(p.world, _WorldSpaceCameraPos);
-                half shadow = lerp(sun.shadowAttenuation, 0.82, saturate((dist - 180.0) / 45.0));
+                half shadow = lerp(sun.shadowAttenuation, 0.82, BackcountryShadowFadeMask(dist));
 
                 half3 sunColor = half3(1.48, 1.37, 1.21);
                 half ndotl = saturate(dot(N, L)) * lerp(0.24, 1.0, shadow);

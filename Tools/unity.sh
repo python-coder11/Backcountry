@@ -66,6 +66,26 @@ envqa_run() {
     grep -q '^ENVQA PASSED' Logs/envqa.log
 }
 
+lodqa_run() {
+    local out="${2:-$PWD/Captures/LodQA}"
+    mkdir -p "$out"
+    Builds/Backcountry.app/Contents/MacOS/Backcountry -screen-fullscreen 0 -screen-width 1280 -screen-height 720 \
+        -logFile "$PWD/Logs/lodqa.log" -backcountryCapture "$out" -backcountryLodQA > Logs/lodqa-startup.log
+    grep -E '^Capture |^LODQA' Logs/lodqa.log
+    grep -q '^LODQA PASSED' Logs/lodqa.log
+}
+
+bench_run() {
+    local width="${2:-1920}"
+    local height="${3:-1080}"
+    local preset="${4:-2}"
+    local extra="${5:-}"
+    Builds/Backcountry.app/Contents/MacOS/Backcountry -screen-fullscreen 0 -screen-width "$width" -screen-height "$height" \
+        -logFile "$PWD/Logs/bench.log" -backcountryCapture "$PWD/Captures" -backcountryBench -backcountryPreset "$preset" $extra > Logs/bench-startup.log
+    grep -E '^BENCH' Logs/bench.log
+    grep -q '^BENCH COMPLETE' Logs/bench.log
+}
+
 case "${1:-}" in
     import) editor import -nographics -quit ;;
     test) test_skiing ;;
@@ -74,8 +94,10 @@ case "${1:-}" in
     capture) capture_run ;;
     scenic) scenic_run ;;
     envqa) envqa_run ;;
+    lodqa) lodqa_run "$@" ;;
+    bench) bench_run "$@" ;;
     profile) profile_run ;;
     review) python3 Tools/review.py ;;
     verify) test_skiing; test_play; build_mac; capture_run; python3 Tools/review.py ;;
-    *) echo 'Usage: Tools/unity.sh import|test|play|build|capture|scenic|envqa|profile|review|verify' >&2; exit 2 ;;
+    *) echo 'Usage: Tools/unity.sh import|test|play|build|capture|scenic|envqa|lodqa|bench|profile|review|verify' >&2; exit 2 ;;
 esac

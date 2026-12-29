@@ -34,6 +34,10 @@ namespace Backcountry
         public PhysicsLab Lab { get; private set; }
         public GraphicsQuality Quality { get; private set; }
         public GameSettings Settings { get; private set; }
+        public PerformanceMonitor Perf { get; private set; }
+        public (int lod0, int lod1, int lod2, int rocks) ForestStats => mountain?.Forest != null
+            ? (mountain.Forest.VisibleLod0Trees, mountain.Forest.VisibleLod1Trees, mountain.Forest.VisibleLod2Trees, mountain.Forest.VisibleRocks)
+            : (0, 0, 0, 0);
         public Trial? Replay { get; private set; }
         public bool IsAutomated => capture != null || isTestRunner;
         public bool MenuOpen => menu != null && menu.ScreenState != MenuScreen.None;
@@ -73,14 +77,23 @@ namespace Backcountry
 
         void Awake()
         {
-            Application.targetFrameRate = 60;
             capture = RunCapture.FromArguments(this);
             isTestRunner = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-runTests") >= 0;
 
             Settings = GameSettings.Load(IsAutomated);
             Quality = new GraphicsQuality(visuals, Settings);
+            Perf = new PerformanceMonitor();
             sceneVolume = Object.FindAnyObjectByType<Volume>();
             Quality.BindScene(chase, sceneVolume, applyResolution: !IsAutomated);
+            if (IsAutomated)
+            {
+                QualitySettings.vSyncCount = 0;
+                Application.targetFrameRate = 60;
+            }
+            else
+            {
+                Settings.ApplyFramePacing(automated: false);
+            }
 
             ridge = new Mountain(transform, new Snowfield(), alpine, visuals);
             skier = new SkierView(transform, alpine, visuals);
@@ -441,16 +454,25 @@ namespace Backcountry
 
         void LateUpdate()
         {
+            Perf?.Sample();
+            bool allowAdaptive = !IsAutomated || (capture != null && capture.BenchMode);
+            Quality?.TickAdaptive(Perf, Time.unscaledDeltaTime, allowAdaptive);
+
+            float lodBias = Quality != null ? Quality.LodBias : 1f;
+            float shadowDist = Quality != null ? Quality.EffectiveShadowDistance : 225f;
+            bool lod1Shadows = Quality == null || Quality.EffectiveLod1Shadows;
+            float atmosEff = Quality != null ? Quality.EffectiveAtmos * Quality.EffectiveParticles : 1f;
+
             if (State == Phase.Menu)
             {
                 sound.Drive(null, false, 0.35f);
                 view.FollowMenu(mountain.Snow, Time.unscaledTime);
-                atmosphere?.Update(chase, 2f, Settings != null ? Settings.atmosphericEffects : 1f);
-                mountain?.RenderForest(chase, Quality != null ? Quality.LodBias : 1f);
+                atmosphere?.Update(chase, 2f, atmosEff);
+                mountain?.RenderForest(chase, lodBias, shadowDist, lod1Shadows);
                 return;
             }
 
-            float t = State == Phase.Skiing ? (Time.time - Time.fixedTime) / Time.fixedDeltaTime : 1f;
+            float t = State == Phase.Skiing ? Mathf.Clamp01((Time.time - Time.fixedTime) / Time.fixedDeltaTime) : 1f;
             Vector3 p = Vector3.Lerp(previous, Motor.Position, t);
             Quaternion rot = Quaternion.Slerp(previousRotation, Motor.Rotation, t);
             float canopy = mountain != null ? mountain.CanopyDensityAt(p) : 0f;
@@ -466,7 +488,6 @@ namespace Backcountry
             if (EnvCameraOverride)
             {
                 chase.transform.SetPositionAndRotation(EnvCamPos, EnvCamRot);
-                chase.fieldOfView = 58f;
             }
             else
             {
@@ -475,8 +496,8 @@ namespace Backcountry
                     Settings, sceneVolume);
             }
 
-            atmosphere?.Update(chase, Motor.Speed, Settings != null ? Settings.atmosphericEffects : 1f);
-            mountain?.RenderForest(chase, Quality != null ? Quality.LodBias : 1f);
+            atmosphere?.Update(chase, Motor.Speed, atmosEff);
+            mountain?.RenderForest(chase, lodBias, shadowDist, lod1Shadows);
             snap = false;
         }
 
@@ -489,6 +510,7 @@ namespace Backcountry
         void OnDestroy()
         {
             SaveSessionProgress();
+            Perf?.Dispose();
             spray?.Dispose();
             skier?.Dispose();
             menu?.Dispose();

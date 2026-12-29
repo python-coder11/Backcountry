@@ -48,18 +48,18 @@ For Play Mode, add the repository root in Unity Hub, open [JuniperRidge.unity](A
 | T | X | Switch between Juniper Massif and the Physics Lab course |
 | [ / ] | D-pad left / right | Cycle the nine Physics Lab starts |
 | F2 | D-pad down | Toggle the Physics Lab panel |
-| F3 | D-pad up | Toggle Developer Diagnostics (`FPS`, physics telemetry) |
+| F3 | D-pad up | Toggle Developer Diagnostics (`FPS`, 1% low, frame-time graph, CPU/GPU ms, draws/tris, LOD counts, physics telemetry) |
 | F4 | — | Start or stop 120 Hz telemetry recording |
-| F5 | — | Cycle graphics quality preset (`Low` / `Medium` / `High` / `Ultra`) |
+| F5 | — | Cycle graphics quality preset (`Performance` / `Balanced` / `High` / `Ultra` / `Adaptive`) |
 | ⌘ Q | — | Quit the Mac player |
 
 The gamepad stick and triggers are analog. The speed display reads km/h. Losing focus pauses the run. Edit [Controls.inputactions](Assets/Backcountry/Settings/Controls.inputactions) in Unity to rebind gameplay actions.
 
-## 4K on Mac
+## 4K & Adaptive Graphics on Mac
 
-In **Settings → Graphics**, select **Borderless**, then **3840 × 2160 (4K)**. Start with **High** and **100% Render Scale**. Check the current size next to Resolution. Native follows the macOS desktop backing size, which can differ from 3840 × 2160 on a scaled display. The game restores your selection on launch.
+In **Settings → Graphics**, **Adaptive** is the recommended default on Apple Silicon (targeting a smooth 60 FPS with automatic GPU/CPU bottleneck detection, smart Retina/4K initial render-scale protection, hysteresis, and gradual quality recovery). Static presets (**Performance**, **Balanced**, **High**, **Ultra**) scale URP render scale, shadow cascades/resolution, SSAO, MSAA, tree shadow casting, atmosphere octaves, and vegetation LOD bias.
 
-For smoother skiing, try 80% Render Scale while keeping 4K output, or select 2560 × 1440. Ultra uses a 4096-pixel shadow atlas and starts at 115% Render Scale. Set it back to 100% for a one-to-one render.
+For 4K output, select **Borderless** and **3840 × 2160 (4K)** with **Adaptive** enabled (which dynamically holds ~55–72 FPS by stepping render scale down cleanly under heavy GPU load without ever compromising skiing physics or controls), or **2560 × 1440** with **Adaptive** for locked >60 FPS (`71–82 FPS` uncapped headroom across all mountain zones).
 
 ## Free ski movement
 
@@ -77,7 +77,9 @@ Press **T** to enter the test area, **]** to select Moderate, and **F2** to open
 
 Close the project in the editor before using batch mode. With a logged-in graphical Mac session:
 
-- `Tools/unity.sh verify` runs all 26 Edit Mode and 7 Play Mode tests, builds the strict arm64 Mac player, plays the 10-frame scripted smoke run + Physics Lab trace check, and assembles [Captures/review.jpg](Captures/review.jpg).
+- `Tools/unity.sh verify` runs all 28 Edit Mode and 7 Play Mode tests, builds the strict arm64 Mac player, plays the 10-frame scripted smoke run + Physics Lab trace check, and assembles [Captures/review.jpg](Captures/review.jpg).
+- `Tools/unity.sh bench <w> <h> <preset> [-backcountryUncapped]` runs a repeatable 6-scenario standalone Metal benchmark across groomed high-speed, dense Spruce Glades, Timberline Cut, rocky West Bowl, Bumps Alley moguls, and sustained descent, reporting avg FPS, 1% low, p50/p95/p99/max ms, CPU/GPU/render-thread/physics ms, draw calls, triangles, memory, GC, and active forest LOD counts.
+- `Tools/unity.sh lodqa <dir>` captures a 6-distance telephoto approach sequence (`215 m → 18 m`) targeting the same conifer to verify zero-pop LOD silhouette, branch, and snow consistency across `LOD2 → LOD1 → LOD0`.
 - `Tools/unity.sh envqa` runs an automated 11-frame Environmental Test Area visual QA capture comparing conifer snow architectures side-by-side, sunlit, backlit and underside canopy inspection, and front/180°-rear/oblique-side 360° watertight rock gallery shots.
 - `Tools/unity.sh scenic` runs an automated 18-frame visual QA tour covering the Main Menu, Mountain Selection topographic map, Settings, First-Person Summit/Carve/Look-Down/Glades, Pause Menu, West Cirque Bowl, Timberline Cut, Ski Touring, On-Foot Bootpacking, and a HUD-free skier sequence through a carve, jump, landing, and orbit.
 - `Tools/unity.sh profile` measures real-time Metal frame intervals on Apple Silicon (chase + first-person).

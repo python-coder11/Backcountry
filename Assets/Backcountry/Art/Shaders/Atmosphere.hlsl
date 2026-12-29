@@ -10,7 +10,29 @@
 //  - Runtime global scalar _BackcountryAtmosIntensity (controlled by Settings -> Atmospheric Effects)
 
 float _BackcountryAtmosIntensity;
+float2 _BackcountryShadowFade; // x = fadeStart, y = fadeRange
 static const half3 AlpineSun = half3(1.86, 1.53, 1.20);
+
+// Fast Interleaved Gradient Noise (IGN) screen-space LOD cross-fade for GPU-instanced trees & rocks.
+// Avoids regular Bayer grid stipple while preserving exact complementary incoming/outgoing coverage.
+// fade >= 0.995 -> solid (no discard)
+// fade in (0, 1) -> incoming LOD fades in; fade in (-1, 0) -> outgoing LOD fades out cleanly.
+void BackcountryLodDither(float2 pixelPos, half fade)
+{
+    if (fade >= 0.995 || abs(fade) < 0.001) return;
+    half thresh = frac(52.9829189 * frac(dot(floor(pixelPos), float2(0.06711056, 0.00583715))));
+    if (fade > 0.0)
+        clip(fade - thresh);
+    else
+        clip(thresh - (-fade));
+}
+
+half BackcountryShadowFadeMask(float dist)
+{
+    float start = _BackcountryShadowFade.x > 1.0 ? _BackcountryShadowFade.x : 190.0;
+    float range = _BackcountryShadowFade.y > 1.0 ? _BackcountryShadowFade.y : 45.0;
+    return saturate((dist - start) / range);
+}
 
 float BackcountryHash21(float2 p)
 {
@@ -29,6 +51,14 @@ float BackcountryNoise(float2 p)
     float c = BackcountryHash21(i + float2(0.0, 1.0));
     float d = BackcountryHash21(i + float2(1.0, 1.0));
     return lerp(lerp(a, b, u.x), lerp(c, d, u.x), u.y);
+}
+
+float BackcountryFbm2(float2 p)
+{
+    float2x2 rot = float2x2(0.80, -0.60, 0.60, 0.80);
+    float n0 = BackcountryNoise(p);
+    float n1 = BackcountryNoise(mul(rot, p) * 2.04 + float2(17.1, 31.7));
+    return n0 * 0.667 + n1 * 0.333;
 }
 
 float BackcountryFbm(float2 p)
@@ -71,15 +101,24 @@ half3 EvaluateAlpineSky(float3 dir, float3 sunDir)
     if (v.y < 0.0)
         sky = lerp(horizon, half3(0.30, 0.42, 0.60), saturate(-v.y * 4.5));
 
-    // Gently drifting high-altitude alpine cirrus & sunlit lenticular cloud banks (alive even when standing still!)
-    if (v.y > 0.010)
+    // Gently drifting high-altitude alpine cirrus & sunlit lenticular cloud banks (scales cleanly with atmos quality!)
+    if (v.y > 0.010 && atmos > 0.05)
     {
         float2 drift = float2(_Time.y * 0.0024, _Time.y * 0.0010);
         float2 uv = v.xz / (h + 0.15) + drift;
-        float2 warp = float2(BackcountryFbm(uv * 0.52 + 3.1 + drift * 0.5),
-                             BackcountryFbm(uv * 0.52 + 9.4 - drift * 0.3));
-        float cloudMacro = BackcountryFbm(uv * float2(0.86, 2.38) + warp * 0.88);
-        float cloudDetail = BackcountryFbm(uv * float2(3.8, 7.2) - warp * 0.52 + drift * 1.4);
+        float cloudMacro, cloudDetail;
+        if (atmos < 0.65)
+        {
+            cloudMacro = BackcountryFbm2(uv * float2(0.86, 2.38));
+            cloudDetail = BackcountryNoise(uv * float2(3.6, 6.8) + drift * 1.4);
+        }
+        else
+        {
+            float2 warp = float2(BackcountryFbm2(uv * 0.52 + 3.1 + drift * 0.5),
+                                 BackcountryFbm2(uv * 0.52 + 9.4 - drift * 0.3));
+            cloudMacro = BackcountryFbm(uv * float2(0.86, 2.38) + warp * 0.88);
+            cloudDetail = BackcountryFbm2(uv * float2(3.8, 7.2) - warp * 0.52 + drift * 1.4);
+        }
         float density = smoothstep(0.44, 0.71, cloudMacro * 0.62 + cloudDetail * 0.38);
         density *= smoothstep(0.012, 0.13, h) * (1.0 - smoothstep(0.74, 0.98, h) * 0.45);
 

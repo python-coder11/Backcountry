@@ -17,6 +17,7 @@ Shader "Backcountry/ConiferSnow"
 
             UNITY_INSTANCING_BUFFER_START(Props)
                 UNITY_DEFINE_INSTANCED_PROP(half4, _InstanceParams)
+                UNITY_DEFINE_INSTANCED_PROP(half, _LodFade)
             UNITY_INSTANCING_BUFFER_END(Props)
 
             float3 SnowPosition(float3 position, half4 color, half snowLoad)
@@ -83,10 +84,12 @@ Shader "Backcountry/ConiferSnow"
             half4 Frag(Pixel p) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(p);
+                half lodFade = UNITY_ACCESS_INSTANCED_PROP(Props, _LodFade);
+                BackcountryLodDither(p.pos.xy, lodFade);
                 half4 inst = UNITY_ACCESS_INSTANCED_PROP(Props, _InstanceParams);
                 half instSnow = inst.a > 0.01 ? inst.a : 0.90;
 
-                float nEdge = BackcountryFbm(p.world.xz * 3.8 + p.world.y * 2.1);
+                float nEdge = BackcountryFbm2(p.world.xz * 3.8 + p.world.y * 2.1);
                 float nFine = BackcountryNoise(p.world.xz * 29.5 - p.world.y * 18.2);
                 half rim = p.aoRim.y;
                 half clumpKeep = rim * (0.72 + 0.35 * instSnow) + (nEdge - 0.46) * 0.48 + (nFine - 0.5) * 0.22;
@@ -103,7 +106,7 @@ Shader "Backcountry/ConiferSnow"
 
                 Light sun = GetMainLight(TransformWorldToShadowCoord(p.world));
                 half3 L = normalize(sun.direction);
-                half shadow = lerp(sun.shadowAttenuation, 0.72, saturate((dist - 190.0) / 50.0));
+                half shadow = lerp(sun.shadowAttenuation, 0.72, BackcountryShadowFadeMask(dist));
 
                 // Soft sunlit powder snow matching SnowTerrain exposure, cobalt ambient & micro-sparkles
                 half3 albedo = half3(0.82, 0.85, 0.90) * (0.60 + 0.44 * nEdge + 0.22 * nFine);
@@ -165,7 +168,7 @@ Shader "Backcountry/ConiferSnow"
             half4 Frag(Pixel p) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(p);
-                float nEdge = BackcountryFbm(p.world.xz * 3.8 + p.world.y * 2.1);
+                float nEdge = BackcountryFbm2(p.world.xz * 3.8 + p.world.y * 2.1);
                 if (p.rim < 0.99) clip(p.rim + (nEdge - 0.46) * 0.45 - 0.32);
                 return 0;
             }

@@ -26,6 +26,7 @@ namespace Backcountry
         {
             public Bounds bounds;
             public readonly List<InstanceData> items = new();
+            public readonly List<byte> lastLod = new();
         }
 
         const int CellSize = 80;
@@ -33,6 +34,7 @@ namespace Backcountry
         // 4 trees * 3 LODs = 12, 5 rocks * 2 LODs = 10, sign + shrub + fallenLog + CandA = 4 -> 26 slots
         const int SlotCount = 26;
         static readonly int InstanceParamsId = Shader.PropertyToID("_InstanceParams");
+        static readonly int LodFadeId = Shader.PropertyToID("_LodFade");
 
         readonly VisualsConfig visuals;
         readonly List<CellBucket> buckets = new();
@@ -43,24 +45,32 @@ namespace Backcountry
         // Pre-allocated batch buffers per (archetype, lod) to avoid per-frame GC allocations
         readonly List<Matrix4x4>[] batchMatrices;
         readonly List<Vector4>[] batchParams;
+        readonly List<float>[] batchFades;
         readonly Matrix4x4[] uploadMatrices = new Matrix4x4[BatchLimit];
         readonly Vector4[] uploadParams = new Vector4[BatchLimit];
+        readonly float[] uploadFades = new float[BatchLimit];
         readonly MaterialPropertyBlock mpb = new();
 
         public int TreeCount { get; private set; }
         public int RockCount { get; private set; }
         public int ObstacleCount => obstacles.Count;
         public bool EnvTestAreaBuilt { get; private set; }
+        public int VisibleLod0Trees { get; private set; }
+        public int VisibleLod1Trees { get; private set; }
+        public int VisibleLod2Trees { get; private set; }
+        public int VisibleRocks { get; private set; }
 
         public InstancedForest(Snowfield snow, VisualsConfig visuals)
         {
             this.visuals = visuals;
             batchMatrices = new List<Matrix4x4>[SlotCount];
             batchParams = new List<Vector4>[SlotCount];
+            batchFades = new List<float>[SlotCount];
             for (int i = 0; i < SlotCount; i++)
             {
                 batchMatrices[i] = new List<Matrix4x4>(256);
                 batchParams[i] = new List<Vector4>(256);
+                batchFades[i] = new List<float>(256);
             }
 
             if (visuals == null || snow.IsPractice) return;
@@ -505,17 +515,34 @@ namespace Backcountry
             out ObstacleContact contact)
             => obstacles.ResolveMovement(from, to, velocity, bodyRadius, bodyHeight, out contact);
 
-        public void Render(Camera cam, float lodBias)
+        void PushSlot(int slot, in Matrix4x4 matrix, in Vector4 param, float fade)
+        {
+            batchMatrices[slot].Add(matrix);
+            batchParams[slot].Add(param);
+            batchFades[slot].Add(fade);
+        }
+
+        public void Render(Camera cam, float lodBias, float shadowDistance = 225f, bool lod1Shadows = true)
         {
             if (cam == null || visuals == null || buckets.Count == 0) return;
             GeometryUtility.CalculateFrustumPlanes(cam, frustum);
             Vector3 camPos = cam.transform.position;
 
-            float treeLod0Sq = (38f * lodBias) * (38f * lodBias);
-            float treeLod1Sq = (190f * lodBias) * (190f * lodBias);
-            float treeMaxSq = (680f * lodBias) * (680f * lodBias);
-            float rockLod0Sq = (98f * lodBias) * (98f * lodBias);
-            float rockMaxSq = (480f * lodBias) * (480f * lodBias);
+            // Smooth IGN screen-space cross-fade bands + directional hysteresis eliminate LOD popping & flicker!
+            float tLod0 = 50f * lodBias;
+            float tLod0Half = 4.5f * lodBias;  // Cross-fade [45.5m .. 54.5m] * lodBias
+            float tLod1 = 165f * lodBias;
+            float tLod1Half = 10f * lodBias;   // Cross-fade [155m .. 175m] * lodBias
+            float tMax = 680f * lodBias;
+            float tMaxFade = 55f * lodBias;
+            float tMaxSq = tMax * tMax;
+
+            float rLod0 = 92f * lodBias;
+            float rLod0Half = 6f * lodBias;
+            float rMax = 480f * lodBias;
+            float rMaxFade = 42f * lodBias;
+            float rMaxSq = rMax * rMax;
+
             float shrubMaxSq = (135f * lodBias) * (135f * lodBias);
             float logMaxSq = (240f * lodBias) * (240f * lodBias);
 
@@ -523,55 +550,124 @@ namespace Backcountry
             {
                 batchMatrices[i].Clear();
                 batchParams[i].Clear();
+                batchFades[i].Clear();
             }
+            VisibleLod0Trees = VisibleLod1Trees = VisibleLod2Trees = VisibleRocks = 0;
 
             for (int b = 0; b < buckets.Count; b++)
             {
                 var bucket = buckets[b];
                 if (!GeometryUtility.TestPlanesAABB(frustum, bucket.bounds)) continue;
                 float bDistSq = bucket.bounds.SqrDistance(camPos);
-                if (bDistSq > treeMaxSq) continue;
+                if (bDistSq > tMaxSq) continue;
 
                 var list = bucket.items;
+                var lodsCache = bucket.lastLod;
+                while (lodsCache.Count < list.Count) lodsCache.Add(255);
+
                 for (int i = 0; i < list.Count; i++)
                 {
                     var item = list[i];
                     float dSq = (item.position - camPos).sqrMagnitude;
-                    int slot;
                     if (item.archetype < 4)
                     {
-                        if (dSq > treeMaxSq) continue;
-                        int lod = dSq < treeLod0Sq ? 0 : (dSq < treeLod1Sq ? 1 : 2);
-                        slot = item.archetype * 3 + lod;
+                        if (dSq > tMaxSq) continue;
+                        float dist = Mathf.Sqrt(dSq);
+                        byte prev = lodsCache[i];
+                        // Directional hysteresis prevents single-meter boundary oscillation
+                        float h0 = prev == 0 ? 3.5f : (prev == 1 ? -3.5f : 0f);
+                        float h1 = prev == 1 ? 6.0f : (prev == 2 ? -6.0f : 0f);
+
+                        float c0 = tLod0 + h0;
+                        float c1 = tLod1 + h1;
+                        int baseSlot = item.archetype * 3;
+
+                        if (dist < c0 - tLod0Half)
+                        {
+                            lodsCache[i] = 0;
+                            VisibleLod0Trees++;
+                            PushSlot(baseSlot, item.matrix, item.param, 1f);
+                        }
+                        else if (dist < c0 + tLod0Half)
+                        {
+                            float t = Mathf.Clamp01((dist - (c0 - tLod0Half)) / (2f * tLod0Half));
+                            lodsCache[i] = t < 0.5f ? (byte)0 : (byte)1;
+                            VisibleLod0Trees++;
+                            VisibleLod1Trees++;
+                            PushSlot(baseSlot,     item.matrix, item.param, -Mathf.Clamp(t, 0.02f, 0.98f));
+                            PushSlot(baseSlot + 1, item.matrix, item.param,  Mathf.Clamp(t, 0.02f, 0.98f));
+                        }
+                        else if (dist < c1 - tLod1Half)
+                        {
+                            lodsCache[i] = 1;
+                            VisibleLod1Trees++;
+                            PushSlot(baseSlot + 1, item.matrix, item.param, 1f);
+                        }
+                        else if (dist < c1 + tLod1Half)
+                        {
+                            float t = Mathf.Clamp01((dist - (c1 - tLod1Half)) / (2f * tLod1Half));
+                            lodsCache[i] = t < 0.5f ? (byte)1 : (byte)2;
+                            VisibleLod1Trees++;
+                            VisibleLod2Trees++;
+                            PushSlot(baseSlot + 1, item.matrix, item.param, -Mathf.Clamp(t, 0.02f, 0.98f));
+                            PushSlot(baseSlot + 2, item.matrix, item.param,  Mathf.Clamp(t, 0.02f, 0.98f));
+                        }
+                        else
+                        {
+                            lodsCache[i] = 2;
+                            VisibleLod2Trees++;
+                            float farFade = dist > tMax - tMaxFade
+                                ? Mathf.Clamp01((tMax - dist) / Mathf.Max(1f, tMaxFade))
+                                : 1f;
+                            if (farFade > 0.02f)
+                                PushSlot(baseSlot + 2, item.matrix, item.param, farFade);
+                        }
                     }
                     else if (item.archetype < 9)
                     {
-                        if (dSq > rockMaxSq) continue;
-                        int lod = dSq < rockLod0Sq ? 0 : 1;
-                        slot = 12 + (item.archetype - 4) * 2 + lod;
+                        if (dSq > rMaxSq) continue;
+                        VisibleRocks++;
+                        float dist = Mathf.Sqrt(dSq);
+                        int baseSlot = 12 + (item.archetype - 4) * 2;
+                        if (dist < rLod0 - rLod0Half)
+                        {
+                            PushSlot(baseSlot, item.matrix, item.param, 1f);
+                        }
+                        else if (dist < rLod0 + rLod0Half)
+                        {
+                            float t = Mathf.Clamp01((dist - (rLod0 - rLod0Half)) / (2f * rLod0Half));
+                            PushSlot(baseSlot,     item.matrix, item.param, -Mathf.Clamp(t, 0.02f, 0.98f));
+                            PushSlot(baseSlot + 1, item.matrix, item.param,  Mathf.Clamp(t, 0.02f, 0.98f));
+                        }
+                        else
+                        {
+                            float farFade = dist > rMax - rMaxFade
+                                ? Mathf.Clamp01((rMax - dist) / Mathf.Max(1f, rMaxFade))
+                                : 1f;
+                            if (farFade > 0.02f)
+                                PushSlot(baseSlot + 1, item.matrix, item.param, farFade);
+                        }
                     }
                     else if (item.archetype == 9)
                     {
-                        if (dSq > rockMaxSq) continue;
-                        slot = 22;
+                        if (dSq > rMaxSq) continue;
+                        PushSlot(22, item.matrix, item.param, 1f);
                     }
                     else if (item.archetype == 10)
                     {
                         if (dSq > shrubMaxSq) continue;
-                        slot = 23;
+                        PushSlot(23, item.matrix, item.param, 1f);
                     }
                     else if (item.archetype == 11)
                     {
                         if (dSq > logMaxSq) continue;
-                        slot = 24;
+                        PushSlot(24, item.matrix, item.param, 1f);
                     }
                     else
                     {
-                        if (dSq > treeMaxSq) continue;
-                        slot = 25;
+                        if (dSq > tMaxSq) continue;
+                        PushSlot(25, item.matrix, item.param, 1f);
                     }
-                    batchMatrices[slot].Add(item.matrix);
-                    batchParams[slot].Add(item.param);
                 }
             }
 
@@ -585,15 +681,17 @@ namespace Backcountry
                     {
                         int slot = a * 3 + l;
                         if (batchMatrices[slot].Count == 0 || lods[l] == null) continue;
-                        var shadows = l < 2 ? ShadowCastingMode.On : ShadowCastingMode.Off;
+                        var shadows = l == 0
+                            ? ShadowCastingMode.On
+                            : (l == 1 && lod1Shadows && shadowDistance > 95f ? ShadowCastingMode.On : ShadowCastingMode.Off);
                         DrawInstancedSubmeshes(lods[l], visuals.coniferBark, visuals.coniferFoliage, visuals.coniferSnow,
-                            batchMatrices[slot], batchParams[slot], shadows);
+                            batchMatrices[slot], batchParams[slot], batchFades[slot], shadows);
                     }
                 }
                 if (visuals.spruceTallCandA && batchMatrices[25].Count > 0)
                 {
                     DrawInstancedSubmeshes(visuals.spruceTallCandA, visuals.coniferBark, visuals.coniferFoliage, visuals.coniferSnow,
-                        batchMatrices[25], batchParams[25], ShadowCastingMode.On);
+                        batchMatrices[25], batchParams[25], batchFades[25], ShadowCastingMode.On);
                 }
             }
 
@@ -614,25 +712,25 @@ namespace Backcountry
                         int slot = 12 + a * 2 + l;
                         if (batchMatrices[slot].Count == 0 || lods[l] == null) continue;
                         var shadows = l == 0 ? ShadowCastingMode.On : ShadowCastingMode.Off;
-                        DrawInstancedSingle(lods[l], visuals.alpineRock, batchMatrices[slot], batchParams[slot], shadows);
+                        DrawInstancedSingle(lods[l], visuals.alpineRock, batchMatrices[slot], batchParams[slot], batchFades[slot], shadows);
                     }
                 }
             }
 
             if (visuals.alpineSign && visuals.alpineWood && batchMatrices[22].Count > 0)
-                DrawInstancedSingle(visuals.alpineSign, visuals.alpineWood, batchMatrices[22], batchParams[22], ShadowCastingMode.On);
+                DrawInstancedSingle(visuals.alpineSign, visuals.alpineWood, batchMatrices[22], batchParams[22], batchFades[22], ShadowCastingMode.On);
 
             if (visuals.alpineShrub && visuals.coniferBark && batchMatrices[23].Count > 0)
                 DrawInstancedTwo(visuals.alpineShrub, visuals.coniferBark, visuals.coniferSnow,
-                    batchMatrices[23], batchParams[23], ShadowCastingMode.Off);
+                    batchMatrices[23], batchParams[23], batchFades[23], ShadowCastingMode.Off);
 
             if (visuals.fallenLog && visuals.coniferBark && batchMatrices[24].Count > 0)
                 DrawInstancedTwo(visuals.fallenLog, visuals.coniferBark, visuals.coniferSnow,
-                    batchMatrices[24], batchParams[24], ShadowCastingMode.On);
+                    batchMatrices[24], batchParams[24], batchFades[24], ShadowCastingMode.On);
         }
 
         void DrawInstancedTwo(Mesh mesh, Material mat0, Material mat1, List<Matrix4x4> mats, List<Vector4> prms,
-            ShadowCastingMode shadows)
+            List<float> fades, ShadowCastingMode shadows)
         {
             int total = mats.Count;
             int subCount = mesh.subMeshCount;
@@ -641,8 +739,10 @@ namespace Backcountry
                 int count = Mathf.Min(BatchLimit, total - offset);
                 mats.CopyTo(offset, uploadMatrices, 0, count);
                 prms.CopyTo(offset, uploadParams, 0, count);
+                fades.CopyTo(offset, uploadFades, 0, count);
                 mpb.Clear();
                 mpb.SetVectorArray(InstanceParamsId, uploadParams);
+                mpb.SetFloatArray(LodFadeId, uploadFades);
 
                 var rp0 = new RenderParams(mat0) { shadowCastingMode = shadows, receiveShadows = true, matProps = mpb };
                 Graphics.RenderMeshInstanced(rp0, mesh, 0, uploadMatrices, count);
@@ -655,7 +755,7 @@ namespace Backcountry
         }
 
         void DrawInstancedSubmeshes(Mesh mesh, Material barkMat, Material foliageMat, Material snowMat,
-            List<Matrix4x4> mats, List<Vector4> prms, ShadowCastingMode shadows)
+            List<Matrix4x4> mats, List<Vector4> prms, List<float> fades, ShadowCastingMode shadows)
         {
             int total = mats.Count;
             int subCount = mesh.subMeshCount;
@@ -664,8 +764,10 @@ namespace Backcountry
                 int count = Mathf.Min(BatchLimit, total - offset);
                 mats.CopyTo(offset, uploadMatrices, 0, count);
                 prms.CopyTo(offset, uploadParams, 0, count);
+                fades.CopyTo(offset, uploadFades, 0, count);
                 mpb.Clear();
                 mpb.SetVectorArray(InstanceParamsId, uploadParams);
+                mpb.SetFloatArray(LodFadeId, uploadFades);
 
                 var rpBark = new RenderParams(barkMat) { shadowCastingMode = shadows, receiveShadows = true, matProps = mpb };
                 Graphics.RenderMeshInstanced(rpBark, mesh, 0, uploadMatrices, count);
@@ -685,7 +787,7 @@ namespace Backcountry
         }
 
         void DrawInstancedSingle(Mesh mesh, Material mat, List<Matrix4x4> mats, List<Vector4> prms,
-            ShadowCastingMode shadows)
+            List<float> fades, ShadowCastingMode shadows)
         {
             int total = mats.Count;
             for (int offset = 0; offset < total; offset += BatchLimit)
@@ -693,8 +795,10 @@ namespace Backcountry
                 int count = Mathf.Min(BatchLimit, total - offset);
                 mats.CopyTo(offset, uploadMatrices, 0, count);
                 prms.CopyTo(offset, uploadParams, 0, count);
+                fades.CopyTo(offset, uploadFades, 0, count);
                 mpb.Clear();
                 mpb.SetVectorArray(InstanceParamsId, uploadParams);
+                mpb.SetFloatArray(LodFadeId, uploadFades);
 
                 var rp = new RenderParams(mat) { shadowCastingMode = shadows, receiveShadows = true, matProps = mpb };
                 Graphics.RenderMeshInstanced(rp, mesh, 0, uploadMatrices, count);

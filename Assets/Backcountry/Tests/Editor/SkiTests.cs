@@ -541,5 +541,72 @@ namespace Backcountry.Tests
             Assert.IsFalse(hitLog, "Jumping over a low fallen log should clear cleanly without snagging");
             Assert.Greater(skier.Position.z, 31f, "Skier should land beyond the jumped fallen log");
         }
+
+        [Test]
+        public void AdaptiveGraphicsDistinguishesGpuVsCpuBottlenecksAndRecoversSmoothly()
+        {
+            var settings = new GameSettings();
+            settings.ApplyPreset(GraphicsPreset.Adaptive);
+            settings.targetFrameRate = 60;
+
+            var ctrl = new AdaptivePerformanceController();
+            ctrl.SyncBaseline(settings, 1920, 1080);
+            float initialScale = ctrl.EffectiveRenderScale;
+            float initialLod = ctrl.EffectiveLodBias;
+
+            // 1. Sustained GPU bottleneck (24 ms avg -> 41.7 fps): should lower renderScale, NOT vegetation LOD!
+            var gpuLoad = new PerformanceSnapshot {
+                averageFps = 42f, frameTimeMs = 23.8f, p95FrameMs = 26f,
+                cpuFrameMs = 7.5f, gpuFrameMs = 22.5f, gpuBound = true, cpuBound = false
+            };
+            bool adapted = false;
+            for (int i = 0; i < 120; i++)
+                adapted |= ctrl.Step(gpuLoad, settings, 0.02f);
+            Assert.IsTrue(adapted, "Sustained GPU overload must trigger adaptive step-down");
+            Assert.Less(ctrl.EffectiveRenderScale, initialScale, "GPU bottleneck should reduce renderScale first");
+            Assert.AreEqual(initialLod, ctrl.EffectiveLodBias, 0.001f, "GPU step-1 should not immediately shrink LOD bias");
+
+            // 2. Sustained CPU bottleneck: must NEVER reduce renderScale; should reduce LOD/shadows instead!
+            ctrl.SyncBaseline(settings, 1920, 1080);
+            var cpuLoad = new PerformanceSnapshot {
+                averageFps = 44f, frameTimeMs = 22.7f, p95FrameMs = 25f,
+                cpuFrameMs = 21.5f, gpuFrameMs = 8.2f, gpuBound = false, cpuBound = true
+            };
+            for (int i = 0; i < 200; i++)
+                ctrl.Step(cpuLoad, settings, 0.02f);
+            Assert.AreEqual(initialScale, ctrl.EffectiveRenderScale, 0.001f, "CPU bottleneck must NOT reduce renderScale");
+            Assert.IsFalse(ctrl.EffectiveLod1Shadows && ctrl.EffectiveLodBias >= initialLod,
+                "CPU bottleneck should reduce LOD1 shadows or vegetation LOD bias");
+
+            // 3. Sustained headroom -> gradual recovery back toward baseline
+            var lightLoad = new PerformanceSnapshot {
+                averageFps = 95f, frameTimeMs = 10.5f, p95FrameMs = 12.0f,
+                cpuFrameMs = 6.0f, gpuFrameMs = 9.0f, gpuBound = false, cpuBound = false
+            };
+            for (int i = 0; i < 800; i++)
+                ctrl.Step(lightLoad, settings, 0.02f);
+            Assert.IsTrue(ctrl.EffectiveLod1Shadows, "Sustained headroom should restore LOD1 shadows");
+            Assert.AreEqual(initialLod, ctrl.EffectiveLodBias, 0.01f, "Sustained headroom should restore LOD bias");
+        }
+
+        [Test]
+        public void GraphicsPresetsDifferentiateMeaningfulRenderingTiers()
+        {
+            var perf = new GameSettings(); perf.ApplyPreset(GraphicsPreset.Performance);
+            var bal  = new GameSettings(); bal.ApplyPreset(GraphicsPreset.Balanced);
+            var high = new GameSettings(); high.ApplyPreset(GraphicsPreset.High);
+            var ultra = new GameSettings(); ultra.ApplyPreset(GraphicsPreset.Ultra);
+            var adapt = new GameSettings(); adapt.ApplyPreset(GraphicsPreset.Adaptive);
+
+            Assert.IsFalse(perf.ssaoEnabled, "Performance preset must disable SSAO");
+            Assert.IsFalse(perf.lod1TreeShadows, "Performance preset must disable LOD1 tree shadows");
+            Assert.Less(perf.shadowCascades, bal.shadowCascades);
+            Assert.Less(bal.shadowCascades, high.shadowCascades);
+            Assert.Less(perf.shadowResolution, high.shadowResolution);
+            Assert.Less(high.shadowResolution, ultra.shadowResolution);
+            Assert.Less(perf.renderScale, bal.renderScale);
+            Assert.Less(bal.renderScale, high.renderScale);
+            Assert.IsTrue(adapt.adaptiveGraphics, "Adaptive preset must enable adaptiveGraphics");
+        }
     }
 }

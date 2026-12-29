@@ -52,6 +52,7 @@ namespace Backcountry
             var tris = new int[(nx - 1) * (nz - 1) * 6];
 
             int idx = 0;
+            float minNormalY = 1f;
             for (int j = 0; j < nz; j++)
             {
                 int z = z0 + j * Cell;
@@ -60,7 +61,9 @@ namespace Backcountry
                     int x = x0 + i * Cell;
                     verts[idx] = new Vector3(x, field.Height(x, z), z);
                     // Compute smooth seamless normals directly from the global heightfield so chunk borders NEVER show seams!
-                    normals[idx] = field.Normal(x, z);
+                    var n = field.Normal(x, z);
+                    normals[idx] = n;
+                    if (n.y < minNormalY) minNormalY = n.y;
                     var zone = field.ZoneDataAt(x, z);
                     float canopy = shade == null ? 0f : shade[(x - field.MinX) / Cell, (z - field.MinZ) / Cell];
                     uvs[idx] = new Vector3(zone.trailCross, zone.trailAlong, canopy);
@@ -97,8 +100,10 @@ namespace Backcountry
             obj.GetComponent<MeshFilter>().sharedMesh = mesh;
             var renderer = obj.GetComponent<MeshRenderer>();
             renderer.sharedMaterial = material;
-            // Steep rocky cirque walls & ridges cast real terrain shadows across the snow bowls!
-            renderer.shadowCastingMode = field.IsPractice ? ShadowCastingMode.Off : ShadowCastingMode.On;
+            // Only steep cirque walls & ridges (slope > ~26 deg) can cast terrain self-shadows onto snow bowls;
+            // disabling shadow casting on gentle snow chunks cuts terrain shadow draw calls & tris by ~45%!
+            bool steepChunk = !field.IsPractice && minNormalY < 0.895f;
+            renderer.shadowCastingMode = steepChunk ? ShadowCastingMode.On : ShadowCastingMode.Off;
         }
 
         void BuildMarkers(Transform parent, Material material, Snowfield field)
@@ -180,6 +185,7 @@ namespace Backcountry
 
         public float CanopyDensityAt(Vector3 pos) => forest.CanopyDensityAt(pos);
 
-        public void RenderForest(Camera cam, float lodBias) => forest.Render(cam, lodBias);
+        public void RenderForest(Camera cam, float lodBias, float shadowDistance = 225f, bool lod1Shadows = true)
+            => forest.Render(cam, lodBias, shadowDistance, lod1Shadows);
     }
 }

@@ -145,20 +145,23 @@ Shader "Backcountry/SnowTerrain"
                 half explicitRock = saturate(p.tint.b);
                 half variation = p.tint.a;
 
-                // Realistic snow-and-granite alpine peaks: exposes crisp dark charcoal granite strata
-                // on steep distant Teton cliff faces, sharp arêtes & couloir walls while keeping snow basins bright!
+                // Realistic snow-and-granite alpine peaks: skip expensive cliff FBM on gentle foreground snow slopes!
                 float isFarRange = smoothstep(700.0, 1400.0, dist);
-                float macroBreakup = BackcountryFbm(p.world.xz * (isFarRange > 0.5 ? 0.0028 : 0.016) + p.world.y * 0.008);
-                float strataLedge = BackcountryFbm(float2((p.world.x + p.world.z) * 0.0042, p.world.y * 0.024));
-                // Break up the large DEM faces with wind-scoured ribs and narrow snow gullies.
-                float ribs = BackcountryNoise(float2((p.world.x - p.world.z * 0.42) * 0.031,
-                                                      p.world.y * 0.009) + strataLedge * 2.1);
-                half rockStart = lerp(0.79, 0.91, isFarRange);
-                half rockEnd   = lerp(0.56, 0.54, isFarRange);
-                half ledge = geoN.y + (macroBreakup - 0.5) * 0.16 + (strataLedge - 0.5) * 0.16;
-                ledge += isFarRange * ((ribs - 0.5) * 0.22 + (macroBreakup - 0.5) * 0.68);
-                half slopeRock = 1.0 - smoothstep(rockEnd, rockStart, ledge);
-                half rockW = saturate(max(explicitRock * (1.0 - isFarRange * 0.45), slopeRock) * (1.0 - groomedW * 0.95));
+                half rockW = 0.0;
+                if (geoN.y < 0.94 || explicitRock > 0.01 || isFarRange > 0.01)
+                {
+                    float macroBreakup = BackcountryFbm2(p.world.xz * (isFarRange > 0.5 ? 0.0028 : 0.016) + p.world.y * 0.008);
+                    float strataLedge = BackcountryFbm2(float2((p.world.x + p.world.z) * 0.0042, p.world.y * 0.024));
+                    float ribs = isFarRange > 0.01
+                        ? BackcountryNoise(float2((p.world.x - p.world.z * 0.42) * 0.031, p.world.y * 0.009) + strataLedge * 2.1)
+                        : 0.5;
+                    half rockStart = lerp(0.79, 0.91, isFarRange);
+                    half rockEnd   = lerp(0.56, 0.54, isFarRange);
+                    half ledge = geoN.y + (macroBreakup - 0.5) * 0.16 + (strataLedge - 0.5) * 0.16;
+                    ledge += isFarRange * ((ribs - 0.5) * 0.22 + (macroBreakup - 0.5) * 0.68);
+                    half slopeRock = 1.0 - smoothstep(rockEnd, rockStart, ledge);
+                    rockW = saturate(max(explicitRock * (1.0 - isFarRange * 0.45), slopeRock) * (1.0 - groomedW * 0.95));
+                }
 
                 // Real CC0 Poly Haven photographic anti-tiling rotated dual-scale snow normals + wind-carved sastrugi!
                 half nearFade = saturate(1.0 - dist / 125.0);

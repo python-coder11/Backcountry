@@ -36,26 +36,210 @@ namespace Backcountry
             // Keep the virtual replay devices enabled if the player loses focus during capture.
             InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
             var args = Environment.GetCommandLineArgs();
+            benchPreset = -1;
+            int pi = Array.IndexOf(args, "-backcountryPreset");
+            if (pi >= 0 && pi + 1 < args.Length) int.TryParse(args[pi + 1], out benchPreset);
+            benchUncapped = Array.IndexOf(args, "-backcountryUncapped") >= 0;
+
             if (Array.IndexOf(args, "-backcountryProfile") >= 0)
                 times = new double[1800];
+            else if (Array.IndexOf(args, "-backcountryBench") >= 0)
+                benchMode = true;
             else
             {
                 ScenicMode = Array.IndexOf(args, "-backcountryScenic") >= 0;
                 envQaMode = Array.IndexOf(args, "-backcountryEnvQA") >= 0;
+                lodQaMode = Array.IndexOf(args, "-backcountryLodQA") >= 0;
                 Time.captureFramerate = 30;
             }
         }
 
         public bool ScenicMode { get; }
+        public bool BenchMode => benchMode;
         readonly bool envQaMode;
+        readonly bool lodQaMode;
+        readonly bool benchMode;
+        readonly bool benchUncapped;
+        readonly int benchPreset;
         readonly double[] times;
         double previousTime;
 
-        void PlaceEnvCamera(Vector3 pos, Vector3 lookTarget)
+        // Multi-scenario standalone benchmark state
+        int benchIndex = -1;
+        int benchFrame;
+        readonly double[] benchTimes = new double[450];
+        double benchCpuSum, benchGpuSum, benchRtSum, benchPhysSum, benchDrawSum, benchBatchSum, benchTriSum, benchMemSum, benchGcSum;
+        double benchLod0Sum, benchLod1Sum, benchLod2Sum, benchRockSum;
+
+        static readonly (string name, int spawn, bool firstPerson, int frames, float steer)[] BenchScenarios = {
+            ("01_Groomed_HighSpeed_1st", 0, true,  210,  0.0f),
+            ("02_DenseForest_Glades_1st", 3, true,  210, -0.18f),
+            ("03_ForestTrail_Timber_3rd", 2, false, 210,  0.12f),
+            ("04_Rocky_WestBowl_1st",     1, true,  210,  0.15f),
+            ("05_Moguls_Backcountry_3rd", 4, false, 210,  0.0f),
+            ("06_Sustained_Descent_1st",  0, true,  450,  0.08f)
+        };
+
+        void BenchTour()
+        {
+            const int Warmup = 45;
+            if (benchIndex < 0)
+            {
+                if (benchPreset >= 0 && run.Quality != null)
+                    run.Quality.Apply((GraphicsPreset)Mathf.Clamp(benchPreset, 0, 4), automated: true, allowAdaptive: true);
+                if (benchUncapped)
+                {
+                    QualitySettings.vSyncCount = 0;
+                    Application.targetFrameRate = -1;
+                }
+                else
+                {
+                    QualitySettings.vSyncCount = 1;
+                    Application.targetFrameRate = -1;
+                }
+                StartBenchScenario(0);
+                return;
+            }
+
+            var sc = BenchScenarios[benchIndex];
+            var keys = new KeyboardState();
+            keys.Set(Key.W, true);
+            if (sc.steer < -0.05f && (benchFrame % 90) < 35) keys.Set(Key.A, true);
+            else if (sc.steer > 0.05f && (benchFrame % 90) < 35) keys.Set(Key.D, true);
+            InputSystem.QueueStateEvent(Keys, keys);
+
+            double now = Time.realtimeSinceStartupAsDouble;
+            double dtMs = (now - previousTime) * 1000.0;
+            previousTime = now;
+
+            if (benchFrame >= Warmup)
+            {
+                int idx = benchFrame - Warmup;
+                if (idx < sc.frames)
+                {
+                    benchTimes[idx] = dtMs;
+                    var snap = run.Perf != null ? run.Perf.Latest : default;
+                    var fs = run.ForestStats;
+                    benchCpuSum += snap.cpuFrameMs;
+                    benchGpuSum += snap.gpuFrameMs;
+                    benchRtSum += snap.renderThreadMs;
+                    benchPhysSum += snap.physicsMs;
+                    benchDrawSum += snap.drawCalls;
+                    benchBatchSum += snap.batches;
+                    benchTriSum += snap.triangles;
+                    benchMemSum += snap.totalUsedMemoryMb;
+                    benchGcSum += snap.gcAllocCount;
+                    benchLod0Sum += fs.lod0;
+                    benchLod1Sum += fs.lod1;
+                    benchLod2Sum += fs.lod2;
+                    benchRockSum += fs.rocks;
+                }
+            }
+
+            benchFrame++;
+            if (benchFrame < Warmup + sc.frames) return;
+
+            int n = sc.frames;
+            Array.Sort(benchTimes, 0, n);
+            double sum = 0;
+            int over20 = 0, over33 = 0;
+            for (int i = 0; i < n; i++)
+            {
+                sum += benchTimes[i];
+                if (benchTimes[i] > 20.0) over20++;
+                if (benchTimes[i] > 33.33) over33++;
+            }
+            int lowN = Mathf.Max(1, Mathf.CeilToInt(n * 0.01f));
+            double lowSum = 0;
+            for (int i = n - lowN; i < n; i++) lowSum += benchTimes[i];
+            double avgFps = (n * 1000.0) / Math.Max(0.1, sum);
+            double onePctLow = (lowN * 1000.0) / Math.Max(0.1, lowSum);
+            double p50 = benchTimes[n / 2];
+            double p95 = benchTimes[Mathf.Clamp((int)(n * 0.95f), 0, n - 1)];
+            double p99 = benchTimes[Mathf.Clamp((int)(n * 0.99f), 0, n - 1)];
+            double maxMs = benchTimes[n - 1];
+
+            Debug.Log($"BENCH {sc.name,-26} | preset={run.Quality?.Preset} res={Screen.width}x{Screen.height} rs={run.Quality?.EffectiveRenderScale:F2} ssao={(run.Quality?.EffectiveSsao == true ? 1 : 0)} | " +
+                      $"avg={avgFps:F1} fps 1%low={onePctLow:F1} | p50={p50:F2} p95={p95:F2} p99={p99:F2} max={maxMs:F2} ms | " +
+                      $"cpu={benchCpuSum / n:F2} gpu={benchGpuSum / n:F2} rt={benchRtSum / n:F2} phys={benchPhysSum / n:F2} ms | " +
+                      $"draws={benchDrawSum / n:F0} batches={benchBatchSum / n:F0} tris={benchTriSum / (n * 1000.0):F0}K | " +
+                      $"mem={benchMemSum / n:F0}MB gc={benchGcSum / n:F1} | " +
+                      $"lod0/1/2/r={benchLod0Sum / n:F0}/{benchLod1Sum / n:F0}/{benchLod2Sum / n:F0}/{benchRockSum / n:F0} | >20ms={over20}/{n} >33ms={over33}/{n}");
+
+            if (benchIndex + 1 < BenchScenarios.Length)
+                StartBenchScenario(benchIndex + 1);
+            else
+            {
+                Debug.Log("BENCH COMPLETE");
+                Application.Quit(0);
+            }
+        }
+
+        void StartBenchScenario(int index)
+        {
+            benchIndex = index;
+            benchFrame = 0;
+            benchCpuSum = benchGpuSum = benchRtSum = benchPhysSum = 0;
+            benchDrawSum = benchBatchSum = benchTriSum = benchMemSum = benchGcSum = 0;
+            benchLod0Sum = benchLod1Sum = benchLod2Sum = benchRockSum = 0;
+            var sc = BenchScenarios[index];
+            run.EnterFreeSki(sc.spawn);
+            run.ApplyPerspective(sc.firstPerson);
+            previousTime = Time.realtimeSinceStartupAsDouble;
+        }
+
+        void LodQaTour()
+        {
+            // Approaches the EXACT same SpruceTall tree (-12, 1315) across LOD2 -> LOD1 -> LOD0
+            // thresholds to visually verify silhouette, branch & snow consistency with zero popping!
+            int step = frame - 10;
+            if (step < 0) return;
+            var snow = run.MainSnow;
+            float H(float x, float z) => snow.Height(x, z);
+            float tx = -12f, tz = 1315f;
+            float ty = H(tx, tz);
+
+            void ShootAtDist(float dist, float fov)
+            {
+                float cz = tz - dist;
+                PlaceEnvCamera(new Vector3(tx, H(tx, cz) + 4.5f + dist * 0.04f, cz),
+                               new Vector3(tx, ty + 8.5f, tz));
+                run.chase.fieldOfView = fov;
+            }
+
+            switch (step)
+            {
+                case 1:
+                    run.EnterFreeSki(5);
+                    run.EnableEnvTestArea();
+                    if (run.Settings != null) run.Settings.hideHud = true;
+                    break;
+                // Zoom telephoto FOV proportionally with distance so the tree occupies the same screen height!
+                case 5:  ShootAtDist(215f, 9f);  break;
+                case 11: Check("lod-01-215m-lod2", true); break;
+                case 15: ShootAtDist(150f, 13f); break;
+                case 21: Check("lod-02-150m-lod1far", true); break;
+                case 25: ShootAtDist(85f,  22f); break;
+                case 31: Check("lod-03-85m-lod1mid", true); break;
+                case 35: ShootAtDist(46f,  36f); break;
+                case 41: Check("lod-04-46m-pre-lod0", true); break;
+                case 45: ShootAtDist(32f,  46f); break;
+                case 51: Check("lod-05-32m-lod0", true); break;
+                case 55: ShootAtDist(18f,  58f); break;
+                case 61: Check("lod-06-18m-close", true); break;
+                case 68:
+                    Debug.Log("LODQA PASSED");
+                    Application.Quit(0);
+                    break;
+            }
+        }
+
+        void PlaceEnvCamera(Vector3 pos, Vector3 lookTarget, float fov = 58f)
         {
             run.EnvCameraOverride = true;
             run.EnvCamPos = pos;
             run.EnvCamRot = Quaternion.LookRotation((lookTarget - pos).normalized, Vector3.up);
+            run.chase.fieldOfView = fov;
         }
 
         void EnvQaTour()
@@ -335,6 +519,11 @@ namespace Backcountry
                 Profile();
                 return;
             }
+            if (benchMode)
+            {
+                BenchTour();
+                return;
+            }
             if (ScenicMode)
             {
                 ScenicTour();
@@ -343,6 +532,11 @@ namespace Backcountry
             if (envQaMode)
             {
                 EnvQaTour();
+                return;
+            }
+            if (lodQaMode)
+            {
+                LodQaTour();
                 return;
             }
             if (frame < 60) return;

@@ -402,6 +402,13 @@ namespace Backcountry.Editor
             so.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(ssao);
             EditorUtility.SetDirty(renderer);
+
+            var cfg = AssetDatabase.LoadAssetAtPath<VisualsConfig>(VisualsPath);
+            if (cfg != null)
+            {
+                cfg.ssaoFeature = ssao;
+                EditorUtility.SetDirty(cfg);
+            }
         }
 
         static void ConfigureScene(VisualsConfig cfg)

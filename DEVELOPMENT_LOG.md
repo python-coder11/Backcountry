@@ -298,3 +298,64 @@ Interactive Practice now uses the same movement as the mountain after course cha
 ### Pause input follow-up
 
 Escape and gamepad Start could open the pause menu in Update and immediately dismiss it on repaint. SkiRun now owns both toggles while the pause screen is active. Controller Back (east face button) and submenu navigation remain available. The scenic player test now queues Escape during a descent, checks that the menu stays open across repaints and presses Escape again to verify resume. All 26 Edit Mode and 7 Play Mode tests passed, as did the signed Mac player scenic tour and smoke test with 1,200 matching replay ticks.
+
+## 2026-12-28 · v0.6 — Adaptive Performance, Rendering Optimization, LOD Reconstruction & Frame Stability (`v0.6-adaptive-performance-lods`)
+
+Branched cleanly from `v0.5-trees-rocks-collisions` (`6e24686`). Audited standalone Apple Silicon M5 Metal performance across six representative gameplay scenarios (`01_Groomed_HighSpeed_1st`, `02_DenseForest_Glades_1st`, `03_ForestTrail_Timber_3rd`, `04_Rocky_WestBowl_1st`, `05_Moguls_Backcountry_3rd`, `06_Sustained_Descent_1st`) and a 6-distance telephoto tree LOD approach test (`215 m → 18 m`) before implementing targeted optimizations.
+
+### Baseline root-cause findings (Apple Silicon M5 MacBook Air, standalone Metal arm64)
+
+1. **Massive near-field triangle explosion**: The rebuilt winter conifers in `6e24686` pushed `SpruceTall_LOD0` to **108,790 tris** and `SpruceBroad_LOD0` to **99,336 tris**, driving up to **8.74 million triangles/frame** in `Timberline Cut` with only 13–14 `LOD0` trees visible and pulling native `2560 × 1440 High` down to **51.3 FPS** (`1% low 37.5 FPS`, `81/210` frames > 20 ms).
+2. **Visible conifer shape & snow transformation across LODs**: `LOD0`, `LOD1`, and `LOD2` used different whorl counts (`29` vs `23` vs `19`), different PRNG streams (branches shifted positions at every LOD boundary), and `LOD2` omitted closed snow caps while drooping over the lower trunk, creating abrupt snapping at `38 m` and `190 m`.
+3. **Ineffective graphics presets & GPU bottlenecks**: Backcountry was overwhelmingly **GPU-bound** (`renderThread 0.5–1.3 ms`, `physics 0.01 ms`, `GC allocs 0.0`). Even on `Low`, SSAO (`AlpineSSAO`) and 3 shadow cascades remained active, and `Timberline Cut` still drew `4,292K` tris.
+4. **Frame-pacing stall & macOS Metal quirk**: `TimeManager.asset` allowed `Maximum Allowed Timestep = 0.333 s` (permitting multi-tick stall spirals after focus/GC hiccups) and `SkiRun.LateUpdate()` did not clamp interpolation `t` to `[0, 1]`. Testing `metalUseMetalDisplayLink: 1` revealed that Unity 6 `CAMetalDisplayLink` hangs unfocused automated macOS capture windows; keeping `metalUseMetalDisplayLink: 0` with `enableFrameTimingStats: 1` delivers reliable frame telemetry and clean VSync pacing.
+
+### Key engineering & visual improvements
+
+- **Unified zero-pop 3-LOD conifers (`Tools/build_winter_environment.py`)**: Extracted `generate_conifer_skeleton(...)` shared identically by `LOD0`, `LOD1`, and `LOD2` so every LOD preserves exact height, `crown_base`, branch angles, and closed 3D snow placements. Slashed `LOD0` triangle counts by **~5.5×** (`SpruceTall`: `108,790 → 19,624`, `SpruceBroad`: `99,336 → 17,994`, `PineWindblown`: `51,410 → 9,574`, `FirSapling`: `32,294 → 5,780`), while keeping **100% of whorls and spire tiers** plus closed snow caps on `LOD2` (`1,022 / 854 / 562 / 426` tris) so distant forests match `LOD1`/`LOD0` silhouettes seamlessly.
+- **IGN screen-space cross-fade & directional hysteresis (`Atmosphere.hlsl`, `InstancedForest.cs`, conifer/rock shaders)**: Added per-instance `_LodFade` with **Interleaved Gradient Noise (IGN)** cross-fading (`LOD0↔LOD1` at `50 ± 4.5 m`, `LOD1↔LOD2` at `165 ± 10 m`, rocks at `92 ± 6 m`, smooth far fade-out) plus directional hysteresis (`±3.5 m` / `±6 m`) eliminating boundary flicker and Bayer checkerboard stipple.
+- **Shader, shadow & terrain optimizations**:
+  - Guarded `SnowTerrain.shader` cliff FBM behind `if (geoN.y < 0.94 || explicitRock > 0.01 || isFarRange > 0.01)`, skipping 8 Perlin evaluations on ~75% of foreground snow pixels.
+  - Added selective steep-chunk terrain shadow casting in `Mountain.cs` (`minNormalY < 0.895f`), cutting terrain shadow geometry by ~45% with zero visible shadow loss.
+  - Added dynamic `_BackcountryShadowFade` and a fast 2-octave cloud shading tier (`BackcountryFbm2`) when `_BackcountryAtmosIntensity < 0.65`.
+  - Clamped `Maximum Allowed Timestep` to `0.05 s` in `ProjectSettings/TimeManager.asset` and clamped visual interpolation `Mathf.Clamp01(...)` in `SkiRun.LateUpdate()`.
+- **Adaptive Performance & differentiated presets (`PerformanceMonitor.cs`, `AdaptivePerformanceController.cs`, `GameSettings.cs`, `GraphicsQuality.cs`, `MenuSystem.cs`, `VisualsConfig.cs`, `VisualsSetup.cs`)**:
+  - Replaced legacy 4-tier presets with five meaningfully differentiated tiers: **Performance**, **Balanced**, **High**, **Ultra**, and **Adaptive** (recommended default on Apple Silicon), dynamically controlling URP render scale, shadow cascades/resolution/distance, `AlpineSSAO` (serialized on `VisualsConfig` for zero-reflection toggling), MSAA, `LOD1` tree shadow casting, atmosphere intensity, and vegetation LOD bias.
+  - Built `AdaptivePerformanceController` with CPU-vs-GPU bottleneck detection (never lowers render resolution for CPU-bound stalls), smart Retina/4K initial scale protection (`<= 0.82`), smoothing, hysteresis, cooldowns, minimum quality floors, and gradual quality recovery.
+  - Exposed Target Frame Rate (`30`/`60`/`120`/`Uncapped`), Adaptive Graphics, SSAO, Render Scale, Shadow Distance, Vegetation Distance, Atmospheric Effects, AA, and Motion Blur in `Settings -> Graphics`.
+- **Developer Performance Diagnostics & repeatable benchmarks (`RunHud.cs`, `RunCapture.cs`, `Tools/unity.sh`)**:
+  - Upgraded `F3` Diagnostics with live FPS, Avg FPS, 1% Low, CPU/GPU/P95 ms, `[GPU]`/`[CPU]`/`[OK]` badge, a 174-frame rolling frame-time bar graph (with 60/30 FPS target lines), draw calls, triangles, memory, GC count, active preset/adaptive scale/SSAO status, and live forest LOD counts (`L0/L1/L2`, `Rocks`, `Bias`).
+  - Added `Tools/unity.sh bench <w> <h> <preset> [-backcountryUncapped]` and `Tools/unity.sh lodqa <dir>`.
+
+### Measured standalone Metal benchmarks (Apple Silicon M5 MacBook Air)
+
+*Before vs. After on `03_ForestTrail_Timber_3rd` (heaviest dense forest corridor) and `06_Sustained_Descent_1st` (450-frame sustained descent), uncapped standalone arm64 Metal:*
+
+| Config / Scenario | Avg FPS | 1% Low FPS | P95 ms | Tris / Frame | > 20 ms | Notes |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| **Baseline** `1080p High` — Timberline Cut | 71.5 | 49.2 | 18.53 | 8,302K | — | 108.8K-tri `LOD0` conifers |
+| **After** `1080p High` — Timberline Cut | **78.9–85.6** | **54.2–67.8** | **13.44–16.11** | **4,520K** (−46%) | **0 / 210** | Full SSAO + 4× MSAA + lush 3-LOD |
+| **After** `1080p Balanced` — Timberline Cut | **112.2** | **92.7** | **9.92** | **3,366K** (−59%) | **0 / 210** | `rs=0.90`, 2× MSAA, SSAO ON |
+| **After** `1080p Performance` — Timberline Cut | **156.1** | **115.4** | **7.66** | **2,194K** (−74%) | **0 / 210** | `rs=0.78`, 2 cascades, SSAO OFF |
+| **After** `1080p Ultra` — Timberline Cut | 57.5–74.9 | 34.4–59.2 | 15.47–23.05 | 5,420K | 0–38 / 210 | 4096 shadow atlas, `Bias 1.25` |
+| **Baseline** `1440p High` — Timberline Cut | 51.3 | 37.5 | 24.51 | 8,738K | 81 / 210 | Dropped below 60 FPS |
+| **After** `1440p Adaptive` — Timberline Cut | **75.5** | **63.0** | **15.14** | **3,623K** (−59%) | **0 / 210** | Auto `rs=0.83`, SSAO ON |
+| **After** `1440p Adaptive` — Sustained Descent | **71.6** | **58.5** | **16.04** | **3,485K** | **0 / 450** | Auto-recovered `rs` `0.83 → 0.91` |
+| **After** `4K Adaptive` — Sustained Descent | **58.6–68.7** | **41.7–52.7** | **17.19–22.59** | **2,803K** | 0–92 / 450 | Auto `rs=0.68`, SSAO OFF (beat static 4K Perf `54.6 fps`) |
+
+*Sustained 60 FPS VSync-paced profile (`Tools/unity.sh profile`, 1280 × 720, 1,800 measured frames):*
+- **Chase**: **59.69 fps** (`p50 16.68 ms`, `p95 17.07 ms`, `p99 17.59 ms`, `5/900` > 20 ms).
+- **First person**: **59.73 fps** (`p50 16.69 ms`, `p95 17.00 ms`, `p99 17.54 ms`, `4/900` > 20 ms).
+
+### Verification & visual QA
+
+- **Edit Mode tests (`Tools/unity.sh test`)**: **28/28 passed** (including `AdaptiveGraphicsDistinguishesGpuVsCpuBottlenecksAndRecoversSmoothly` and `GraphicsPresetsDifferentiateMeaningfulRenderingTiers`).
+- **Play Mode tests (`Tools/unity.sh play`)**: **7/7 passed**.
+- **Signed arm64 build & smoke (`Tools/unity.sh capture && Tools/unity.sh review`)**: `codesign --verify --deep` valid, 10/10 smoke frames passed (`0` magenta samples), 1,200/1,200 Preset B replay ticks matched.
+- **Visual QA (`LodQA_After`, `EnvQA`, `Scenic`)**: Inspected all 6 LOD approach distances (`215 m → 18 m`) before and after; caught and fixed sparse `LOD2` crowns (rebuilt with 100% whorls/spires at `1,022` tris), replaced 4×4 Bayer stipple with IGN, and widened the `F3` perf HUD to eliminate text clipping.
+
+### Known limitations & tradeoffs
+
+- On fanless M5 MacBook Air hardware, sustained multi-minute back-to-back uncapped 1440p/4K benchmarks exhibit ~10–15% thermal GPU clock settling (visible between cold-start and warm runs); **Adaptive** (`default`) smoothly absorbs this by trimming render scale to `0.83–0.91` at 1440p and `0.68` at 4K while preserving full physics and controls.
+- Native 4K (`3840 × 2160`) with full `100%` render scale + `SSAO` + `4× MSAA` remains beyond 60 FPS on the M5 GPU; `Adaptive` (or `Balanced` at `1440p`) is the recommended configuration for locked 60 FPS gameplay.
+- Apple Silicon Metal pipelines 2–3 frames in flight, so Unity's `FrameTiming.gpuFrameTime` reports total submission-to-completion latency (~1.8–2× single-frame period); `AdaptivePerformanceController` therefore drives scaling decisions from wall-clock frame pacing (`avgMs` / `p95FrameMs`) and uses CPU vs. GPU timing conservatively for bottleneck classification.

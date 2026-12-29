@@ -2,13 +2,13 @@
 
 Start with [README.md](README.md), [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md), and [ROADMAP.md](ROADMAP.md). Check `git status --short` first and preserve local work. This repository root is the Unity project. Use Unity **6000.7.1f1**, URP 17.7.0, and the built-in Input System packages pinned in `Packages/manifest.json`. Keep paid services and third-party runtime dependencies out of the baseline.
 
-## Architecture map (v0.5)
+## Architecture map (v0.6)
 
 | Concern | Entry point in `Assets/Backcountry` |
 | --- | --- |
 | Playable scene, Reflection Probe & serialized references | `Scenes/JuniperRidge.unity` and `Settings/BackcountryVisuals.asset` |
 | Run lifecycle, menu flow, session resume, input & forest rendering | `Scripts/SkiRun.cs` |
-| Persistent settings (Graphics, Camera, Audio, Controls) & scalability | `Scripts/GameSettings.cs` and `Scripts/GraphicsQuality.cs` |
+| Persistent settings (Graphics, Camera, Audio, Controls), differentiated presets & Adaptive Performance | `Scripts/GameSettings.cs`, `Scripts/GraphicsQuality.cs`, `Scripts/PerformanceMonitor.cs`, `Scripts/AdaptivePerformanceController.cs` |
 | Live Main Menu, Mountain Selection topo map, Settings & Pause Menu | `Scripts/Presentation/MenuSystem.cs` |
 | Multi-state traversal physics (`AlpineSkiing`, `SkiTouring`, `OnFoot`, `FreeExplore`) & swept obstacle collisions | `Scripts/Skiing/SkiMotor.cs` and `Scripts/Skiing/ObstacleField.cs` |
 | Default ski and surface settings | `Settings/SkiTuning.asset` and `Scripts/Skiing/SkiTuning.cs` |
@@ -17,7 +17,7 @@ Start with [README.md](README.md), [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md), and
 | GPU-instanced 3D conifers, 5 watertight granite rock archetypes, frosted shrubs, fallen logs, Env Test Area & spatial obstacle grid | `Scripts/World/InstancedForest.cs` and `Scripts/World/Mountain.cs` |
 | Split-mesh continuous skinned skier (`Skier_Rigged.fbx`), 2-bone IK & 1st-person hands/skis | `Scripts/Presentation/SkierView.cs` |
 | First-person-primary & chase/menu cameras, compass HUD, spindrift, stereo audio, tracks, spray | `Scripts/Presentation/` |
-| Automated smoke replay, 18-frame scenic tour, 10-frame EnvQA showcase & Metal FPS profiler | `Scripts/Presentation/RunCapture.cs` |
+| Automated smoke replay, 18-frame scenic tour, 11-frame EnvQA showcase, 6-distance LodQA, 6-scenario standalone Metal benchmark & FPS profiler | `Scripts/Presentation/RunCapture.cs` |
 | Editor asset/material/URP SSAO/MotionBlur/scene setup & arm64 Mac build | `Editor/VisualsSetup.cs` and `Editor/MacBuild.cs` |
 | Physics & open-world traversal Edit Mode tests | `Tests/Editor/SkiTests.cs` |
 | Scene, virtual gamepad & collision Play Mode tests | `Tests/PlayMode/RunTests.cs` |
@@ -37,7 +37,8 @@ Start with [README.md](README.md), [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md), and
 ## Asset & verification workflow
 
 - Fetch CC0 Poly Haven textures/scans and Grand Teton DEM via `python3 Tools/fetch_cc0_assets.py`, regenerate procedural snow/branch textures via `python3 Tools/generate_textures.py`, 3-layer snow-draped conifers & decimated CC0 rocks via `blender --background --python Tools/build_winter_environment.py`, and the continuous rigged skier & freeride skis via `blender --background --python Tools/build_skinned_skier.py`. Re-wire materials/scene with `-executeMethod Backcountry.Editor.VisualsSetup.Run`.
-- Close Unity before batch commands. Run `Tools/unity.sh test` during rapid iteration, `Tools/unity.sh verify` + `Tools/unity.sh scenic` on gameplay/visual changes, and `Tools/unity.sh profile` on Apple Silicon to track frame pacing. (If iCloud Drive creates `* 2.*` duplicate files under `Library/BuildPlayerData/`, delete them before building.)
+- Keep `metalUseMetalDisplayLink: 0` in `ProjectSettings/ProjectSettings.asset` (keep `enableFrameTimingStats: 1`): Unity 6 `CAMetalDisplayLink` stalls non-interactive / unfocused standalone capture windows on macOS Metal, whereas standard VSync + `enableFrameTimingStats` delivers both clean interactive pacing and reliable automated verification.
+- Close Unity before batch commands. Run `Tools/unity.sh test` during rapid iteration, `Tools/unity.sh verify` + `Tools/unity.sh scenic` on gameplay/visual changes, `Tools/unity.sh lodqa` after vegetation/LOD changes, and `Tools/unity.sh bench` / `Tools/unity.sh profile` on Apple Silicon to track frame pacing and GPU/CPU budgets. (If iCloud Drive creates `* 2.*` duplicate files under `Library/BuildPlayerData/`, delete them before building.)
 - Commit `.meta` files with assets, keep generated `Builds/`, `Logs/`, `Library/`, and scratch captures untracked, and update `DEVELOPMENT_LOG.md` at verified milestones.
 
 ## Concurrent work on GitHub

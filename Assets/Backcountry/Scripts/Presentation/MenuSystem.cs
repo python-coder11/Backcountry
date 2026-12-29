@@ -412,34 +412,36 @@ namespace Backcountry
 
             Box(px + 32, py + 72, pw - 64, 1, Hairline);
 
-            float rx = px + 44f, ry = py + 92f, rw = pw - 88f;
+            float rx = px + 44f, ry = py + 84f, rw = pw - 88f;
+            float rowPitch = settingsTab == 0 ? 41f : 48f;
+            float rowH = settingsTab == 0 ? 35f : 40f;
             int row = 0;
             bool changed = false, resChanged = false;
 
             void CycleRow(string name, string valueText, System.Action<int> step)
             {
-                float y = ry + row++ * 48f;
-                Box(rx, y, rw, 40, new Color(0.05f, 0.09f, 0.14f, 0.62f));
-                Text(rx + 18, y, 360, 40, name, 15, Color.white);
-                var prevR = new Rect(rx + rw - 246, y + 6, 36, 28);
-                var nextR = new Rect(rx + rw - 46, y + 6, 36, 28);
+                float y = ry + row++ * rowPitch;
+                Box(rx, y, rw, rowH, new Color(0.05f, 0.09f, 0.14f, 0.62f));
+                Text(rx + 18, y, 390, rowH, name, 14, Color.white);
+                var prevR = new Rect(rx + rw - 246, y + (rowH - 26f) * 0.5f, 36, 26);
+                var nextR = new Rect(rx + rw - 46, y + (rowH - 26f) * 0.5f, 36, 26);
                 bool phv = prevR.Contains(pointer), nhv = nextR.Contains(pointer);
                 Box(prevR.x, prevR.y, prevR.width, prevR.height, phv ? CardActive : CardBg);
                 Box(nextR.x, nextR.y, nextR.width, nextR.height, nhv ? CardActive : CardBg);
-                Text(prevR.x, prevR.y, prevR.width, prevR.height, "<", 15, Ice, TextAnchor.MiddleCenter);
-                Text(nextR.x, nextR.y, nextR.width, nextR.height, ">", 15, Ice, TextAnchor.MiddleCenter);
-                Text(rx + rw - 208, y, 160, 40, valueText, 14, Ice, TextAnchor.MiddleCenter);
+                Text(prevR.x, prevR.y, prevR.width, prevR.height, "<", 14, Ice, TextAnchor.MiddleCenter);
+                Text(nextR.x, nextR.y, nextR.width, nextR.height, ">", 14, Ice, TextAnchor.MiddleCenter);
+                Text(rx + rw - 208, y, 160, rowH, valueText, 13, Ice, TextAnchor.MiddleCenter);
                 if (phv && click) { step(-1); changed = true; }
                 if (nhv && click) { step(1); changed = true; }
             }
 
             void SliderRow(int id, string name, ref float val, float min, float max, string fmt, float mult = 1f, string suffix = "")
             {
-                float y = ry + row++ * 48f;
-                Box(rx, y, rw, 40, new Color(0.05f, 0.09f, 0.14f, 0.62f));
-                Text(rx + 18, y, 320, 40, name, 15, Color.white);
+                float y = ry + row++ * rowPitch;
+                Box(rx, y, rw, rowH, new Color(0.05f, 0.09f, 0.14f, 0.62f));
+                Text(rx + 18, y, 320, rowH, name, 14, Color.white);
                 float trackX = rx + rw - 320f, trackW = 210f;
-                var hit = new Rect(trackX - 6, y, trackW + 12, 40);
+                var hit = new Rect(trackX - 6, y, trackW + 12, rowH);
                 if (click && hit.Contains(pointer)) draggingSlider = id;
                 if (draggingSlider == id)
                 {
@@ -447,21 +449,28 @@ namespace Backcountry
                     if (!Mathf.Approximately(nv, val)) { val = nv; changed = true; }
                 }
                 float fill = trackW * Mathf.InverseLerp(min, max, val);
-                Box(trackX, y + 18, trackW, 4, new Color(0.20f, 0.30f, 0.40f));
-                Box(trackX, y + 18, fill, 4, Ice);
-                Box(trackX + fill - 5, y + 11, 10, 18, draggingSlider == id ? Amber : Ice);
-                Text(rx + rw - 96, y, 82, 40, (val * mult).ToString(fmt) + suffix, 14, Ice, TextAnchor.MiddleRight);
+                Box(trackX, y + rowH * 0.5f - 2f, trackW, 4, new Color(0.20f, 0.30f, 0.40f));
+                Box(trackX, y + rowH * 0.5f - 2f, fill, 4, Ice);
+                Box(trackX + fill - 5, y + rowH * 0.5f - 8f, 10, 16, draggingSlider == id ? Amber : Ice);
+                Text(rx + rw - 96, y, 82, rowH, (val * mult).ToString(fmt) + suffix, 13, Ice, TextAnchor.MiddleRight);
             }
 
             if (settingsTab == 0) // GRAPHICS
             {
                 CycleRow("Display Mode", ((DisplayModeChoice)s.displayMode).ToString(), d => { s.displayMode = (s.displayMode + d + 3) % 3; resChanged = true; });
-                CycleRow($"Resolution    ·    Current {Screen.width} × {Screen.height}", s.ResolutionLabel(), d => { s.resolutionIndex = (s.resolutionIndex + d + GameSettings.Resolutions.Length) % GameSettings.Resolutions.Length; resChanged = true; });
-                CycleRow("Quality Preset", ((GraphicsPreset)s.preset).ToString(), d => { s.ApplyPreset((GraphicsPreset)((s.preset + d + 4) % 4)); });
-                SliderRow(1, "Render Scale", ref s.renderScale, 0.70f, 1.25f, "F0", 100f, "%");
-                SliderRow(2, "Shadow Distance", ref s.shadowDistance, 100f, 280f, "F0", 1f, " m");
+                CycleRow($"Resolution  ·  {Screen.width} × {Screen.height}", s.ResolutionLabel(), d => { s.resolutionIndex = (s.resolutionIndex + d + GameSettings.Resolutions.Length) % GameSettings.Resolutions.Length; resChanged = true; });
+                CycleRow("Quality Preset", ((GraphicsPreset)s.preset).ToString(), d => { s.ApplyPreset((GraphicsPreset)((s.preset + d + 5) % 5)); });
+                CycleRow("Target Frame Rate", s.TargetFpsLabel(), d => {
+                    int idx = System.Array.IndexOf(GameSettings.TargetFrameRates, s.targetFrameRate);
+                    if (idx < 0) idx = 1;
+                    s.targetFrameRate = GameSettings.TargetFrameRates[(idx + d + GameSettings.TargetFrameRates.Length) % GameSettings.TargetFrameRates.Length];
+                });
+                CycleRow("Adaptive Graphics", s.adaptiveGraphics ? "On" : "Off", _ => { s.adaptiveGraphics = !s.adaptiveGraphics; });
+                SliderRow(1, "Render Scale", ref s.renderScale, 0.65f, 1.20f, "F0", 100f, "%");
+                SliderRow(2, "Shadow Distance", ref s.shadowDistance, 95f, 280f, "F0", 1f, " m");
                 SliderRow(3, "Vegetation Distance", ref s.vegetationLodBias, 0.55f, 1.35f, "F0", 100f, "%");
                 SliderRow(4, "Atmospheric Effects", ref s.atmosphericEffects, 0f, 1.25f, "F0", 100f, "%");
+                CycleRow("Ambient Occlusion (SSAO)", s.ssaoEnabled ? "On" : "Off", _ => { s.ssaoEnabled = !s.ssaoEnabled; });
                 CycleRow("Anti-Aliasing", ((AntiAliasingChoice)s.antiAliasing).ToString(), d => { s.antiAliasing = (s.antiAliasing + d + 4) % 4; });
                 CycleRow("Motion Blur", ((MotionBlurChoice)s.motionBlur).ToString(), d => { s.motionBlur = (s.motionBlur + d + 4) % 4; });
             }

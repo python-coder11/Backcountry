@@ -31,10 +31,13 @@ Reconstructed winter conifer snow realism, alpine rock geometry/shaders, and phy
 - **Spatial-hashed swept environmental collisions (`ObstacleField.cs`)**: Added an O(1) 12 m spatial-hash 3D tapered-capsule collision system covering every tree trunk (never outer foliage), boulder, crag, outcrop, jumpable fallen log, and signpost, with continuous sub-stepped glancing deflection, direct speed bleed & smooth recovery across `AlpineSkiing`, `SkiTouring`, and `OnFoot`.
 - **Dedicated Environmental Test Area (`Tools/unity.sh envqa`)**: Added a repeatable side-by-side comparison clearing for tree snow methods, underside canopy views, 360° rock gallery checks, and PlayMode obstacle collision verification.
 
-### v0.6 — Free ski movement playtest
-Full-circle traverses, skid pivots, sideslip and uphill steps, loaded takeoffs, rate-controlled spins and flips, grab pose, switch landings and graded recovery. Free ski controls are standard on all practice courses. F3 shows orientation and impact information.
+### v0.6 — Free ski movement playtest & Adaptive Performance / LOD Reconstruction
+- **Free ski movement**: Full-circle traverses, skid pivots, sideslip and uphill steps, loaded takeoffs, rate-controlled spins and flips, grab pose, switch landings and graded recovery. Free ski controls are standard on all practice courses.
+- **Unified zero-pop conifer LODs & IGN cross-fading**: Rebuilt all four conifers in Blender from a single shared deterministic branch/snow skeleton across `LOD0`/`LOD1`/`LOD2`, cutting `LOD0` geometry by ~5.5× (`108.8K → 19.6K` tris on `SpruceTall`) while preserving full crown density and closed snow volumes on `LOD2` (`1,022` tris), paired with per-instance directional hysteresis and Interleaved Gradient Noise (IGN) screen-space cross-fading for trees and rocks.
+- **GPU/shader/terrain optimization & frame pacing**: Guarded cliff FBM sampling in `SnowTerrain.shader`, added selective steep-chunk shadow casting in `Mountain.cs`, added dynamic `_BackcountryShadowFade` and fast 2-octave cloud shading at lower atmosphere quality, clamped `Maximum Allowed Timestep` to `0.05 s`, and clamped interpolation in `SkiRun.LateUpdate()`.
+- **Adaptive Performance & differentiated presets**: Introduced `PerformanceMonitor`, `AdaptivePerformanceController` (GPU-vs-CPU bottleneck classification, smooth render-scale/shadow/atmosphere/SSAO/LOD-bias scaling, hysteresis, cooldowns, gradual recovery), five meaningfully differentiated presets (`Performance`, `Balanced`, `High`, `Ultra`, `Adaptive` default), Target FPS + Adaptive Graphics + SSAO toggles in Settings, an upgraded `F3` Developer Diagnostics panel with a live 174-frame bar graph, and repeatable standalone benchmarks (`Tools/unity.sh bench`, `Tools/unity.sh lodqa`).
 
-## Next priorities (v0.6+)
+## Next priorities (v0.7+)
 
 ### Movement validation
 - Compare assisted and manual landings on changing grades. Check grab reach, reverse visibility, head clearance during flips and high-speed impacts in dense trees.

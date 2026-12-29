@@ -11,9 +11,10 @@ namespace Backcountry
     public enum DisplayModeChoice { Windowed = 0, Borderless = 1, Fullscreen = 2 }
 
     /// <summary>
-    /// Persistent player-facing settings and session resume state for Backcountry v0.4.
-    /// Scales cleanly across Apple Silicon M5 MacBook Air and higher-powered hardware,
-    /// persisting to BackcountrySettings.json between launches.
+    /// Persistent player-facing settings and session resume state for Backcountry.
+    /// Provides five genuinely differentiated presets (Performance, Balanced, High, Ultra, Adaptive),
+    /// Apple Silicon Metal frame-pacing controls, and real URP feature scaling (SSAO, shadow cascades,
+    /// shadow map resolution, tree shadow depth, render scale, atmosphere, and particles).
     /// </summary>
     [Serializable]
     public sealed class GameSettings
@@ -28,18 +29,27 @@ namespace Backcountry
             new(3840, 2160)
         };
 
-        // Graphics & Display
-        public int preset = (int)GraphicsPreset.High;
-        public int resolutionIndex = 0;
+        public static readonly int[] TargetFrameRates = { 30, 60, 120, 0 };
+
+        // Graphics & Display (Adaptive is the M5 MacBook Air default for smooth 60 FPS!)
+        public int preset = (int)GraphicsPreset.Adaptive;
+        public int resolutionIndex = 3;
         public int displayMode = (int)DisplayModeChoice.Windowed;
-        public float renderScale = 1.0f;
-        public float shadowDistance = 235f;
-        public float vegetationLodBias = 1.05f;
-        public float atmosphericEffects = 1.0f;
-        public int antiAliasing = (int)AntiAliasingChoice.MSAA4x;
+        public int targetFrameRate = 60;
+        public bool adaptiveGraphics = true;
+        public float renderScale = 0.92f;
+        public float shadowDistance = 195f;
+        public int shadowCascades = 2;
+        public int shadowResolution = 2048;
+        public bool ssaoEnabled = true;
+        public bool lod1TreeShadows = true;
+        public float vegetationLodBias = 1.0f;
+        public float atmosphericEffects = 0.92f;
+        public float particleDensity = 0.90f;
+        public int antiAliasing = (int)AntiAliasingChoice.FXAA;
         public int motionBlur = (int)MotionBlurChoice.Low;
 
-        // Camera & Immersion (First-Person is primary in v0.4!)
+        // Camera & Immersion (First-Person is primary)
         public bool defaultFirstPerson = true;
         public float baseFov = 78f;
         public bool dynamicFov = true;
@@ -68,13 +78,20 @@ namespace Backcountry
 
         static string FilePath => Path.Combine(Application.persistentDataPath, "BackcountrySettings.json");
         static readonly int AtmosIntensityId = Shader.PropertyToID("_BackcountryAtmosIntensity");
+        static readonly int ShadowFadeId = Shader.PropertyToID("_BackcountryShadowFade");
         static readonly int SparkleStrengthId = Shader.PropertyToID("_SparkleStrength");
         static readonly int ShadowFadeStartId = Shader.PropertyToID("_ShadowFadeStart");
 
         public static GameSettings Load(bool automated)
         {
             var s = new GameSettings { resolutionIndex = automated ? 0 : 3 };
-            if (automated) return s;
+            if (automated)
+            {
+                // Keep automated smoke/scenic captures deterministic at High quality
+                s.ApplyPreset(GraphicsPreset.High);
+                return s;
+            }
+            s.ApplyPreset(GraphicsPreset.Adaptive);
             try
             {
                 if (File.Exists(FilePath))
@@ -108,13 +125,18 @@ namespace Backcountry
 
         public void ClampAll()
         {
-            preset = Mathf.Clamp(preset, 0, 3);
+            preset = Mathf.Clamp(preset, 0, 4);
             resolutionIndex = Mathf.Clamp(resolutionIndex, 0, Resolutions.Length - 1);
             displayMode = Mathf.Clamp(displayMode, 0, 2);
-            renderScale = Mathf.Clamp(renderScale, 0.70f, 1.25f);
+            if (targetFrameRate != 0 && targetFrameRate != 30 && targetFrameRate != 60 && targetFrameRate != 120)
+                targetFrameRate = 60;
+            renderScale = Mathf.Clamp(renderScale, 0.65f, 1.20f);
             shadowDistance = Mathf.Clamp(shadowDistance, 95f, 300f);
+            shadowCascades = Mathf.Clamp(shadowCascades, 1, 3);
+            shadowResolution = shadowResolution <= 1024 ? 1024 : (shadowResolution >= 4096 ? 4096 : 2048);
             vegetationLodBias = Mathf.Clamp(vegetationLodBias, 0.55f, 1.40f);
             atmosphericEffects = Mathf.Clamp(atmosphericEffects, 0f, 1.25f);
+            particleDensity = Mathf.Clamp(particleDensity, 0.25f, 1.25f);
             antiAliasing = Mathf.Clamp(antiAliasing, 0, 3);
             motionBlur = Mathf.Clamp(motionBlur, 0, 3);
             baseFov = Mathf.Clamp(baseFov, 64f, 92f);
@@ -131,35 +153,73 @@ namespace Backcountry
             preset = (int)p;
             switch (p)
             {
-                case GraphicsPreset.Low:
-                    renderScale = 0.85f;
-                    shadowDistance = 120f;
-                    vegetationLodBias = 0.65f;
-                    atmosphericEffects = 0.50f;
+                case GraphicsPreset.Performance:
+                    adaptiveGraphics = false;
+                    renderScale = 0.78f;
+                    shadowDistance = 110f;
+                    shadowCascades = 1;
+                    shadowResolution = 1024;
+                    ssaoEnabled = false;
+                    lod1TreeShadows = false;
+                    vegetationLodBias = 0.72f;
+                    atmosphericEffects = 0.48f;
+                    particleDensity = 0.45f;
                     antiAliasing = (int)AntiAliasingChoice.FXAA;
                     motionBlur = (int)MotionBlurChoice.Off;
                     break;
-                case GraphicsPreset.Medium:
-                    renderScale = 1.0f;
-                    shadowDistance = 180f;
-                    vegetationLodBias = 0.88f;
-                    atmosphericEffects = 0.85f;
-                    antiAliasing = (int)AntiAliasingChoice.MSAA4x;
+                case GraphicsPreset.Balanced:
+                    adaptiveGraphics = false;
+                    renderScale = 0.90f;
+                    shadowDistance = 165f;
+                    shadowCascades = 2;
+                    shadowResolution = 2048;
+                    ssaoEnabled = true;
+                    lod1TreeShadows = true;
+                    vegetationLodBias = 0.92f;
+                    atmosphericEffects = 0.80f;
+                    particleDensity = 0.78f;
+                    antiAliasing = (int)AntiAliasingChoice.FXAA;
                     motionBlur = (int)MotionBlurChoice.Low;
                     break;
                 case GraphicsPreset.Ultra:
-                    renderScale = 1.15f;
+                    adaptiveGraphics = false;
+                    renderScale = 1.00f;
                     shadowDistance = 280f;
-                    vegetationLodBias = 1.30f;
-                    atmosphericEffects = 1.15f;
+                    shadowCascades = 3;
+                    shadowResolution = 4096;
+                    ssaoEnabled = true;
+                    lod1TreeShadows = true;
+                    vegetationLodBias = 1.28f;
+                    atmosphericEffects = 1.18f;
+                    particleDensity = 1.18f;
                     antiAliasing = (int)AntiAliasingChoice.MSAA4x;
-                    motionBlur = (int)MotionBlurChoice.Medium;
+                    motionBlur = (int)MotionBlurChoice.Low;
                     break;
-                default: // High (M5 MacBook Air 60 FPS sweet spot)
-                    renderScale = 1.0f;
-                    shadowDistance = 235f;
+                case GraphicsPreset.Adaptive:
+                    adaptiveGraphics = true;
+                    renderScale = 0.95f;
+                    shadowDistance = 195f;
+                    shadowCascades = 2;
+                    shadowResolution = 2048;
+                    ssaoEnabled = true;
+                    lod1TreeShadows = true;
+                    vegetationLodBias = 1.00f;
+                    atmosphericEffects = 0.95f;
+                    particleDensity = 0.92f;
+                    antiAliasing = (int)AntiAliasingChoice.FXAA;
+                    motionBlur = (int)MotionBlurChoice.Low;
+                    break;
+                default: // High
+                    adaptiveGraphics = false;
+                    renderScale = 1.00f;
+                    shadowDistance = 225f;
+                    shadowCascades = 3;
+                    shadowResolution = 2048;
+                    ssaoEnabled = true;
+                    lod1TreeShadows = true;
                     vegetationLodBias = 1.05f;
-                    atmosphericEffects = 1.0f;
+                    atmosphericEffects = 1.00f;
+                    particleDensity = 1.00f;
                     antiAliasing = (int)AntiAliasingChoice.MSAA4x;
                     motionBlur = (int)MotionBlurChoice.Low;
                     break;
@@ -173,19 +233,80 @@ namespace Backcountry
             _ => 0f
         };
 
+        public void ApplyFramePacing(bool automated)
+        {
+            if (automated) return;
+            // Synchronize cleanly with macOS CAMetalDisplayLink / VBlank instead of fighting it
+            // with vSyncCount = 0 + software timer!
+            if (targetFrameRate == 0)
+            {
+                QualitySettings.vSyncCount = 0;
+                Application.targetFrameRate = -1;
+            }
+            else if (targetFrameRate == 30)
+            {
+                QualitySettings.vSyncCount = 2;
+                Application.targetFrameRate = 30;
+            }
+            else if (targetFrameRate == 120)
+            {
+                QualitySettings.vSyncCount = 1;
+                Application.targetFrameRate = 120;
+            }
+            else // 60 FPS smooth VBlank-paced default
+            {
+                QualitySettings.vSyncCount = 1;
+                Application.targetFrameRate = -1;
+            }
+        }
+
+        public void ApplyRuntimeOverrides(Camera cam, VisualsConfig visuals, Volume volume,
+            float effRenderScale, float effShadowDist, float effAtmos, bool effSsao)
+        {
+            Shader.SetGlobalFloat(AtmosIntensityId, effAtmos);
+            float fadeStart = Mathf.Max(60f, effShadowDist - 36f);
+            Shader.SetGlobalVector(ShadowFadeId, new Vector4(fadeStart, 36f, 0f, 0f));
+
+            var urp = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
+            if (urp != null)
+            {
+                urp.renderScale = Mathf.Clamp(effRenderScale, 0.65f, 1.20f);
+                urp.shadowDistance = Mathf.Clamp(effShadowDist, 95f, 300f);
+            }
+
+            if (visuals != null)
+            {
+                if (visuals.ssaoFeature != null)
+                    visuals.ssaoFeature.SetActive(effSsao);
+                if (visuals.snowTerrain != null)
+                {
+                    float sparkle = Mathf.Lerp(0.45f, 1.55f, Mathf.Clamp01(effAtmos));
+                    visuals.snowTerrain.SetFloat(SparkleStrengthId, sparkle);
+                    visuals.snowTerrain.SetFloat(ShadowFadeStartId, fadeStart);
+                }
+            }
+
+            if (volume != null && volume.sharedProfile != null && volume.sharedProfile.TryGet<Bloom>(out var bloom))
+            {
+                bloom.active = effAtmos > 0.05f;
+                bloom.intensity.overrideState = true;
+                bloom.intensity.value = 0.26f * Mathf.Clamp(effAtmos, 0.35f, 1.2f);
+            }
+        }
+
         public void ApplyRuntime(Camera cam, VisualsConfig visuals, Volume volume, bool applyResolution = false)
         {
             ClampAll();
-            Shader.SetGlobalFloat(AtmosIntensityId, atmosphericEffects);
+            ApplyFramePacing(automated: false);
 
             var urp = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
             var aa = (AntiAliasingChoice)antiAliasing;
             if (urp != null)
             {
-                urp.renderScale = renderScale;
-                urp.shadowDistance = shadowDistance;
-                urp.mainLightShadowmapResolution = preset == (int)GraphicsPreset.Ultra ? 4096 : 2048;
+                urp.shadowCascadeCount = shadowCascades;
+                urp.mainLightShadowmapResolution = shadowResolution;
                 urp.msaaSampleCount = aa == AntiAliasingChoice.MSAA4x ? 4 : 1;
+                urp.upscalingFilter = renderScale < 0.99f ? UpscalingFilterSelection.Auto : UpscalingFilterSelection.Linear;
             }
 
             if (cam != null)
@@ -203,29 +324,15 @@ namespace Backcountry
                 }
             }
 
-            if (visuals != null && visuals.snowTerrain != null)
+            if (volume != null && volume.sharedProfile != null && volume.sharedProfile.TryGet<MotionBlur>(out var mb))
             {
-                float sparkle = Mathf.Lerp(0.45f, 1.55f, Mathf.Clamp01(atmosphericEffects));
-                visuals.snowTerrain.SetFloat(SparkleStrengthId, sparkle);
-                visuals.snowTerrain.SetFloat(ShadowFadeStartId, Mathf.Max(80f, shadowDistance - 35f));
+                float mbIntensity = MotionBlurIntensity;
+                mb.active = mbIntensity > 0.001f;
+                mb.intensity.overrideState = true;
+                mb.intensity.value = mbIntensity;
             }
 
-            if (volume != null && volume.sharedProfile != null)
-            {
-                if (volume.sharedProfile.TryGet<MotionBlur>(out var mb))
-                {
-                    float mbIntensity = MotionBlurIntensity;
-                    mb.active = mbIntensity > 0.001f;
-                    mb.intensity.overrideState = true;
-                    mb.intensity.value = mbIntensity;
-                }
-                if (volume.sharedProfile.TryGet<Bloom>(out var bloom))
-                {
-                    bloom.active = atmosphericEffects > 0.05f;
-                    bloom.intensity.overrideState = true;
-                    bloom.intensity.value = 0.26f * Mathf.Clamp(atmosphericEffects, 0.35f, 1.2f);
-                }
-            }
+            ApplyRuntimeOverrides(cam, visuals, volume, renderScale, shadowDistance, atmosphericEffects, ssaoEnabled);
 
             if (applyResolution && !Application.isEditor)
             {
@@ -248,5 +355,7 @@ namespace Backcountry
             if (r.x == 3840) return "3840 × 2160 (4K)";
             return r.x > 0 ? $"{r.x} × {r.y}" : "Native";
         }
+
+        public string TargetFpsLabel() => targetFrameRate == 0 ? "Uncapped" : $"{targetFrameRate} FPS";
     }
 }
