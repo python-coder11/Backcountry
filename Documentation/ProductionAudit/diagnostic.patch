@@ -1,0 +1,188 @@
+--- a/Assets/Backcountry/Scripts/PerformanceMonitor.cs
++++ b/Assets/Backcountry/Scripts/PerformanceMonitor.cs
+@@ -64,6 +64,7 @@
+         float smoothFrameMs = 16.67f;
+         bool initialized;
+
++        public FrameTiming Raw;
+         public PerformanceSnapshot Latest { get; private set; }
+         public float[] History => frameHistory;
+         public int HistoryHead => historyHead;
+@@ -107,7 +108,7 @@
+
+             if (count > 0)
+             {
+-                var ft = timings[0];
++                var ft = Raw = timings[0];
+                 if (ft.cpuFrameTime > 0.01) cpuMs = (float)ft.cpuFrameTime;
+                 if (ft.cpuMainThreadFrameTime > 0.01) cpuMs = Mathf.Max(cpuMs, (float)ft.cpuMainThreadFrameTime);
+                 if (ft.cpuRenderThreadFrameTime > 0.01) rtMs = (float)ft.cpuRenderThreadFrameTime;
+--- a/Assets/Backcountry/Scripts/SkiRun.cs
++++ b/Assets/Backcountry/Scripts/SkiRun.cs
+@@ -316,7 +316,21 @@
+
+         void Update()
+         {
+-            capture?.Tick();
++            if (capture != null)
++            {
++                if (route == -1)
++                {
++                    var args = System.Environment.GetCommandLineArgs();
++                    int index = System.Array.IndexOf(args, "-backcountryPreset");
++                    Quality.Apply((GraphicsPreset)int.Parse(args[index+1]), true, true);
++                    third = System.Array.IndexOf(args, "-third") >= 0;
++                    if (System.Array.IndexOf(args, "-uncap") >= 0) QualitySettings.vSyncCount = 0;
++                    var u = (UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline;
++                    Debug.Log($"AUDIT {Screen.width}x{Screen.height} {Quality.Preset} {u.renderScale} {u.shadowDistance} {u.shadowCascadeCount} {u.mainLightShadowmapResolution} {u.msaaSampleCount} {visuals.ssaoFeature.isActive} {QualitySettings.vSyncCount}");
++                    NextRoute();
++                }
++                return;
++            }
+
+             // When Main Menu, Mountain Selection, Settings, or interactive Pause Menu is open,
+             // let MenuSystem handle all input cleanly without driving the skier!
+@@ -446,6 +460,46 @@
+             }
+         }
+
++        int route = -1, tick, count, steps, built;
++        bool third;
++        double fixedMs, last;
++        static double Now => Time.realtimeSinceStartupAsDouble * 1000;
++        struct Sample
++        {
++            public int route, tick, steps, tiles, gc, draws, lod0, lod1, lod2, surface, level, ssao;
++            public double rawMain, wait, rawGpu, rt, end, physics, terrain, cells, forest, pose;
++            public float x, z, y, speed, pitch, fov, alpha, scale, shadow, bias, gpu, cpu, mb, tri, camY, interpY;
++        }
++        Sample[] samples = new Sample[20000];
++        void NextRoute()
++        {
++            if (++route == 3 || count >= samples.Length)
++            {
++                using (var file = new System.IO.StreamWriter(System.IO.Path.Combine(capture.Folder, "samples.csv")))
++                {
++                    var fields = typeof(Sample).GetFields();
++                    foreach (var f in fields) file.Write(f.Name + ",");
++                    file.WriteLine();
++                    for(int i = 0; i < count; i++)
++                    {
++                        foreach(var f in fields) file.Write(f.GetValue(samples[i]) + ",");
++                        file.WriteLine();
++                    }
++                }
++                Debug.Log($"AUDIT done {count}");
++                Application.Quit(route == 3 ? 0 : 1);
++                enabled = false;
++                return;
++            }
++            EnterFreeSki(route == 0 ? 0 : route == 1 ? 3 : 6);
++            ApplyPerspective(!third);
++            State = Phase.Skiing;
++            Motor.FreeExplore = true;
++            built = mountain.Built;
++            tick = 0;
++            last = Now;
++        }
++
+         void FixedUpdate()
+         {
+             if (State != Phase.Skiing) return;
+@@ -456,7 +510,22 @@
+             jumpWindow = input.Jump ? 0 : Mathf.Max(0, jumpWindow - Time.fixedDeltaTime);
+             if (Replay.HasValue) Controls = input = SkiTrial.Input(Replay.Value, replayTick++);
+             Motor.LandingAssist = Settings.assistLandings ? 1 : 0;
++            if (route >= 0)
++            {
++                tick++;
++                steps++;
++                input = new SkiInput { Tuck = 1f };
++                if (route == 0)
++                {
++                    float target = TerrainBlueprint.MainTrailX(Motor.Position.z + 40f);
++                    float heading = Mathf.Atan2(target - Motor.Position.x, 55f) * Mathf.Rad2Deg;
++                    input.Turn = Mathf.Clamp(Mathf.DeltaAngle(Motor.Heading, heading) / 20f, -.85f, .85f);
++                }
++                Controls = input;
++            }
++            double start = Now;
+             Motor.Step(input, Time.fixedDeltaTime);
++            fixedMs += Now - start;
+             Lab.Sample(Motor, input);
+             Vector3 p = Motor.Position;
+             RunElapsedSeconds += Time.fixedDeltaTime;
+@@ -509,7 +578,7 @@
+         void LateUpdate()
+         {
+             Perf?.Sample();
+-            bool allowAdaptive = !IsAutomated || (capture != null && capture.BenchMode);
++            bool allowAdaptive = route >= 0 || !IsAutomated || (capture != null && capture.BenchMode);
+             Quality?.TickAdaptive(Perf, Time.unscaledDeltaTime, allowAdaptive);
+
+             float lodBias = Quality != null ? Quality.LodBias : 1f;
+@@ -530,7 +599,9 @@
+             float t = State == Phase.Skiing ? Mathf.Clamp01((Time.time - Time.fixedTime) / Time.fixedDeltaTime) : 1f;
+             Vector3 p = Vector3.Lerp(previous, Motor.Position, t);
+             Quaternion rot = Quaternion.Slerp(previousRotation, Motor.Rotation, t);
++            double a = Now;
+             mountain?.UpdateStreaming(EnvCameraOverride ? EnvCamPos : p, shadowDist);
++            double b = Now;
+             float canopy = mountain != null ? mountain.CanopyDensityAt(p) : 0f;
+             sound.Drive(Motor, State == Phase.Skiing, canopy);
+             if (State == Phase.Skiing) spray.Update(Motor, p, Time.deltaTime);
+@@ -552,9 +623,33 @@
+                     Settings, sceneVolume);
+             }
+
++            double c = Now;
+             atmosphere?.Update(chase, Motor.Speed, atmosEff);
+             mountain?.RenderForest(chase, lodBias, shadowDist, lod1Shadows);
+             snap = false;
++            if (route >= 0)
++            {
++                double d = Now;
++                var q = Perf.Latest;
++                var fs = ForestStats;
++                samples[count++] = new Sample {
++                    rawMain=Perf.Raw.cpuMainThreadFrameTime, wait=Perf.Raw.cpuMainThreadPresentWaitTime, rawGpu=Perf.Raw.gpuFrameTime, rt=Perf.Raw.cpuRenderThreadFrameTime,
++                    route=route, tick=tick, steps=steps, tiles=mountain.Built-built, end=d-last, physics=fixedMs,
++                    terrain=mountain.terrainMs, cells=b-a-mountain.terrainMs, pose=c-b, forest=d-c,
++                    gc=System.GC.CollectionCount(0), draws=q.drawCalls, lod0=fs.lod0, lod1=fs.lod1, lod2=fs.lod2,
++                    x=p.x,z=p.z,y=Motor.Position.y,speed=Motor.Speed,pitch=chase.transform.eulerAngles.x,
++                    fov=chase.fieldOfView,alpha=t,scale=Quality.EffectiveRenderScale,shadow=Quality.EffectiveShadowDistance,
++                    bias=Quality.LodBias,gpu=q.gpuFrameMs,cpu=q.cpuFrameMs,mb=q.totalUsedMemoryMb,
++                    tri=q.triangles,level=Quality.Adaptive.AdaptationLevel,ssao=Quality.EffectiveSsao?1:0,
++                    camY=chase.transform.position.y,interpY=p.y,surface=(int)Motor.Surface
++                };
++                fixedMs=0; steps=0; last=d; built=mountain.Built;
++                if (tick >= 120*(route==0?32:route==1?7:14) || count == samples.Length || State != Phase.Skiing)
++                {
++                    Debug.Log($"AUDIT leg {route} {tick} {Motor.Position} {Motor.Speed} {State}");
++                    NextRoute();
++                }
++            }
+         }
+
+         void OnGUI()
+--- a/Assets/Backcountry/Scripts/World/Mountain.cs
++++ b/Assets/Backcountry/Scripts/World/Mountain.cs
+@@ -240,14 +240,18 @@
+             forest.WarmupStreaming(focusPos);
+         }
+
++        public double terrainMs;
+         public void UpdateStreaming(Vector3 focusPos, float shadowDist)
+         {
++            double begin = Time.realtimeSinceStartupAsDouble;
+             terrainStreamer?.Update(focusPos, shadowDist, maxBuildsPerFrame: 3);
++            terrainMs = (Time.realtimeSinceStartupAsDouble - begin)*1000;
+             forest.UpdateStreaming(focusPos, maxCellsPerFrame: 3);
+         }
+
+         public IObstacleField Obstacles => forest;
+         public InstancedForest Forest => forest;
++        public int Built => terrainStreamer.BuiltTotal;
+         public int ActiveTerrainChunks => terrainStreamer != null ? terrainStreamer.ActiveDrawChunks : 0;
+
+         public bool HitTree(Vector3 from, Vector3 to) => forest.HitObstacle(from, to);

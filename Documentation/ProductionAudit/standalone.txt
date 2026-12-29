@@ -1,0 +1,131 @@
+[0]
+BENCH 01_Groomed_HighSpeed_1st   | preset=Performance res=1920x1080 rs=0.78 ssao=0 | avg=184.4 fps 1%low=135.0 | p50=5.01 p95=7.13 p99=7.29 max=7.57 ms | cpu=5.42 gpu=11.45 rt=0.55 phys=0.00 ms | draws=512 batches=0 tris=3907K | mem=326MB gc=0.0 | lod0/1/2/r=6/94/739/121 | >20ms=0/210 >33ms=0/210
+BENCH 02_DenseForest_Glades_1st  | preset=Performance res=1920x1080 rs=0.78 ssao=0 | avg=175.5 fps 1%low=130.6 | p50=5.28 p95=7.43 p99=7.59 max=7.75 ms | cpu=5.69 gpu=12.02 rt=0.58 phys=0.00 ms | draws=502 batches=0 tris=4034K | mem=336MB gc=0.0 | lod0/1/2/r=22/93/604/128 | >20ms=0/210 >33ms=0/210
+BENCH 03_ForestTrail_Timber_3rd  | preset=Performance res=1920x1080 rs=0.78 ssao=0 | avg=184.7 fps 1%low=135.5 | p50=4.92 p95=7.17 p99=7.35 max=7.43 ms | cpu=5.43 gpu=11.45 rt=0.55 phys=0.00 ms | draws=468 batches=0 tris=3647K | mem=340MB gc=0.0 | lod0/1/2/r=4/45/740/104 | >20ms=0/210 >33ms=0/210
+BENCH 04_Rocky_WestBowl_1st      | preset=Performance res=1920x1080 rs=0.78 ssao=0 | avg=190.5 fps 1%low=145.1 | p50=4.87 p95=6.63 p99=6.79 max=7.03 ms | cpu=5.25 gpu=11.26 rt=0.56 phys=0.00 ms | draws=504 batches=0 tris=3582K | mem=341MB gc=0.0 | lod0/1/2/r=12/50/199/102 | >20ms=0/210 >33ms=0/210
+BENCH 05_Moguls_Backcountry_3rd  | preset=Performance res=1920x1080 rs=0.78 ssao=0 | avg=244.9 fps 1%low=175.7 | p50=3.71 p95=5.58 p99=5.66 max=5.73 ms | cpu=4.08 gpu=8.16 rt=0.57 phys=0.00 ms | draws=418 batches=0 tris=3272K | mem=357MB gc=0.0 | lod0/1/2/r=0/19/618/39 | >20ms=0/210 >33ms=0/210
+BENCH 06_Sustained_Descent_1st   | preset=Performance res=1920x1080 rs=0.78 ssao=0 | avg=169.8 fps 1%low=126.6 | p50=5.47 p95=7.62 p99=7.83 max=8.00 ms | cpu=5.89 gpu=12.51 rt=0.58 phys=0.00 ms | draws=522 batches=0 tris=3996K | mem=378MB gc=0.0 | lod0/1/2/r=5/92/741/123 | >20ms=0/450 >33ms=0/450
+BENCH COMPLETE
+[1]
+BENCH 01_Groomed_HighSpeed_1st   | preset=Balanced res=1920x1080 rs=0.90 ssao=1 | avg=110.8 fps 1%low=94.1 | p50=9.16 p95=10.18 p99=10.42 max=11.04 ms | cpu=9.00 gpu=16.75 rt=0.76 phys=0.00 ms | draws=558 batches=0 tris=4768K | mem=326MB gc=0.0 | lod0/1/2/r=9/145/877/197 | >20ms=0/210 >33ms=0/210
+BENCH 02_DenseForest_Glades_1st  | preset=Balanced res=1920x1080 rs=0.90 ssao=1 | avg=108.8 fps 1%low=70.4 | p50=9.44 p95=10.20 p99=10.36 max=21.68 ms | cpu=9.20 gpu=16.99 rt=0.75 phys=0.00 ms | draws=553 batches=0 tris=5000K | mem=336MB gc=0.0 | lod0/1/2/r=32/117/920/196 | >20ms=1/210 >33ms=0/210
+BENCH 03_ForestTrail_Timber_3rd  | preset=Balanced res=1920x1080 rs=0.90 ssao=1 | avg=110.6 fps 1%low=95.7 | p50=9.29 p95=10.07 p99=10.43 max=10.48 ms | cpu=9.03 gpu=16.73 rt=0.74 phys=0.00 ms | draws=515 batches=0 tris=4490K | mem=339MB gc=0.0 | lod0/1/2/r=4/89/1215/132 | >20ms=0/210 >33ms=0/210
+BENCH 04_Rocky_WestBowl_1st      | preset=Balanced res=1920x1080 rs=0.90 ssao=1 | avg=126.2 fps 1%low=109.1 | p50=7.84 p95=8.94 p99=9.11 max=9.25 ms | cpu=7.94 gpu=15.43 rt=0.71 phys=0.00 ms | draws=555 batches=0 tris=4165K | mem=341MB gc=0.0 | lod0/1/2/r=14/67/351/165 | >20ms=0/210 >33ms=0/210
+BENCH 05_Moguls_Backcountry_3rd  | preset=Balanced res=1920x1080 rs=0.90 ssao=1 | avg=134.7 fps 1%low=114.8 | p50=7.29 p95=8.43 p99=8.56 max=8.83 ms | cpu=7.41 gpu=15.41 rt=0.68 phys=0.00 ms | draws=466 batches=0 tris=4230K | mem=357MB gc=0.0 | lod0/1/2/r=0/53/1028/64 | >20ms=0/210 >33ms=0/210
+BENCH 06_Sustained_Descent_1st   | preset=Balanced res=1920x1080 rs=0.90 ssao=1 | avg=107.3 fps 1%low=73.0 | p50=9.45 p95=10.45 p99=10.61 max=25.80 ms | cpu=9.33 gpu=17.20 rt=0.82 phys=0.00 ms | draws=570 batches=0 tris=4860K | mem=378MB gc=0.0 | lod0/1/2/r=11/146/857/191 | >20ms=1/450 >33ms=0/450
+BENCH COMPLETE
+[2]
+BENCH 01_Groomed_HighSpeed_1st   | preset=High res=1920x1080 rs=1.00 ssao=1 | avg=74.7 fps 1%low=66.9 | p50=13.68 p95=14.65 p99=14.90 max=14.98 ms | cpu=13.34 gpu=24.83 rt=0.85 phys=0.00 ms | draws=608 batches=0 tris=5711K | mem=323MB gc=0.0 | lod0/1/2/r=16/190/950/230 | >20ms=0/210 >33ms=0/210
+BENCH 02_DenseForest_Glades_1st  | preset=High res=1920x1080 rs=1.00 ssao=1 | avg=79.9 fps 1%low=50.3 | p50=12.73 p95=13.57 p99=13.92 max=31.75 ms | cpu=12.55 gpu=22.92 rt=1.02 phys=0.00 ms | draws=607 batches=0 tris=5988K | mem=333MB gc=0.0 | lod0/1/2/r=39/125/1193/228 | >20ms=1/210 >33ms=0/210
+BENCH 03_ForestTrail_Timber_3rd  | preset=High res=1920x1080 rs=1.00 ssao=1 | avg=74.8 fps 1%low=64.9 | p50=13.32 p95=14.56 p99=14.79 max=16.61 ms | cpu=13.42 gpu=28.53 rt=0.83 phys=0.00 ms | draws=562 batches=0 tris=5408K | mem=336MB gc=0.0 | lod0/1/2/r=3/125/1541/172 | >20ms=0/210 >33ms=0/210
+BENCH 04_Rocky_WestBowl_1st      | preset=High res=1920x1080 rs=1.00 ssao=1 | avg=84.8 fps 1%low=69.8 | p50=11.91 p95=13.75 p99=14.19 max=14.57 ms | cpu=11.79 gpu=21.22 rt=1.59 phys=0.01 ms | draws=608 batches=0 tris=4938K | mem=339MB gc=0.0 | lod0/1/2/r=14/63/623/203 | >20ms=0/210 >33ms=0/210
+BENCH 05_Moguls_Backcountry_3rd  | preset=High res=1920x1080 rs=1.00 ssao=1 | avg=90.5 fps 1%low=76.2 | p50=11.30 p95=12.67 p99=13.02 max=13.19 ms | cpu=10.99 gpu=20.39 rt=0.61 phys=0.00 ms | draws=509 batches=0 tris=5081K | mem=354MB gc=0.0 | lod0/1/2/r=0/86/1286/91 | >20ms=0/210 >33ms=0/210
+BENCH 06_Sustained_Descent_1st   | preset=High res=1920x1080 rs=1.00 ssao=1 | avg=76.0 fps 1%low=58.1 | p50=13.10 p95=14.85 p99=15.30 max=24.52 ms | cpu=13.22 gpu=24.53 rt=0.94 phys=0.00 ms | draws=609 batches=0 tris=5628K | mem=375MB gc=0.0 | lod0/1/2/r=14/199/941/201 | >20ms=1/450 >33ms=0/450
+BENCH COMPLETE
+[3]
+BENCH 01_Groomed_HighSpeed_1st   | preset=Ultra res=1920x1080 rs=1.00 ssao=1 | avg=56.8 fps 1%low=39.7 | p50=16.71 p95=24.00 p99=24.78 max=25.54 ms | cpu=17.60 gpu=32.48 rt=1.00 phys=0.01 ms | draws=630 batches=0 tris=6834K | mem=324MB gc=0.0 | lod0/1/2/r=26/338/1402/322 | >20ms=48/210 >33ms=0/210
+BENCH 02_DenseForest_Glades_1st  | preset=Ultra res=1920x1080 rs=1.00 ssao=1 | avg=68.3 fps 1%low=48.3 | p50=14.70 p95=16.24 p99=16.56 max=28.72 ms | cpu=14.64 gpu=31.98 rt=0.99 phys=0.00 ms | draws=621 batches=0 tris=7238K | mem=334MB gc=0.0 | lod0/1/2/r=54/179/1782/341 | >20ms=1/210 >33ms=0/210
+BENCH 03_ForestTrail_Timber_3rd  | preset=Ultra res=1920x1080 rs=1.00 ssao=1 | avg=65.3 fps 1%low=54.3 | p50=15.34 p95=16.91 p99=17.27 max=20.69 ms | cpu=15.27 gpu=33.46 rt=0.73 phys=0.00 ms | draws=576 batches=0 tris=6458K | mem=338MB gc=0.0 | lod0/1/2/r=6/204/1977/235 | >20ms=1/210 >33ms=0/210
+BENCH 04_Rocky_WestBowl_1st      | preset=Ultra res=1920x1080 rs=1.00 ssao=1 | avg=70.8 fps 1%low=62.1 | p50=14.42 p95=15.29 p99=15.86 max=16.22 ms | cpu=14.08 gpu=26.07 rt=0.70 phys=0.00 ms | draws=624 batches=0 tris=5976K | mem=340MB gc=0.0 | lod0/1/2/r=21/66/1520/296 | >20ms=0/210 >33ms=0/210
+BENCH 05_Moguls_Backcountry_3rd  | preset=Ultra res=1920x1080 rs=1.00 ssao=1 | avg=70.9 fps 1%low=61.0 | p50=14.09 p95=15.94 p99=16.33 max=16.44 ms | cpu=14.02 gpu=25.64 rt=0.72 phys=0.00 ms | draws=518 batches=0 tris=6287K | mem=355MB gc=0.0 | lod0/1/2/r=0/153/1891/170 | >20ms=0/210 >33ms=0/210
+BENCH 06_Sustained_Descent_1st   | preset=Ultra res=1920x1080 rs=1.00 ssao=1 | avg=62.7 fps 1%low=49.4 | p50=15.68 p95=18.64 p99=19.19 max=23.91 ms | cpu=15.97 gpu=36.01 rt=0.80 phys=0.00 ms | draws=615 batches=0 tris=6637K | mem=376MB gc=0.0 | lod0/1/2/r=21/331/1503/316 | >20ms=1/450 >33ms=0/450
+BENCH COMPLETE
+[4]
+BENCH 01_Groomed_HighSpeed_1st   | preset=Adaptive res=1920x1080 rs=0.83 ssao=1 | avg=65.6 fps 1%low=43.2 | p50=15.55 p95=22.14 p99=22.77 max=23.57 ms | cpu=14.98 gpu=28.01 rt=1.37 phys=0.01 ms | draws=568 batches=0 tris=5068K | mem=323MB gc=0.0 | lod0/1/2/r=14/172/903/218 | >20ms=25/210 >33ms=0/210
+BENCH 02_DenseForest_Glades_1st  | preset=Adaptive res=1920x1080 rs=0.77 ssao=1 | avg=95.0 fps 1%low=30.2 | p50=9.98 p95=12.91 p99=13.82 max=61.06 ms | cpu=10.40 gpu=17.39 rt=2.31 phys=0.01 ms | draws=558 batches=0 tris=5246K | mem=333MB gc=0.0 | lod0/1/2/r=37/117/1048/217 | >20ms=2/210 >33ms=1/210
+BENCH 03_ForestTrail_Timber_3rd  | preset=Adaptive res=1920x1080 rs=0.81 ssao=1 | avg=97.5 fps 1%low=26.3 | p50=9.71 p95=12.30 p99=13.22 max=69.43 ms | cpu=10.03 gpu=17.02 rt=2.71 phys=0.01 ms | draws=518 batches=0 tris=4754K | mem=338MB gc=0.0 | lod0/1/2/r=4/106/1384/149 | >20ms=2/210 >33ms=1/210
+BENCH 04_Rocky_WestBowl_1st      | preset=Adaptive res=1920x1080 rs=0.81 ssao=1 | avg=104.9 fps 1%low=80.0 | p50=9.33 p95=12.04 p99=12.41 max=12.60 ms | cpu=9.40 gpu=15.74 rt=3.03 phys=0.01 ms | draws=556 batches=0 tris=4311K | mem=340MB gc=0.0 | lod0/1/2/r=14/66/469/178 | >20ms=0/210 >33ms=0/210
+BENCH 05_Moguls_Backcountry_3rd  | preset=Adaptive res=1920x1080 rs=0.85 ssao=1 | avg=114.1 fps 1%low=71.9 | p50=8.46 p95=12.39 p99=13.16 max=14.65 ms | cpu=8.56 gpu=14.59 rt=2.94 phys=0.01 ms | draws=464 batches=0 tris=4411K | mem=355MB gc=0.0 | lod0/1/2/r=0/71/1166/75 | >20ms=0/210 >33ms=0/210
+BENCH 06_Sustained_Descent_1st   | preset=Adaptive res=1920x1080 rs=0.89 ssao=1 | avg=85.6 fps 1%low=37.0 | p50=11.14 p95=15.38 p99=16.00 max=61.04 ms | cpu=11.66 gpu=20.48 rt=2.69 phys=0.01 ms | draws=570 batches=0 tris=5031K | mem=376MB gc=0.0 | lod0/1/2/r=13/172/892/197 | >20ms=2/450 >33ms=1/450
+BENCH COMPLETE
+[cap0]
+BENCH 01_Groomed_HighSpeed_1st   | preset=Performance res=1920x1080 rs=0.78 ssao=0 | avg=80.3 fps 1%low=35.9 | p50=12.04 p95=19.01 p99=24.82 max=33.56 ms | cpu=12.37 gpu=14.57 rt=2.25 phys=0.01 ms | draws=511 batches=0 tris=3903K | mem=323MB gc=0.0 | lod0/1/2/r=5/93/737/123 | >20ms=10/210 >33ms=1/210
+BENCH 02_DenseForest_Glades_1st  | preset=Performance res=1920x1080 rs=0.78 ssao=0 | avg=103.6 fps 1%low=23.8 | p50=8.34 p95=16.72 p99=17.76 max=75.37 ms | cpu=9.28 gpu=7.75 rt=1.74 phys=0.01 ms | draws=504 batches=0 tris=4048K | mem=334MB gc=0.0 | lod0/1/2/r=23/93/611/129 | >20ms=2/210 >33ms=1/210
+BENCH 03_ForestTrail_Timber_3rd  | preset=Performance res=1920x1080 rs=0.78 ssao=0 | avg=111.5 fps 1%low=60.1 | p50=8.34 p95=12.74 p99=16.58 max=16.70 ms | cpu=8.69 gpu=7.16 rt=2.13 phys=0.01 ms | draws=466 batches=0 tris=3644K | mem=337MB gc=0.0 | lod0/1/2/r=4/47/755/105 | >20ms=0/210 >33ms=0/210
+BENCH 04_Rocky_WestBowl_1st      | preset=Performance res=1920x1080 rs=0.78 ssao=0 | avg=105.0 fps 1%low=58.9 | p50=8.35 p95=16.26 p99=16.71 max=17.44 ms | cpu=9.38 gpu=6.43 rt=2.27 phys=0.01 ms | draws=504 batches=0 tris=3573K | mem=339MB gc=0.0 | lod0/1/2/r=11/48/200/105 | >20ms=0/210 >33ms=0/210
+BENCH 05_Moguls_Backcountry_3rd  | preset=Performance res=1920x1080 rs=0.78 ssao=0 | avg=119.8 fps 1%low=106.4 | p50=8.34 p95=8.56 p99=9.21 max=9.68 ms | cpu=8.35 gpu=5.41 rt=0.68 phys=0.00 ms | draws=415 batches=0 tris=3259K | mem=354MB gc=0.0 | lod0/1/2/r=0/19/619/39 | >20ms=0/210 >33ms=0/210
+BENCH 06_Sustained_Descent_1st   | preset=Performance res=1920x1080 rs=0.78 ssao=0 | avg=96.8 fps 1%low=33.7 | p50=8.40 p95=16.65 p99=16.80 max=66.56 ms | cpu=10.29 gpu=7.69 rt=2.45 phys=0.01 ms | draws=517 batches=0 tris=3941K | mem=375MB gc=0.0 | lod0/1/2/r=5/91/717/116 | >20ms=3/450 >33ms=1/450
+BENCH COMPLETE
+[cap4]
+BENCH 01_Groomed_HighSpeed_1st   | preset=Adaptive res=1920x1080 rs=0.83 ssao=1 | avg=64.8 fps 1%low=18.9 | p50=12.02 p95=41.67 p99=50.20 max=58.62 ms | cpu=15.27 gpu=29.44 rt=1.80 phys=0.01 ms | draws=565 batches=0 tris=5049K | mem=323MB gc=0.0 | lod0/1/2/r=14/172/902/218 | >20ms=36/210 >33ms=15/210
+BENCH 02_DenseForest_Glades_1st  | preset=Adaptive res=1920x1080 rs=0.77 ssao=1 | avg=86.5 fps 1%low=29.3 | p50=11.33 p95=15.36 p99=16.71 max=52.16 ms | cpu=11.38 gpu=10.56 rt=2.09 phys=0.01 ms | draws=558 batches=0 tris=5239K | mem=333MB gc=0.0 | lod0/1/2/r=37/117/1049/214 | >20ms=2/210 >33ms=2/210
+BENCH 03_ForestTrail_Timber_3rd  | preset=Adaptive res=1920x1080 rs=0.77 ssao=1 | avg=86.9 fps 1%low=23.5 | p50=8.58 p95=17.21 p99=19.09 max=74.59 ms | cpu=11.25 gpu=10.07 rt=2.83 phys=0.01 ms | draws=517 batches=0 tris=4752K | mem=338MB gc=0.0 | lod0/1/2/r=4/107/1383/148 | >20ms=2/210 >33ms=2/210
+BENCH 04_Rocky_WestBowl_1st      | preset=Adaptive res=1920x1080 rs=0.77 ssao=1 | avg=98.1 fps 1%low=58.0 | p50=8.36 p95=16.72 p99=17.09 max=17.31 ms | cpu=10.20 gpu=8.66 rt=3.51 phys=0.01 ms | draws=560 batches=0 tris=4318K | mem=339MB gc=0.0 | lod0/1/2/r=14/63/466/180 | >20ms=0/210 >33ms=0/210
+BENCH 05_Moguls_Backcountry_3rd  | preset=Adaptive res=1920x1080 rs=0.77 ssao=1 | avg=91.2 fps 1%low=57.0 | p50=8.40 p95=16.85 p99=17.37 max=17.64 ms | cpu=10.62 gpu=6.95 rt=2.46 phys=0.01 ms | draws=466 batches=0 tris=4431K | mem=355MB gc=0.0 | lod0/1/2/r=0/71/1165/76 | >20ms=0/210 >33ms=0/210
+BENCH 06_Sustained_Descent_1st   | preset=Adaptive res=1920x1080 rs=0.77 ssao=1 | avg=78.4 fps 1%low=31.9 | p50=12.84 p95=17.20 p99=17.77 max=68.21 ms | cpu=12.64 gpu=9.52 rt=2.93 phys=0.01 ms | draws=567 batches=0 tris=5006K | mem=376MB gc=0.0 | lod0/1/2/r=13/173/891/196 | >20ms=3/450 >33ms=1/450
+BENCH COMPLETE
+[0repeat]
+BENCH 01_Groomed_HighSpeed_1st   | preset=Performance res=1920x1080 rs=0.78 ssao=0 | avg=97.5 fps 1%low=57.4 | p50=9.69 p95=15.70 p99=16.59 max=18.57 ms | cpu=10.08 gpu=16.14 rt=3.50 phys=0.01 ms | draws=513 batches=0 tris=3923K | mem=327MB gc=0.0 | lod0/1/2/r=5/93/738/123 | >20ms=0/210 >33ms=0/210
+BENCH 02_DenseForest_Glades_1st  | preset=Performance res=1920x1080 rs=0.78 ssao=0 | avg=104.4 fps 1%low=26.8 | p50=8.70 p95=14.38 p99=14.96 max=67.38 ms | cpu=9.42 gpu=15.32 rt=3.33 phys=0.01 ms | draws=503 batches=0 tris=4043K | mem=337MB gc=0.0 | lod0/1/2/r=23/93/609/129 | >20ms=2/210 >33ms=1/210
+BENCH 03_ForestTrail_Timber_3rd  | preset=Performance res=1920x1080 rs=0.78 ssao=0 | avg=141.7 fps 1%low=74.3 | p50=6.77 p95=10.13 p99=12.79 max=14.65 ms | cpu=6.85 gpu=9.45 rt=2.76 phys=0.01 ms | draws=467 batches=0 tris=3650K | mem=340MB gc=0.0 | lod0/1/2/r=4/46/748/105 | >20ms=0/210 >33ms=0/210
+BENCH 04_Rocky_WestBowl_1st      | preset=Performance res=1920x1080 rs=0.78 ssao=0 | avg=111.0 fps 1%low=69.9 | p50=8.84 p95=11.46 p99=13.75 max=15.37 ms | cpu=8.92 gpu=13.88 rt=3.44 phys=0.01 ms | draws=502 batches=0 tris=3565K | mem=341MB gc=0.0 | lod0/1/2/r=11/49/203/104 | >20ms=0/210 >33ms=0/210
+BENCH 05_Moguls_Backcountry_3rd  | preset=Performance res=1920x1080 rs=0.78 ssao=0 | avg=125.7 fps 1%low=55.2 | p50=7.96 p95=10.08 p99=12.77 max=26.76 ms | cpu=7.85 gpu=7.12 rt=3.00 phys=0.01 ms | draws=415 batches=0 tris=3259K | mem=358MB gc=0.0 | lod0/1/2/r=0/19/619/39 | >20ms=1/210 >33ms=0/210
+BENCH 06_Sustained_Descent_1st   | preset=Performance res=1920x1080 rs=0.78 ssao=0 | avg=99.7 fps 1%low=27.2 | p50=8.84 p95=15.78 p99=19.44 max=89.49 ms | cpu=9.99 gpu=17.84 rt=3.40 phys=0.01 ms | draws=518 batches=0 tris=3953K | mem=378MB gc=0.0 | lod0/1/2/r=5/91/723/116 | >20ms=4/450 >33ms=1/450
+BENCH COMPLETE
+[profile]
+PROFILE chase 58.25 fps, p50 16.68 ms, p95 16.89 ms, p99 33.90 ms, max 66.75 ms, over 20 ms 17/900
+PROFILE first 57.69 fps, p50 16.68 ms, p95 16.91 ms, p99 32.86 ms, max 149.18 ms, over 20 ms 14/900
+PROFILE COMPLETE
+[scenic]
+Capture v04-01-mainmenu: True, Menu, (0.00, -0.01, 0.00), 0.00 m/s
+Capture v04-02-mountain-select: True, Menu, (0.00, -0.01, 0.00), 0.00 m/s
+Capture v04-03-settings: True, Menu, (0.00, -0.01, 0.00), 0.00 m/s
+Capture v04-04-fp-summit: True, Ready, (0.00, -0.01, 0.00), 0.00 m/s
+Capture v04-05-fp-carve: True, Skiing, (0.52, -3.10, 10.84), 7.33 m/s
+Capture v04-06-fp-lookdown: True, Skiing, (2.27, -4.73, 16.28), 8.84 m/s
+Capture v04-07-fp-glades: True, Skiing, (117.88, -74.39, 255.50), 1.33 m/s
+Capture v04-08-pause-menu: True, Paused, (117.86, -74.45, 255.74), 1.62 m/s
+Capture scenic-01-west-bowl: True, Skiing, (-117.87, -63.69, 185.52), 2.05 m/s
+Capture scenic-02-timberline: True, Skiing, (42.71, -126.54, 355.25), 1.47 m/s
+Capture scenic-05-touring: True, Skiing, (0.01, -460.57, 1244.17), 2.05 m/s
+Capture scenic-06-bootpack: True, Skiing, (0.04, -459.93, 1242.51), 2.86 m/s
+Capture skier-carve: True, Skiing, (-0.17, -12.97, 38.72), 14.79 m/s
+Capture skier-air: True, Skiing, (-2.80, -15.26, 46.19), 16.29 m/s
+Capture skier-landing: True, Skiing, (-6.43, -19.92, 55.46), 18.42 m/s
+Capture skier-chase: True, Skiing, (-8.72, -27.43, 71.93), 0.13 m/s
+Capture skier-side: True, Skiing, (-8.72, -27.43, 71.93), 0.10 m/s
+Capture skier-front: True, Skiing, (-8.73, -27.43, 71.93), 0.02 m/s
+SCENIC PASSED
+[world]
+Capture world-01-trailmap-ui: True, Ready, (0.00, -0.01, 0.00), 0.00 m/s
+Capture world-02-mount-juniper-summit: True, Ready, (0.00, 486.61, -740.00), 0.00 m/s
+Capture world-03-glacier-horn-panorama: True, Ready, (-1520.00, 604.61, -880.00), 0.00 m/s
+Capture world-04-glacier-cirque-bowl: True, Skiing, (-1399.92, 229.74, -219.76), 1.57 m/s
+Capture world-05-juniper-junction: True, Skiing, (85.03, -469.95, 1340.08), 0.85 m/s
+Capture world-06-cascade-terrain-park: True, Skiing, (440.02, -740.19, 2460.13), 1.18 m/s
+Capture world-07-cedar-crest-glades: True, Skiing, (1480.00, -236.32, 1380.62), 2.57 m/s
+Capture world-08-silverhorn-peak-bowl: True, Skiing, (2450.00, 391.52, -239.95), 0.58 m/s
+Capture world-09-silverhorn-base: True, Skiing, (2240.00, -989.59, 4295.10), 0.95 m/s
+Capture world-10-northwind-backcountry: True, Skiing, (-2659.96, 189.66, 620.17), 1.54 m/s
+Capture world-11-northwind-woods: True, Skiing, (-2309.98, -450.64, 1646.21), 1.92 m/s
+Capture world-12-sunridge-panorama: True, Skiing, (-984.85, -311.47, 2226.17), 2.25 m/s
+Capture world-13-juniper-base-approach: True, Skiing, (120.00, -1138.85, 5059.98), 0.27 m/s
+Capture world-14-juniper-base: True, Skiing, (120.00, -1138.83, 5059.73), 0.95 m/s
+Capture world-15-lift-corridor-vista: True, Skiing, (150.00, -1075.63, 4549.98), 0.29 m/s
+Capture world-16-aerial-massif-overview: True, Skiing, (120.00, -1138.84, 5059.96), 0.39 m/s
+Capture world-17-behind-the-horn: True, Skiing, (-1650.19, 558.01, -995.18), 2.01 m/s
+Capture world-18-hidden-fork: True, Skiing, (-3459.91, -562.04, 1930.12), 1.20 m/s
+Capture world-19-north-star: True, Skiing, (2484.07, 360.13, -391.23), 1.82 m/s
+Capture world-20-east-fork: True, Skiing, (3460.00, -628.93, 2190.14), 1.14 m/s
+WORLDQA PASSED
+[lod]
+Capture lod-01-215m-lod2: True, Ready, (0.00, -460.88, 1245.00), 0.00 m/s
+Capture lod-02-150m-lod1far: True, Ready, (0.00, -460.88, 1245.00), 0.00 m/s
+Capture lod-03-85m-lod1mid: True, Ready, (0.00, -460.88, 1245.00), 0.00 m/s
+Capture lod-04-46m-pre-lod0: True, Ready, (0.00, -460.88, 1245.00), 0.00 m/s
+Capture lod-05-32m-lod0: True, Ready, (0.00, -460.88, 1245.00), 0.00 m/s
+Capture lod-06-18m-close: True, Ready, (0.00, -460.88, 1245.00), 0.00 m/s
+LODQA PASSED
+[env]
+Capture env-01-trees-candA-vs-candB: True, Ready, (0.00, -460.88, 1245.00), 0.00 m/s
+Capture env-02-tree-candA-closeup: True, Ready, (0.00, -460.88, 1245.00), 0.00 m/s
+Capture env-03-tree-candB-closeup: True, Ready, (0.00, -460.88, 1245.00), 0.00 m/s
+Capture env-04-tree-underside-lookup: True, Ready, (0.00, -460.88, 1245.00), 0.00 m/s
+Capture env-05-rocks-gallery-front: True, Ready, (0.00, -460.88, 1245.00), 0.00 m/s
+Capture env-06-rocks-gallery-rear: True, Ready, (0.00, -460.88, 1245.00), 0.00 m/s
+Capture env-07-rock-outcrop-closeup-side: True, Ready, (0.00, -460.88, 1245.00), 0.00 m/s
+Capture env-08-rock-boulders-closeup: True, Ready, (0.00, -460.88, 1245.00), 0.00 m/s
+Capture env-09-glades-fp-close: True, Skiing, (117.90, -74.35, 255.34), 1.12 m/s
+Capture env-10-timberline-forest-distance: True, Skiing, (42.79, -126.74, 355.65), 2.41 m/s
+Capture env-11-sunlit-boughs: True, Skiing, (0.01, -460.89, 1245.03), 0.25 m/s
+ENVQA PASSED

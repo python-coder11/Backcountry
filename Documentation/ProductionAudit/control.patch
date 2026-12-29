@@ -1,0 +1,119 @@
+--- a/Assets/Backcountry/Scripts/SkiRun.cs
++++ b/Assets/Backcountry/Scripts/SkiRun.cs
+@@ -323,6 +323,10 @@
+                     var args = System.Environment.GetCommandLineArgs();
+                     int index = System.Array.IndexOf(args, "-backcountryPreset");
+                     Quality.Apply((GraphicsPreset)int.Parse(args[index+1]), true, true);
++                    QualitySettings.vSyncCount = 2;
++                    pictures = System.Array.IndexOf(args, "-pictures") >= 0;
++                    if (pictures) sound.samples = new float[48000*2*22];
++                    warm = System.Array.IndexOf(args, "-warm") >= 0;
+                     third = System.Array.IndexOf(args, "-third") >= 0;
+                     if (System.Array.IndexOf(args, "-uncap") >= 0) QualitySettings.vSyncCount = 0;
+                     var u = (UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset)GraphicsSettings.currentRenderPipeline;
+@@ -461,7 +465,8 @@
+         }
+
+         int route = -1, tick, count, steps, built;
+-        bool third;
++        bool third, warm, pictures;
++        int shot = 720;
+         double fixedMs, last;
+         static double Now => Time.realtimeSinceStartupAsDouble * 1000;
+         struct Sample
+@@ -473,8 +478,15 @@
+         Sample[] samples = new Sample[20000];
+         void NextRoute()
+         {
+-            if (++route == 3 || count >= samples.Length)
++            if (++route == 1 || count >= samples.Length)
+             {
++                if (pictures)
++                {
++                    Debug.Log($"SOUND {AudioSettings.outputSampleRate} {sound.channelsOut} {sound.cursor}");
++                    var pcm = new byte[sound.cursor*4];
++                    System.Buffer.BlockCopy(sound.samples,0,pcm,0,pcm.Length);
++                    System.IO.File.WriteAllBytes(System.IO.Path.Combine(capture.Folder, "foley.raw"),pcm);
++                }
+                 using (var file = new System.IO.StreamWriter(System.IO.Path.Combine(capture.Folder, "samples.csv")))
+                 {
+                     var fields = typeof(Sample).GetFields();
+@@ -487,7 +499,7 @@
+                     }
+                 }
+                 Debug.Log($"AUDIT done {count}");
+-                Application.Quit(route == 3 ? 0 : 1);
++                Application.Quit(route == 1 ? 0 : 1);
+                 enabled = false;
+                 return;
+             }
+@@ -495,6 +507,12 @@
+             ApplyPerspective(!third);
+             State = Phase.Skiing;
+             Motor.FreeExplore = true;
++            if (warm)
++            {
++                for (int z = 0; z <= 768; z += 64)
++                    mountain.PrepareTerrain(new Vector3(TerrainBlueprint.MainTrailX(z), 0, z), Quality.EffectiveShadowDistance);
++                mountain.PrepareTerrain(Vector3.zero, Quality.EffectiveShadowDistance);
++            }
+             built = mountain.Built;
+             tick = 0;
+             last = Now;
+@@ -629,6 +647,12 @@
+             snap = false;
+             if (route >= 0)
+             {
++                if (pictures && tick >= shot)
++                {
++                    Debug.Log($"SHOT {tick} {Motor.Position} {Motor.Speed} {chase.fieldOfView}");
++                    ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(capture.Folder, $"ridge-{shot}.png"));
++                    shot += 360;
++                }
+                 double d = Now;
+                 var q = Perf.Latest;
+                 var fs = ForestStats;
+@@ -644,7 +668,7 @@
+                     camY=chase.transform.position.y,interpY=p.y,surface=(int)Motor.Surface
+                 };
+                 fixedMs=0; steps=0; last=d; built=mountain.Built;
+-                if (tick >= 120*(route==0?32:route==1?7:14) || count == samples.Length || State != Phase.Skiing)
++                if ((pictures && tick >= 2520) || tick >= 120*(route==0?32:route==1?7:14) || count == samples.Length || State != Phase.Skiing)
+                 {
+                     Debug.Log($"AUDIT leg {route} {tick} {Motor.Position} {Motor.Speed} {State}");
+                     NextRoute();
+--- a/Assets/Backcountry/Scripts/World/Mountain.cs
++++ b/Assets/Backcountry/Scripts/World/Mountain.cs
+@@ -240,6 +240,7 @@
+             forest.WarmupStreaming(focusPos);
+         }
+
++        public void PrepareTerrain(Vector3 pos, float dist) => terrainStreamer.Warmup(pos, dist);
+         public double terrainMs;
+         public void UpdateStreaming(Vector3 focusPos, float shadowDist)
+         {
+--- a/Assets/Backcountry/Scripts/Presentation/SkiSound.cs
++++ b/Assets/Backcountry/Scripts/Presentation/SkiSound.cs
+@@ -145,6 +145,9 @@
+             }
+         }
+
++        public float[] samples;
++        public int cursor, channelsOut;
++
+         void OnAudioFilterRead(float[] data, int channels)
+         {
+             // Consume main-thread one-shot triggers safely
+@@ -214,6 +217,12 @@
+                 if (channels > 1) data[i + 1] = outR;
+                 for (int c = 2; c < channels; c++) data[i + c] = 0.5f * (outL + outR);
+             }
++            if (samples != null && cursor + data.Length <= samples.Length)
++            {
++                channelsOut = channels;
++                System.Array.Copy(data,0,samples,cursor,data.Length);
++                cursor += data.Length;
++            }
+         }
+     }
+ }

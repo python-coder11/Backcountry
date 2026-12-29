@@ -458,3 +458,9 @@ Researched real-world alpine destinations (Whistler Blackcomb, Big Sky, Jackson 
 - The signed arm64 Metal build passed smoke replay with all 1,200 linked-turn ticks, the 20-shot WorldQA tour, 18-shot scenic tour and six-distance vegetation check. Reviewed the upper walls from Glacier Backside and North Star after removing repeated ledges and varying the projected cliff texture across faults. The capture checks found no magenta samples.
 - Apple M5, 1920 × 1080 Adaptive, render scale 0.68–0.77. The six scenarios averaged 70.6–113.4 fps. Dense glades averaged 91.5 fps. The sustained descent averaged 72.5 fps with 11 of 450 frames over 33 ms.
 - Two 1280 × 720 profiles with adaptive changes disabled averaged 57.38 and 54.71 fps in chase view, 46.56 and 50.94 fps in first person. First-person median frame times were 16.71 and 16.69 ms, but p95 was 42.96 and 33.78 ms. Frame pacing remains uneven. These runs do not measure subjective comfort or isolate individual motion blur settings.
+
+## 2026-12-29 · Independent production audit of 7efd038
+
+- Added [the production quality plan](PRODUCTION_QUALITY_PLAN.md), a repeatable 60-trail slope survey and [standalone evidence](Documentation/ProductionAudit/). No shipped scene, setting or runtime change.
+- Ran the arm64 Metal player on an M5 Air across all five presets, the stock profile and four visual tours. An isolated diagnostic build measured 23 FreeExplore route samples including repeat, chase and sync controls. Performance averaged 101.0 FPS on the ridge at VSync 1 on a 120 Hz output, with a 1% low of 18.2 FPS. Tile builds coincided with 32 of 34 intervals above 33.33 ms.
+- At VSync 2, extra terrain warmup reduced severe intervals from 26 to 10 on the same trajectory. The proposed pilot runs from Mount Juniper Summit through Juniper Ridge to the Junction. Long-duration battery performance, exclusive GPU costs and player comfort remain unverified.
