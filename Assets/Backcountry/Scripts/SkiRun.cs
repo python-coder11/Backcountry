@@ -275,6 +275,11 @@ namespace Backcountry
             if (actions["Diagnostics"].WasPressedThisFrame()) Diagnostics = !Diagnostics;
 
             var kb = Keys;
+            if (!Replay.HasValue && StartIndex < 0 && State != Phase.Paused)
+            {
+                if (actions["Tour"].WasPressedThisFrame()) ToggleMode(TraversalMode.SkiTouring);
+                else if (actions["Walk"].WasPressedThisFrame()) ToggleMode(TraversalMode.OnFoot);
+            }
             if (kb != null && !Replay.HasValue)
             {
                 if (kb.f5Key.wasPressedThisFrame) Quality?.Cycle(IsAutomated);
@@ -291,19 +296,7 @@ namespace Backcountry
                 }
                 if (StartIndex < 0 && State != Phase.Paused)
                 {
-                    if (kb.bKey.wasPressedThisFrame)
-                    {
-                        Motor.FreeExplore = true;
-                        Motor.SetMode(Motor.Mode == TraversalMode.SkiTouring ? TraversalMode.AlpineSkiing : TraversalMode.SkiTouring);
-                        if (State == Phase.Ready) State = Phase.Skiing;
-                    }
-                    else if (kb.eKey.wasPressedThisFrame)
-                    {
-                        Motor.FreeExplore = true;
-                        Motor.SetMode(Motor.Mode == TraversalMode.OnFoot ? TraversalMode.AlpineSkiing : TraversalMode.OnFoot);
-                        if (State == Phase.Ready) State = Phase.Skiing;
-                    }
-                    else if (kb.digit1Key.wasPressedThisFrame) { SelectMountainSpawn(0); return; }
+                    if (kb.digit1Key.wasPressedThisFrame) { SelectMountainSpawn(0); return; }
                     else if (kb.digit2Key.wasPressedThisFrame) { SelectMountainSpawn(1); return; }
                     else if (kb.digit3Key.wasPressedThisFrame) { SelectMountainSpawn(2); return; }
                     else if (kb.digit4Key.wasPressedThisFrame) { SelectMountainSpawn(3); return; }
@@ -312,6 +305,13 @@ namespace Backcountry
                 }
             }
 
+            if (kb != null && kb.f6Key.wasPressedThisFrame && StartIndex >= 0 && !Replay.HasValue)
+            {
+                Restart();
+                Motor.FreeExplore = true;
+                Diagnostics = true;
+                return;
+            }
             bool next = actions["Next"].WasPressedThisFrame();
             bool back = actions["Previous"].WasPressedThisFrame();
             if (actions["Course"].WasPressedThisFrame() || next || back)
@@ -349,8 +349,17 @@ namespace Backcountry
                 Tuck = actions["Tuck"].ReadValue<float>(),
                 Turn = Mathf.Clamp(actions["Steer"].ReadValue<float>() * steerMult, -1, 1),
                 Brake = actions["Brake"].ReadValue<float>(),
+                Technical = Motor.FreeExplore && actions[Settings.swapTrickButtons ? "Grab" : "Technical"].IsPressed(),
+                Grab = Motor.FreeExplore && actions[Settings.swapTrickButtons ? "Technical" : "Grab"].IsPressed(),
                 Jump = actions["Jump"].WasPressedThisFrame()
             });
+        }
+
+        void ToggleMode(TraversalMode mode)
+        {
+            Motor.FreeExplore = true;
+            if (Motor.SetMode(Motor.Mode == mode ? TraversalMode.AlpineSkiing : mode) && State == Phase.Ready)
+                State = Phase.Skiing;
         }
 
         void Drive(SkiInput input)
@@ -382,6 +391,7 @@ namespace Backcountry
             input.Jump = jumpWindow > 0 && Motor.Grounded;
             jumpWindow = input.Jump ? 0 : Mathf.Max(0, jumpWindow - Time.fixedDeltaTime);
             if (Replay.HasValue) Controls = input = SkiTrial.Input(Replay.Value, replayTick++);
+            Motor.LandingAssist = Settings.assistLandings ? 1 : 0;
             Motor.Step(input, Time.fixedDeltaTime);
             Lab.Sample(Motor, input);
             Vector3 p = Motor.Position;

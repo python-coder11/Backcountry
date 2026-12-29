@@ -280,7 +280,7 @@ namespace Backcountry
             frameTime = Mathf.Lerp(frameTime, Time.unscaledDeltaTime, .08f);
             if (run.Diagnostics && !menuOpen)
             {
-                Box(28, 90, 274, 174, InkDeep);
+                Box(28, 90, 274, 222, InkDeep);
                 Box(28, 90, 274, 2, Ice);
                 Text(42, 98, 248, 22, $"DEV  •  {motor.Surface} / {(motor.Grounded ? motor.Mode.ToString() : "Air")}", 13, Ice);
                 Text(42, 123, 248, 22, $"{motor.Speed:F1} m/s      {motor.Acceleration:+0.0;-0.0;0} m/s²", 14, Color.white);
@@ -288,11 +288,13 @@ namespace Backcountry
                 Text(42, 173, 248, 22, $"Slip {motor.Slip:F1} m/s   Edge {motor.Edge:F2}", 13, Color.white);
                 Text(42, 198, 248, 22, $"{1 / frameTime:F0} FPS  {frameTime * 1000:F1} ms   [{run.Quality?.Preset}]", 13, Ice);
                 Text(42, 226, 248, 22, $"Load {motor.Load:F2} g     Left {motor.LeftPressure:P0}", 13, Muted);
+                Text(42, 250, 248, 22, $"Spin {motor.Spin:F0}°   Flip {motor.Flip:F0}°   {(motor.Switch ? "Switch" : "Forward")}", 13, Ice);
+                Text(42, 274, 248, 22, $"Last hit {motor.LastHitSpeed:F1} m/s   Flex {motor.Compression:P0}   {(motor.Crash ? "Fall" : "")}", 13, Amber);
             }
             if ((run.Lab.Recording || run.Replay.HasValue) && !menuOpen)
             {
-                Box(28, 274, 274, 34, InkDeep);
-                Text(42, 277, 248, 28, $"{run.Replay}  {(run.Lab.Recording ? $"REC   {run.Lab.Seconds:F1} s" : "Replay")}", 14, Amber);
+                Box(28, 318, 274, 34, InkDeep);
+                Text(42, 321, 248, 28, $"{run.Replay}  {(run.Lab.Recording ? $"REC   {run.Lab.Seconds:F1} s" : "Replay")}", 14, Amber);
             }
             if (run.Lab.Open && !menuOpen) Panel(run, w - 414, scale);
 

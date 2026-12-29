@@ -42,3 +42,15 @@ For a feel test, alternate short left and right inputs, release W, stop on a slo
 ## Local Mac signature
 
 The shell build checks the bundle and nested signatures with `codesign --verify --deep`. Run it from a normal local shell with access to macOS certificate trust services. A restricted environment can report an invalid signature on Unity libraries even when the host verifies them successfully. iCloud can reattach Finder metadata, which can trigger an additional `--strict` extended attribute warning. The build is for local development. Shipping to other Macs requires a separate distribution and notarization workflow.
+
+## Movement film
+
+After building, run the following from the repository root. Use a fresh output folder if keeping earlier takes.
+
+```sh
+mkdir -p Captures/Switch
+Builds/Backcountry.app/Contents/MacOS/Backcountry -screen-fullscreen 0 -screen-width 1280 -screen-height 720 -logFile "$PWD/Logs/movement.log" -backcountryCapture "$PWD/Captures/Switch" -backcountryScenic -movementFilm
+ffmpeg -framerate 30 -start_number 420 -i Captures/Switch/ski-%03d.png -frames:v 178 -c:v libx264 -pix_fmt yuv420p -movflags +faststart Captures/Switch.mp4
+```
+
+The movement check requires ground contact, reverse travel, speed above 10 m/s and a stable landing. Look for the skis rotating under a steady chase view, a tuck during the grab, release before contact and continued downhill travel after the 180. The silent recording uses the optional local FFmpeg executable.

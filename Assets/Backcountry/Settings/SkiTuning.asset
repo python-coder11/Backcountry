@@ -23,6 +23,10 @@ MonoBehaviour:
   jumpSpeed: 4.15
   airTurnRate: 24
   recoverySeconds: 0.32
+  pivotRate: 145
+  spinRate: 384
+  flipRate: 475
+  loadBoost: 0.32
   groomed: {friction: 0.017, speedDrag: 0, edgeGrip: 12, braking: 13}
   powder: {friction: 0.065, speedDrag: 0.005, edgeGrip: 8, braking: 16}
   ice: {friction: 0.006, speedDrag: 0, edgeGrip: 3, braking: 8}

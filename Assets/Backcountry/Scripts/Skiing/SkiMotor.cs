@@ -22,7 +22,7 @@ namespace Backcountry
     public struct SkiInput
     {
         public float Turn, Brake, Tuck;
-        public bool Jump;
+        public bool Jump, Technical, Grab;
     }
 
     // SI units. The skis can rotate independently of the direction of travel.
@@ -60,6 +60,17 @@ namespace Backcountry
         public Quaternion Rotation { get; private set; }
         public float StridePhase { get; private set; }
         public float PolePush { get; private set; }
+        public float Preload { get; private set; }
+        public float Grab { get; private set; }
+        public float Flip { get; private set; }
+        public float Spin { get; private set; }
+        public bool Switch => Speed > .5f && Vector3.Dot(Velocity, Orientation(normal) * Vector3.forward) < 0;
+        public bool Crash { get; private set; }
+        public float LastHitSpeed { get; private set; }
+        public float LandingAssist { get; set; } = 1;
+        float spinRate, flipRate;
+        bool pitchArmed;
+        Vector3 takeoffUp;
         public float Slip => Vector3.Dot(Velocity, Orientation(normal) * Vector3.right);
         public float Speed => Velocity.magnitude;
         public float Slope => Vector3.Angle(normal, Vector3.up);
@@ -92,6 +103,9 @@ namespace Backcountry
 
         public void Stop()
         {
+            spinRate = flipRate = Flip = Spin = Grab = Preload = 0;
+            Crash = false;
+            LastHitSpeed = 0;
             Velocity = Vector3.zero;
             Edge = Brake = Tuck = Impact = Compression = Acceleration = PolePush = 0;
         }
@@ -103,9 +117,11 @@ namespace Backcountry
         public bool SetMode(TraversalMode target)
         {
             if (Mode == target) return true;
+            if (FreeExplore && (!Grounded || Speed > 5.5f)) return false;
             if (!Grounded && target != TraversalMode.AlpineSkiing) return false;
             if (target != TraversalMode.AlpineSkiing && Speed > 5.5f)
                 Velocity = Vector3.ClampMagnitude(Velocity, 3.0f);
+            Preload = 0;
             Mode = target;
             if (target != TraversalMode.AlpineSkiing)
             {
@@ -178,7 +194,7 @@ namespace Backcountry
             }
         }
 
-        void Glide(float speed, float dt)
+        void Glide(float speed, float dt, bool technical)
         {
             var surface = tuning.For(Surface);
             Vector3 downhill = Vector3.ProjectOnPlane(Vector3.down, normal) * tuning.gravity;
@@ -207,17 +223,18 @@ namespace Backcountry
                     PolePush = Tuck * flatFactor * uphillPenalty;
                     StridePhase += (1.8f + speed * 0.5f) * dt;
                 }
-                // Low-speed ski pivot & sidestep repositioning so player never feels stuck
-                if (speed < 2.2f && Mathf.Abs(Edge) > 0.05f)
+                // Plant one ski across the hill at walking pace. Braking otherwise eats the entire step.
+                if (speed < 1.6f && Brake > .6f && Mathf.Abs(Edge) > .1f)
                 {
-                    float pivotWeight = 1f - speed / 2.2f;
-                    Heading = WrapAngle(Heading + Edge * 96f * pivotWeight * dt);
-                    if (Brake > 0.25f)
-                    {
-                        Vector3 side = Orientation(normal) * Vector3.right;
-                        v += side * (Edge * 1.15f * pivotWeight * dt);
-                    }
+                    Vector3 step = Orientation(normal) * Vector3.right * Edge;
+                    Velocity = Vector3.MoveTowards(Velocity, step, 9 * dt);
+                    StridePhase += Speed * 4 * dt;
+                    SideForce = 0;
+                    LeftPressure = .5f + .35f * Edge;
+                    return;
                 }
+                if (PolePush > 0)
+                    v += Orientation(normal) * Vector3.right * (Edge * PolePush * 2 * dt);
             }
 
             // Outside support rises with the lateral load requested by the skier.
@@ -238,22 +255,7 @@ namespace Backcountry
             float curvature = Edge * (.5f + .625f * pressure) / effRadius;
             float release = 1 - edge;
             float fallLineDelta = Heading;
-            if (FreeExplore)
-            {
-                // Compute heading relative to local slope fall line so skiing works cleanly in all 360 degrees!
-                float downhillMag = downhill.magnitude;
-                if (downhillMag > 0.35f)
-                {
-                    float fallLineHeading = Mathf.Atan2(downhill.x, downhill.z) * Mathf.Rad2Deg;
-                    fallLineDelta = Mathf.DeltaAngle(fallLineHeading, Heading);
-                    // Do not force-spin the skier downhill when intentionally traversing across or facing uphill slowly
-                    if (Mathf.Abs(fallLineDelta) > 85f) fallLineDelta = 0f;
-                }
-                else
-                {
-                    fallLineDelta = 0f;
-                }
-            }
+            if (FreeExplore) fallLineDelta = 0;
             float assist = fallLineDelta * Mathf.Deg2Rad * tuning.recenter * release * release * (1 - Brake);
             float yaw = Mathf.Clamp(speed * curvature - assist, -speed / effRadius, speed / effRadius);
             // A shearing edge progressively loses the ability to bend into a tighter arc.
@@ -263,7 +265,12 @@ namespace Backcountry
             yaw = Mathf.Lerp(rolling, yaw, Mathf.Exp(-surface.edgeGrip * skid));
 
             if (FreeExplore)
-                Heading = WrapAngle(Heading + yaw * Mathf.Rad2Deg * dt);
+            {
+                // Pivot the skis independently of the grip-limited travel arc.
+                float pivot = Mathf.Max(Brake, technical ? 1 : 0);
+                float rate = Mathf.Lerp(96, pivot * tuning.pivotRate, Mathf.Clamp01(speed / 4));
+                Heading = WrapAngle(Heading + (yaw * Mathf.Rad2Deg + Edge * rate) * dt);
+            }
             else
                 Heading = Mathf.Clamp(Heading + yaw * Mathf.Rad2Deg * dt, -90, 90);
 
@@ -271,18 +278,27 @@ namespace Backcountry
             float slip = Vector3.Dot(v, across);
             float crossSlope = Vector3.Dot(downhill, across);
             float grip = surface.edgeGrip * (1 + pressure);
+            if (FreeExplore && technical) grip *= .18f;
             // Sidecut supplies a normal reaction. Sliding across the ski dissipates energy.
             Vector3 lateral = Vector3.Cross(normal, v.sqrMagnitude > 1e-6f ? v.normalized : Orientation(normal) * Vector3.forward);
             float carve = Mathf.Clamp(speed * yaw * bite * Mathf.Clamp01(Load), -capacity, capacity);
+            if (FreeExplore && technical) carve *= .35f;
             if ((!FreeExplore && Mathf.Abs(Heading) >= 90) || grip == 0) carve = 0;
             float correction = -(slip + carve * dt) * (1 - Mathf.Exp(-grip * dt)) / dt;
             float shear = Mathf.Clamp(correction - crossSlope * bite * edge, -capacity - carve, capacity - carve);
             if (shear * (slip + carve * dt) > 0) shear = 0;
             SideForce = carve + shear;
+            float availableSpeed = v.magnitude;
             v += (lateral * carve + across * shear) * dt;
+            if (FreeExplore)
+            {
+                v = Vector3.ClampMagnitude(v, availableSpeed);
+                // A released edge lets the skier sideslip. Grip recovers as they stand back up.
+                if (technical) v = Vector3.MoveTowards(v, Vector3.Project(v, across), surface.braking * Brake * dt);
+            }
             float drag = Mathf.Lerp(tuning.uprightDrag, tuning.tuckDrag, Tuck) + surface.speedDrag;
             float resistance = surface.friction * tuning.gravity * Load + drag * v.sqrMagnitude
-                + surface.braking * Brake * Mathf.Min(1, Load / normal.y);
+                + surface.braking * (FreeExplore && technical ? 0 : Brake) * Mathf.Min(1, Load / normal.y);
             Velocity = Vector3.MoveTowards(v, Vector3.zero, resistance * dt);
         }
 
@@ -303,8 +319,38 @@ namespace Backcountry
             return true;
         }
 
+        void RotateInAir(SkiInput input, float turn, float dt)
+        {
+            float yaw = input.Technical ? tuning.spinRate : tuning.airTurnRate * 3;
+            spinRate = Mathf.MoveTowards(spinRate, turn * yaw, 2600 * dt);
+            // A held tuck or stop at the lip must not start a somersault.
+            if (input.Tuck < .1f && input.Brake < .1f) pitchArmed = true;
+            float pitch = input.Technical && pitchArmed ? input.Tuck - input.Brake : 0;
+            flipRate = Mathf.MoveTowards(flipRate, Mathf.Clamp(pitch, -1, 1) * tuning.flipRate, 3000 * dt);
+            Spin += spinRate * dt;
+            Heading = WrapAngle(Heading + spinRate * dt);
+            Flip += flipRate * dt;
+            Grab = Mathf.MoveTowards(Grab, input.Grab ? 1 : 0, 6 * dt);
+        }
+
+        void Land(Vector3 up)
+        {
+            // Both ski ends are valid. Measure the error from the nearer end.
+            Vector3 flat = Vector3.ProjectOnPlane(Velocity, up);
+            float across = Mathf.Abs(Vector3.Dot(flat, Orientation(up) * Vector3.right));
+            float pitchError = Mathf.Abs(WrapAngle(Flip));
+            float allowance = Mathf.Clamp01(LandingAssist);
+            float imbalance = Mathf.Max(0, across - 2 - allowance * 2)
+                + Mathf.Max(0, pitchError - 12 - allowance * 18) * .13f + Grab * 2;
+            Crash = Impact > 13 || pitchError > 75 || imbalance > 12;
+            Compression = Mathf.Clamp01((Impact + imbalance) / 8);
+            Velocity = Crash ? Vector3.zero : flat * Mathf.Exp(-.065f * imbalance);
+            flipRate = spinRate = Flip = Grab = 0;
+        }
+
         public void Step(SkiInput input, float dt)
         {
+            bool wasGrounded = Grounded;
             float speed = Speed;
             Impact = 0;
             LastObstacleContact = default;
@@ -329,17 +375,23 @@ namespace Backcountry
                 Edge = Mathf.MoveTowards(Edge, Grounded ? turn : 0, dt * tuning.weightTransfer);
                 if (Grounded)
                 {
-                    Glide(speed, dt);
-                    if (input.Jump) Velocity += normal * tuning.jumpSpeed;
+                    Glide(speed, dt, input.Technical);
+                    if (FreeExplore)
+                    {
+                        Preload = Mathf.MoveTowards(Preload, input.Technical ? 1 : 0, 3 * dt);
+                        Compression = Mathf.Max(Compression, Mathf.Clamp01((Load - 1) * .22f));
+                    }
+                    if (input.Jump)
+                    {
+                        Velocity += normal * (tuning.jumpSpeed * (1 + tuning.loadBoost * Preload));
+                        Preload = 0;
+                    }
                     Grounded = !input.Jump;
                 }
                 else
                 {
-                    // Crisp jump-turn yaw authority in open-world FreeExplore; exact v0.2 airTurnRate in fixed trials
-                    float airYaw = FreeExplore ? tuning.airTurnRate * 2.4f : tuning.airTurnRate;
-                    Heading = FreeExplore
-                        ? WrapAngle(Heading + turn * airYaw * dt)
-                        : Mathf.Clamp(Heading + turn * airYaw * dt, -90, 90);
+                    if (FreeExplore) RotateInAir(input, turn, dt);
+                    else Heading = Mathf.Clamp(Heading + turn * tuning.airTurnRate * dt, -90, 90);
                     Velocity += Vector3.down * (tuning.gravity * dt);
                 }
             }
@@ -363,8 +415,17 @@ namespace Backcountry
                 Velocity = Vector3.ProjectOnPlane(Velocity, up);
                 Grounded = true;
             }
+            if (Grounded && Crash && Compression < .1f) Crash = false;
+            if (wasGrounded && !Grounded)
+            {
+                pitchArmed = input.Tuck < .1f && input.Brake < .1f;
+                takeoffUp = normal;
+                Spin = Preload = 0;
+                Crash = false;
+            }
             if (!Grounded)
             {
+                PolePush = 0;
                 Load = SideForce = 0;
                 LeftPressure = .5f;
             }
@@ -373,6 +434,7 @@ namespace Backcountry
             if (Obstacles != null && Obstacles.ResolveMovement(prevPos, next, Velocity, 0.34f, 1.72f, out var hit))
             {
                 LastObstacleContact = hit;
+                LastHitSpeed = hit.ImpactSpeed;
                 next = hit.ResolvedPosition;
                 up = Normal(next);
                 float hitGround = snow.Height(next.x, next.z);
@@ -395,13 +457,18 @@ namespace Backcountry
                 ResolvePhysicalObstacleImpact(in hit, up);
             }
 
+            if (FreeExplore && Mode == TraversalMode.AlpineSkiing && !wasGrounded && Grounded)
+                Land(up);
             Position = next;
             normal = up;
             Acceleration = (Speed - speed) / Mathf.Max(dt, 1e-4f);
             Vector3 targetUp = Mode == TraversalMode.OnFoot
                 ? Vector3.Slerp(up, Vector3.up, 0.72f)
                 : (Grounded ? normal : Vector3.Slerp(normal, Vector3.up, .45f));
-            Rotation = Quaternion.Slerp(Rotation, Orientation(targetUp), 1 - Mathf.Exp(-28 * dt));
+            if (FreeExplore && !Grounded && Mode == TraversalMode.AlpineSkiing)
+                Rotation = Orientation(takeoffUp) * Quaternion.Euler(Flip, 0, 0);
+            else
+                Rotation = Quaternion.Slerp(Rotation, Orientation(targetUp), 1 - Mathf.Exp(-28 * dt));
         }
 
         void ResolvePhysicalObstacleImpact(in ObstacleContact hit, Vector3 up)
@@ -437,9 +504,10 @@ namespace Backcountry
                 Vector3 deflected = vTang * retention + n * Mathf.Min(0.30f, vInto * 0.04f);
                 Velocity = Grounded ? Vector3.ProjectOnPlane(deflected, up) : new Vector3(deflected.x, Velocity.y, deflected.z);
 
-                if (deflected.sqrMagnitude > 0.35f)
+                if (Grounded && deflected.sqrMagnitude > 0.35f)
                 {
                     float deflectHeading = Mathf.Atan2(deflected.x, deflected.z) * Mathf.Rad2Deg;
+                    if (Switch) deflectHeading += 180;
                     Heading = WrapAngle(Mathf.LerpAngle(Heading, deflectHeading, Mathf.Lerp(0.32f, 0.64f, grazeRatio)));
                 }
                 float mildImp = hit.ImpactSpeed * hit.ImpactCos * 0.35f;

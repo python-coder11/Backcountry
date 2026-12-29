@@ -31,7 +31,14 @@ Reconstructed winter conifer snow realism, alpine rock geometry/shaders, and phy
 - **Spatial-hashed swept environmental collisions (`ObstacleField.cs`)**: Added an O(1) 12 m spatial-hash 3D tapered-capsule collision system covering every tree trunk (never outer foliage), boulder, crag, outcrop, jumpable fallen log, and signpost, with continuous sub-stepped glancing deflection, direct speed bleed & smooth recovery across `AlpineSkiing`, `SkiTouring`, and `OnFoot`.
 - **Dedicated Environmental Test Area (`Tools/unity.sh envqa`)**: Added a repeatable side-by-side comparison clearing for tree snow methods, underside canopy views, 360° rock gallery checks, and PlayMode obstacle collision verification.
 
+### v0.6 — Free ski movement playtest
+Full-circle traverses, skid pivots, sideslip and uphill steps, loaded takeoffs, rate-controlled spins and flips, grab pose, switch landings and graded recovery. F6 runs the free ski model on practice courses. F3 shows orientation and impact information.
+
 ## Next priorities (v0.6+)
+
+### Movement validation
+- Compare assisted and manual landings on changing grades. Check grab reach, reverse visibility, head clearance during flips and high-speed impacts in dense trees.
+- Extend F4 traces with trick input and orientation. Add full per-action rebinding, separate left/right grips and dedicated switch poses after controller playtesting.
 
 ### Human playtest sign-off & ski feel refinement
 - Collect human playtest feedback across keyboard, trackpad, and physical Xbox-compatible controllers on first-person comfort, carving feel, mogul absorption, touring/bootpacking transitions, and audio balance.

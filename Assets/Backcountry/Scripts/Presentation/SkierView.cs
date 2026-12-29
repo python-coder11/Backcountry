@@ -235,7 +235,7 @@ namespace Backcountry
 
             float speedFactor = Mathf.Clamp01(motor.Speed / 7f);
             lean = Mathf.Lerp(lean, onFoot || touring ? 0f : motor.Edge * speedFactor, exp);
-            float targetCrouch = onFoot ? 0.05f : touring ? 0.16f : (motor.Grounded ? motor.Tuck * speedFactor : 0.68f);
+            float targetCrouch = onFoot ? 0.05f : touring ? 0.16f : (motor.Grounded ? Mathf.Max(motor.Preload, motor.Tuck * speedFactor) : .68f + motor.Grab * .3f);
             crouch = Mathf.MoveTowards(crouch, targetCrouch, dt * 4.5f);
             brakeBlend = Mathf.Lerp(brakeBlend, motor.Brake, exp);
             tuckBlend = Mathf.Lerp(tuckBlend, motor.Grounded && !onFoot && !touring ? motor.Tuck * speedFactor : 0f, exp);
@@ -273,7 +273,8 @@ namespace Backcountry
                 else
                 {
                     foreOff = 0.22f * (0.5f - share) + side * lean * 0.045f;
-                    liftOff = 0.032f * Mathf.Abs(lean);
+                    liftOff = .032f * Mathf.Abs(lean) + motor.Grab * .28f;
+                    foreOff += motor.Grab * .18f;
                 }
 
                 Vector3 skiCenter = position + right * (side * stanceHalf) + fwd * foreOff + up * liftOff;
@@ -298,7 +299,7 @@ namespace Backcountry
 
                 float edgeRoll = onFoot || touring ? 0f : -lean * 44f;
                 float plowYaw = onFoot || touring ? 0f : -brakeBlend * side * 5.5f;
-                float airPitch = motor.Grounded ? footPitch : -14f;
+                float airPitch = motor.Grounded ? footPitch : -14f - motor.Grab * 15;
                 Quaternion finalSkiRot = skiRot * Quaternion.Euler(airPitch, plowYaw, edgeRoll);
 
                 if (!onFoot) skis[i].SetPositionAndRotation(skiCenter, finalSkiRot);
@@ -331,7 +332,7 @@ namespace Backcountry
 
             // Flex across the slope normal. Keep the pelvis behind the bindings as the chest folds forward.
             float flex = Mathf.Clamp01(crouch * 0.78f + Mathf.Abs(lean) * 0.32f + loadCompression);
-            float hipLift = onFoot ? 0.73f : Mathf.Lerp(0.73f, 0.52f, flex);
+            float hipLift = onFoot ? .73f : Mathf.Lerp(.73f, .52f, flex) - motor.Grab * .28f;
             float hipBack = onFoot ? 0.03f : Mathf.Lerp(0.135f, 0.26f, flex) + brakeBlend * 0.04f;
             hips.position = (ankleTargets[0] + ankleTargets[1]) * 0.5f
                 + up * hipLift - fwd * hipBack + right * (lean * 0.24f);
@@ -376,6 +377,8 @@ namespace Backcountry
                     side * (0.16f + armSpread * 0.13f - tuck * 0.11f - reach * 0.015f),
                     -0.295f + 0.08f * tuck + 0.005f * reach + 0.045f * swing + give + loadCompression * 0.14f,
                     0.36f + 0.012f * reach + 0.14f * swing + 0.065f * tuck + 0.075f * plant - (onFoot ? 0.14f : 0f));
+                if (motor.Grab > 0)
+                    wrist = Vector3.Lerp(wrist, skis[i].position + fwd * .24f + up * .11f, motor.Grab);
                 SolveBoneTwoBoneIK(upperArms[i], forearms[i], hands[i], wrist,
                     right * (side * 0.63f) - up - fwd * 0.65f, armLenA[i], armLenB[i]);
 

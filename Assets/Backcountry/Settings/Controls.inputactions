@@ -6,6 +6,26 @@
       "id": "246b2268-3799-4230-bf7f-02ceedc3d8c0",
       "actions": [
         {
+          "name": "Walk",
+          "type": "Button",
+          "expectedControlType": "Button"
+        },
+        {
+          "name": "Tour",
+          "type": "Button",
+          "expectedControlType": "Button"
+        },
+        {
+          "name": "Grab",
+          "type": "Button",
+          "expectedControlType": "Button"
+        },
+        {
+          "name": "Technical",
+          "type": "Button",
+          "expectedControlType": "Button"
+        },
+        {
           "name": "Steer",
           "id": "c34eae4c-a4c6-46ff-b631-4650bd1d1b96",
           "type": "Value",
@@ -109,6 +129,38 @@
         }
       ],
       "bindings": [
+        {
+          "action": "Walk",
+          "path": "<Keyboard>/e"
+        },
+        {
+          "action": "Walk",
+          "path": "<Gamepad>/leftStickPress"
+        },
+        {
+          "action": "Tour",
+          "path": "<Keyboard>/b"
+        },
+        {
+          "action": "Tour",
+          "path": "<Gamepad>/buttonEast"
+        },
+        {
+          "action": "Grab",
+          "path": "<Keyboard>/q"
+        },
+        {
+          "action": "Grab",
+          "path": "<Gamepad>/rightShoulder"
+        },
+        {
+          "action": "Technical",
+          "path": "<Keyboard>/leftShift"
+        },
+        {
+          "action": "Technical",
+          "path": "<Gamepad>/leftShoulder"
+        },
         {
           "id": "0fafa6a5-f90f-4e7c-8270-4bda7231980f",
           "action": "Steer",

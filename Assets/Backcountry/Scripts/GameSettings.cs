@@ -50,6 +50,8 @@ namespace Backcountry
         public float skiFoleyVolume = 0.90f;
 
         // Controls
+        public bool swapTrickButtons;
+        public bool assistLandings = true;
         public float steeringSensitivity = 1.0f;
         public float lookSensitivity = 1.0f;
         public bool invertLookY = false;

@@ -27,6 +27,24 @@ namespace Backcountry.Tests
         void Press(GamepadButton button) => InputSystem.QueueStateEvent(pad,new GamepadState().WithButton(button));
 
         [UnityTest]
+        public IEnumerator ShouldersCanSwapDuringFreeSki()
+        {
+            run.Motor.FreeExplore = true;
+            InputSystem.QueueStateEvent(pad, new GamepadState { rightTrigger = 1 }.WithButton(GamepadButton.LeftShoulder));
+            yield return null;
+            Assert.IsTrue(run.Controls.Technical && !run.Controls.Grab);
+            run.Settings.swapTrickButtons = true;
+            yield return null;
+            Assert.IsTrue(run.Controls.Grab && !run.Controls.Technical);
+            Press(GamepadButton.East);
+            yield return null;
+            Assert.AreEqual(TraversalMode.SkiTouring, run.Motor.Mode);
+            Press(GamepadButton.LeftStick);
+            yield return null;
+            Assert.AreEqual(TraversalMode.OnFoot, run.Motor.Mode);
+        }
+
+        [UnityTest]
         public IEnumerator AnalogRideJumpPauseAndRetry()
         {
             InputSystem.QueueStateEvent(pad,new GamepadState { rightTrigger = .62f, leftStick = new Vector2(-.55f,0) });

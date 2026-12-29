@@ -15,6 +15,8 @@ namespace Backcountry
         public Mouse Pointer { get; } = InputSystem.AddDevice<Mouse>();
         public Gamepad Pad { get; } = InputSystem.AddDevice<Gamepad>();
         int frame;
+        bool landed;
+        readonly bool film = Array.IndexOf(Environment.GetCommandLineArgs(), "-movementFilm") >= 0;
         bool failed;
 
         public static RunCapture FromArguments(SkiRun run)
@@ -220,10 +222,10 @@ namespace Backcountry
                 case 324: Check("scenic-06-bootpack", run.Motor.Mode == TraversalMode.OnFoot); break;
 
                 // Unobstructed skier inspection through a carve, jump and orbit.
-                case 330: run.EnterFreeSki(0); run.ApplyPerspective(true); keys.Set(Key.H, true); break;
-                case 488: Check("skier-carve", run.FirstPerson && run.Motor.Speed > 10f); break;
+                case 330: run.EnterFreeSki(0); run.Motor.FreeExplore = true; run.ApplyPerspective(true); keys.Set(Key.H, true); break;
+                case 488: Check("skier-carve", (film || run.FirstPerson) && run.Motor.Speed > 10f); break;
                 case 504: Check("skier-air", !run.Motor.Grounded); break;
-                case 536: Check("skier-landing", run.Motor.Grounded && run.State == SkiRun.Phase.Skiing); break;
+                case 548: failed |= !landed; break;
                 case 544: run.ApplyPerspective(false); break;
                 case 563: Check("skier-chase", !run.FirstPerson && run.State == SkiRun.Phase.Skiing); break;
                 case 577: Check("skier-side", run.State == SkiRun.Phase.Skiing); break;
@@ -247,10 +249,28 @@ namespace Backcountry
             if (step >= 278 && step < 296) keys.Set(Key.W, true);
             if (step >= 304 && step < 324) keys.Set(Key.W, true);
 
+            // Air time varies with preload and the grade below the lip.
+            if (!landed && step > 504 && step <= 548 && run.Motor.Grounded)
+            {
+                landed = true;
+                bool cleanSwitch = run.Motor.Switch && !run.Motor.Crash && run.Motor.Speed > 10;
+                Check("skier-landing", run.State == SkiRun.Phase.Skiing && (!film || cleanSwitch));
+            }
+            if (film && step >= 420)
+            {
+                if (step == 420) run.ApplyPerspective(false);
+                if (step >= 478 && step < 510) keys.Set(Key.LeftShift, true);
+                if (step >= 496 && step < 510)
+                {
+                    keys.Set(Key.Q, true);
+                    keys.Set(Key.D, true);
+                }
+                ScreenCapture.CaptureScreenshot(Path.Combine(Folder, $"ski-{step:D3}.png"));
+            }
             if (step >= 338 && step < 565) keys.Set(Key.W, true);
-            if (step >= 479 && step < 490) keys.Set(Key.A, true);
+            if (!film && step >= 479 && step < 490) keys.Set(Key.A, true);
             if (step == 495) keys.Set(Key.Space, true);
-            if ((step >= 516 && step < 532) || (step >= 549 && step < 564)) keys.Set(Key.D, true);
+            if ((!film && step >= 516 && step < 532) || (step >= 549 && step < 564)) keys.Set(Key.D, true);
             if (step >= 545)
             {
                 mouse = mouse.WithButton(MouseButton.Right);

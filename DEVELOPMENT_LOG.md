@@ -265,3 +265,17 @@ Branched cleanly from `main` (`a0466fe`, incorporating both v0.4 and the two sub
 - Conifer needles use crossed multi-plane 3D fronds rather than individual geometric needles; extreme macro inspection (`< 1 m` from a single twig) still reveals planar frond intersection seams.
 - Rock obstacle colliders approximate sculpted boulders/outcrops with tight 1–3 capsule clusters (`~0.15 m` tolerance) rather than triangle-exact mesh collisions; steep rock top ledges cannot currently be stood on as separate elevated platforms above the terrain heightfield.
 - Sustained multi-minute thermal endurance and subjective physical gamepad feel remain to be evaluated interactively.
+
+## v0.6 · Free ski movement playtest
+
+### Design and implementation
+
+- The original native scenic tour passed before edits. Reading the motor exposed fall-line recentering up to an 85° cutoff, a sidestep impulse smaller than braking, a fixed normal jump and orientation blended toward travel on contact. The interactive motor now holds traverses, separates pivot from sidecut, caps steering energy, and includes skate assistance and a low-speed step. Skins and boots require ground contact below 5.5 m/s to equip during free ski.
+- Preload boosts normal launch speed. Rate-limited yaw and pitch leave ballistic travel independent of tricks. The takeoff plane supplies visual orientation in flight. A grab blends the arms toward the equipment and draws the knees up. The camera looks along travel on fast jumps and favors the nearer ski end in reverse. Landings use normal impact, transverse velocity, residual grab and pitch error. Compression feeds the existing recovery, rig, sound and snow effects.
+- Added a Controls preset swap, landing tolerance, gamepad equipment actions, free-ski practice override and F3 telemetry. See [design, sources and routes](Documentation/PhysicsLab.md#free-ski-movement). The classic lab retains the original scripts and heading rules.
+
+### Iteration and verification
+
+- A slope test exposed longer flight time than the initial flat-ground estimate. The first player film showed an unintended partial flip from holding tuck on a loaded spin, with 1.52 m/s remaining at the landing sample. Requiring neutral before pitch and sampling first contact after the verified air frame gave a clean switch touchdown at 20.70 m/s. The subsequent pose adjustment brings the knees toward the hands. Inspected the 30 fps player frames during approach, rotation, grab, release, touchdown and chase. The gloves still sit near the boots during parts of the grab.
+- Unity 6000.7.1f1 passed 24 Edit and 7 Play tests, including switch and inverted landings, a full flip, sidesteps, gamepad shoulder swapping and traversal. The signed arm64 player passed the 10-frame smoke and A/B replay comparison plus the movement tour. [Player footage](Captures/Backcountry-Switch.mp4) is a local build artifact.
+- Metal at 1280 × 720 on Apple M5 measured chase 59.80 FPS (p95 16.88 ms) and first person 59.75 FPS (p95 17.10 ms), three frames over 20 ms per 900 in each view. The profile uses the standard scripted descent. Human control feel, physical Xbox hardware, sustained thermal behavior, switch posture and the complete route matrix remain open.

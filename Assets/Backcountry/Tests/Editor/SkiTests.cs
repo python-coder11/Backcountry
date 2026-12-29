@@ -296,6 +296,66 @@ namespace Backcountry.Tests
         }
 
         [Test]
+        public void LoadedSpinKeepsMomentumAndLandsSwitch()
+        {
+            skier.FreeExplore = true;
+            Ride(240, new SkiInput { Tuck = 1 });
+            Ride(45, new SkiInput { Technical = true });
+            Ride(1, new SkiInput { Jump = true, Technical = true });
+            Vector3 launch = skier.Velocity;
+            Assert.Greater(Vector3.Dot(launch, skier.Rotation * Vector3.up), tuning.jumpSpeed);
+            Ride(56, new SkiInput { Turn = 1, Technical = true, Grab = true });
+            Assert.AreEqual(launch.x, skier.Velocity.x, .001f);
+            Assert.AreEqual(launch.z, skier.Velocity.z, .001f);
+            Assert.Greater(skier.Grab, .9f);
+            Ride(100);
+            Assert.IsTrue(skier.Grounded && skier.Switch && !skier.Crash);
+            Assert.AreEqual(180, skier.Spin, 3);
+        }
+
+        [Test]
+        public void HeldTuckDoesNotStartAFlipAndFullRotationRecovers()
+        {
+            skier.FreeExplore = true;
+            Ride(1, new SkiInput { Jump = true, Tuck = 1 });
+            Ride(12, new SkiInput { Technical = true, Tuck = 1 });
+            Assert.Zero(skier.Flip);
+            skier.Reset(0, 0);
+            Ride(45, new SkiInput { Technical = true });
+            Ride(1, new SkiInput { Jump = true, Technical = true });
+            Ride(91, new SkiInput { Technical = true, Tuck = 1 });
+            Ride(21);
+            Assert.AreEqual(360, skier.Flip, 2);
+            Ride(40);
+            Assert.IsTrue(skier.Grounded && !skier.Crash);
+        }
+
+        [Test]
+        public void InvertedLandingFallsAndAllowsRestart()
+        {
+            skier.FreeExplore = true;
+            Ride(1, new SkiInput { Jump = true });
+            Ride(46, new SkiInput { Tuck = 1, Technical = true });
+            Ride(80);
+            Assert.IsTrue(skier.Grounded && skier.Crash);
+            Assert.Zero(skier.Flip);
+            Ride(120, new SkiInput { Tuck = 1 });
+            Assert.Greater(skier.Speed, 2);
+        }
+
+        [Test]
+        public void AcrossHillStepAndUnassistedTraverse()
+        {
+            skier.FreeExplore = true;
+            skier.Reset(0, 0, 60);
+            Ride(80);
+            Assert.AreEqual(60, skier.Heading, .01f);
+            skier.Reset(0, 0, 90);
+            Ride(120, new SkiInput { Brake = 1, Turn = 1 });
+            Assert.Less(skier.Position.z, -.4f);
+        }
+
+        [Test]
         public void OpenWorldTraversalSupportsUphillTouringBootpackingAndFlats()
         {
             // 1. Pole-assisted movement across completely flat terrain

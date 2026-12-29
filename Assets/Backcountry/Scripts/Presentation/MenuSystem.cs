@@ -482,6 +482,10 @@ namespace Backcountry
                 SliderRow(31, "Free-Look Sensitivity", ref s.lookSensitivity, 0.4f, 2.0f, "F2");
                 CycleRow("Invert Vertical Look", s.invertLookY ? "Inverted" : "Normal", _ => { s.invertLookY = !s.invertLookY; });
 
+                CycleRow("Landing tolerance", s.assistLandings ? "Assisted" : "Manual", _ => s.assistLandings = !s.assistLandings);
+                CycleRow("Pivot / Grab", s.swapTrickButtons ? "Q / Shift   RB / LB" : "Shift / Q   LB / RB", _ => s.swapTrickButtons = !s.swapTrickButtons);
+                string pivot = s.swapTrickButtons ? "Q / RB" : "Shift / LB";
+                string grab = s.swapTrickButtons ? "Shift / LB" : "Q / RB";
                 float refY = ry + row * 48f + 12f;
                 Box(rx, refY, rw, 230, new Color(0.04f, 0.075f, 0.12f, 0.72f));
                 Text(rx + 18, refY + 10, rw - 36, 22, "CONTROLS REFERENCE  (KEYBOARD / MOUSE  &  GAMEPAD)", 12, Amber);
@@ -490,19 +494,21 @@ namespace Backcountry
                     "A D / Left Stick    Carve, pivot & steer",
                     "S / LT              Brake, skid & tight turns",
                     "Space / A           Jump & backcountry jump turn",
-                    "Right Drag / R-Stick Free-look (glance at skis/peaks)"
+                    "Right Drag / R-Stick Free-look",
+                    "T then F6   Test free ski on practice runs"
                 };
                 string[] rightLines = {
-                    "B                   Toggle Ski Touring climbing skins",
-                    "E                   Toggle Bootpack (skis on pack)",
+                    $"{pivot}    Load, spin + tap W/S or RT/LT to flip",
+                    $"{grab}    Air grab • S + steer to sidestep",
+                    "B / B   Tour     E / L3   Bootpack",
                     "C / R3              Switch First-Person / Third-Person",
                     "H / Esc             Hide HUD  /  Pause Menu",
                     "1–6 / R / F2 / F3   Spawns / Respawn / Lab / Diagnostics"
                 };
-                for (int i = 0; i < leftLines.Length; i++)
+                for (int i = 0; i < rightLines.Length; i++)
                 {
-                    Text(rx + 18, refY + 42 + i * 34, rw * 0.48f, 28, leftLines[i], 13, Color.white, TextAnchor.MiddleLeft, bold: false);
-                    Text(rx + rw * 0.50f, refY + 42 + i * 34, rw * 0.48f, 28, rightLines[i], 13, Ice, TextAnchor.MiddleLeft, bold: false);
+                    Text(rx + 18, refY + 42 + i * 28, rw * 0.48f, 28, leftLines[i], 13, Color.white, TextAnchor.MiddleLeft, bold: false);
+                    Text(rx + rw * 0.50f, refY + 42 + i * 28, rw * 0.48f, 28, rightLines[i], 13, Ice, TextAnchor.MiddleLeft, bold: false);
                 }
             }
 

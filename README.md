@@ -31,8 +31,12 @@ For Play Mode, add the repository root in Unity Hub, open [JuniperRidge.unity](A
 | A / D or ← / → | Left stick X | Carve, pivot at low speed, or steer uphill/on-foot |
 | S or ↓ | LT | Brake, hold a stop, or tighten steep skid turns |
 | Space | A | Jump / backcountry jump turn / scramble hop |
-| B | — | Toggle **Ski Touring** climbing skins (uphill traversal) |
-| E | — | Toggle **Bootpack / On Foot** (skis strapped to pack) |
+| Left Shift | LB | Load before jumping, pivot on snow, accelerate spins with steering in air |
+| Q | RB | Hold for a two-hand grab, release before touchdown |
+| Shift + W / S after neutral | LB + RT / LT after neutral | Front / back rotation in air |
+| S + steer at walking pace | LT + steer | Step sideways. Face across the hill to step uphill |
+| B | B | Toggle **Ski Touring** climbing skins (uphill traversal) |
+| E | L3 | Toggle **Bootpack / On Foot** (skis strapped to pack) |
 | 1 – 6 | — | Jump to mountain spawns (Summit, West Bowl, Timberline Cut, Spruce Glades, Bumps Alley, Valley Base) |
 | C | Right stick click | Switch between **First-Person** (primary) and **Third-Person** |
 | H | — | Toggle Hide Gameplay HUD |
@@ -51,6 +55,12 @@ For Play Mode, add the repository root in Unity Hub, open [JuniperRidge.unity](A
 
 The gamepad stick and triggers are analog. The speed display reads km/h. Losing focus pauses the run. Edit [Controls.inputactions](Assets/Backcountry/Settings/Controls.inputactions) in Unity to rebind gameplay actions.
 
+## Free ski movement
+
+Try **W** to push off, then release and hold a traverse. Feather **S** while steering for a skid. Hold **Left Shift** to pivot faster, then release it to set the edges. For a switch landing, hold Shift for a third of a second, tap Space, then steer hard for just under half a second in the air. Let go and let the spin coast. Keep W held through takeoff for a flat spin. To flip, release W first and press it again in the air with Shift. Slow below 5.5 m/s on the ground to change equipment.
+
+Settings → Controls swaps the pivot and grab bindings and adjusts landing tolerance. **T → F6** enables free skiing on the selected practice slope with diagnostics. [Movement test routes and design](Documentation/PhysicsLab.md#free-ski-movement) cover the mountain and lab.
+
 ## Physics Lab
 
 Press **T** to enter the test area, **]** to select Moderate, and **F2** to open tuning. Save a baseline to A, change one parameter, save B, and compare a trial. The lab supports eighteen fixed-input scripts and exports local 120 Hz CSV traces with JSON tuning snapshots. See the [playtest guide](Documentation/PhysicsLab.md) for tuning notes.
@@ -61,7 +71,7 @@ Press **T** to enter the test area, **]** to select Moderate, and **F2** to open
 
 Close the project in the editor before using batch mode. With a logged-in graphical Mac session:
 
-- `Tools/unity.sh verify` runs all 20 Edit Mode and 6 Play Mode tests, builds the strict arm64 Mac player, plays the 10-frame scripted smoke run + Physics Lab trace check, and assembles [Captures/review.jpg](Captures/review.jpg).
+- `Tools/unity.sh verify` runs all 24 Edit Mode and 7 Play Mode tests, builds the strict arm64 Mac player, plays the 10-frame scripted smoke run + Physics Lab trace check, and assembles [Captures/review.jpg](Captures/review.jpg).
 - `Tools/unity.sh envqa` runs an automated 10-frame Environmental Test Area visual QA capture comparing conifer snow architectures side-by-side, close-up & underside canopy inspection, and front/180°-rear/oblique-side 360° watertight rock gallery shots.
 - `Tools/unity.sh scenic` runs an automated 18-frame visual QA tour covering the Main Menu, Mountain Selection topographic map, Settings, First-Person Summit/Carve/Look-Down/Glades, Pause Menu, West Cirque Bowl, Timberline Cut, Ski Touring, On-Foot Bootpacking, and a HUD-free skier sequence through a carve, jump, landing, and orbit.
 - `Tools/unity.sh profile` measures real-time Metal frame intervals on Apple Silicon (chase + first-person).

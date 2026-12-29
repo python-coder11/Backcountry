@@ -61,10 +61,14 @@ namespace Backcountry
 
             float speed = Mathf.Clamp01(motor.Speed / 28f);
             bool touringOrFoot = motor.Mode != TraversalMode.AlpineSkiing;
+            float facing = motor.Heading;
+            if (motor.FreeExplore && motor.Switch) facing += 180;
             float targetHeading = touringOrFoot
                 ? motor.Heading
-                : Mathf.LerpAngle(motor.Travel, motor.Heading, firstPerson ? 0.52f : 0.26f);
+                : Mathf.LerpAngle(motor.Travel, facing, firstPerson ? 0.52f : 0.26f);
 
+            if (motor.FreeExplore && !motor.Grounded && motor.Speed > 3)
+                targetHeading = motor.Travel;
             yaw = Mathf.LerpAngle(yaw, targetHeading,
                 reset ? 1f : 1f - Mathf.Exp((firstPerson ? -13f : -7.5f) * dt));
 
