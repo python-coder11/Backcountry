@@ -137,8 +137,11 @@ Shader "Backcountry/SnowTerrain"
 
                 Light sun = GetMainLight(TransformWorldToShadowCoord(p.world));
                 half3 L = normalize(sun.direction);
-                half shadowFade = saturate((dist - _ShadowFadeStart) / max(1.0, _ShadowFadeRange));
-                half shadow = lerp(sun.shadowAttenuation, 1.0, shadowFade);
+                // Silky cubic shadow fade into baked forest canopy shade (p.uv.z) eliminates sudden
+                // bright-to-shaded pop-in as the skier descends into shadow range!
+                half shadowFade = BackcountryShadowFadeMask(dist);
+                half distantCanopyShadow = lerp(1.0, 0.30, saturate(p.uv.z * 1.45));
+                half shadow = lerp(sun.shadowAttenuation, distantCanopyShadow, shadowFade);
 
                 half groomedW = saturate(p.tint.r);
                 half iceW = saturate(p.tint.g);
@@ -282,18 +285,18 @@ Shader "Backcountry/SnowTerrain"
                 // Sunlight scattered by mist between the camera and snow, occluded by passing trees.
                 #if defined(_MAIN_LIGHT_SHADOWS) || defined(_MAIN_LIGHT_SHADOWS_CASCADE)
                 half towardSun = saturate(dot(-V, L));
-                if (_BackcountryAtmosIntensity >= 0.9 && towardSun > 0.55 && dist > 8.0)
+                if (_BackcountryAtmosIntensity >= 0.85 && towardSun > 0.58 && dist > 10.0)
                 {
-                    float reach = min(dist, 88.0);
+                    float reach = min(dist, 84.0);
                     float jitter = InterleavedGradientNoise(p.pos.xy, 0);
                     half visibility = 0;
-                    [unroll] for (int i = 0; i < 5; i++)
+                    [unroll] for (int i = 0; i < 3; i++)
                     {
-                        float3 pointWS = _WorldSpaceCameraPos - V * (reach * (i + jitter) * 0.2);
+                        float3 pointWS = _WorldSpaceCameraPos - V * (reach * (i + jitter) * 0.3333);
                         float3 coord = TransformWorldToShadowCoord(pointWS).xyz;
-                        visibility += SAMPLE_TEXTURE2D_SHADOW(_MainLightShadowmapTexture, sampler_LinearClampCompare, coord) * 0.2;
+                        visibility += SAMPLE_TEXTURE2D_SHADOW(_MainLightShadowmapTexture, sampler_LinearClampCompare, coord) * 0.3333;
                     }
-                    half haze = smoothstep(8.0, 88.0, reach) * smoothstep(0.55, 1.0, towardSun);
+                    half haze = smoothstep(10.0, 84.0, reach) * smoothstep(0.58, 1.0, towardSun);
                     rgb += AlpineSun * (0.055 * haze * visibility * _BackcountryAtmosIntensity);
                 }
                 #endif

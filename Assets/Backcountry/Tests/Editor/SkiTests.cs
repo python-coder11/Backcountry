@@ -608,5 +608,60 @@ namespace Backcountry.Tests
             Assert.Less(bal.renderScale, high.renderScale);
             Assert.IsTrue(adapt.adaptiveGraphics, "Adaptive preset must enable adaptiveGraphics");
         }
+
+        [Test]
+        public void HockeyStopSlashesTransverseWithoutContinuousSpinning()
+        {
+            skier.FreeExplore = true;
+            skier.Reset(0f, 0f, 0f);
+            Ride(420, new SkiInput { Tuck = 1f });
+            Assert.Greater(skier.Speed, 11f);
+
+            float peakHockey = 0f;
+            float maxTransverse = 0f;
+            for (int i = 0; i < 300; i++)
+            {
+                Ride(1, new SkiInput { Brake = 1f, Turn = 1f });
+                peakHockey = Mathf.Max(peakHockey, Mathf.Abs(skier.HockeyStop));
+                if (skier.Speed > 2.0f)
+                {
+                    float delta = Mathf.Abs(Mathf.DeltaAngle(skier.Travel, skier.Heading));
+                    maxTransverse = Mathf.Max(maxTransverse, delta);
+                }
+            }
+            Assert.Greater(peakHockey, 0.45f, "Braking at speed should commit to a transverse hockey stop");
+            Assert.That(maxTransverse, Is.InRange(45f, 92f), "Hockey stop must slash sideways without spinning continuously past 90 deg");
+            Assert.Less(skier.Speed, 0.5f, "Hockey stop should bring the skier to a clean halt");
+        }
+
+        [Test]
+        public void NormalCarvingAndCasualJumpsPreventContinuousSpinning()
+        {
+            // 1. Holding full Turn at speed without Shift carves/brushes smoothly without helicopter spinning
+            skier.FreeExplore = true;
+            skier.Reset(0f, 0f, 0f);
+            Ride(240, new SkiInput { Tuck = 1f });
+            float maxDrift = 0f;
+            for (int i = 0; i < 180; i++)
+            {
+                Ride(1, new SkiInput { Turn = 1f });
+                if (skier.Speed > 3f)
+                    maxDrift = Mathf.Max(maxDrift, Mathf.Abs(Mathf.DeltaAngle(skier.Travel, skier.Heading)));
+            }
+            Assert.Less(maxDrift, 65f, "Normal steering on snow must not spin detached from travel");
+
+            // 2. Casual jump without Shift allows subtle ski trim without endless 360 spinning
+            skier.Reset(0f, 0f, 0f);
+            Ride(180, new SkiInput { Tuck = 1f });
+            Ride(1, new SkiInput { Jump = true });
+            float peakCasualSpin = 0f;
+            for (int i = 0; i < 120 && !skier.Grounded; i++)
+            {
+                Ride(1, new SkiInput { Turn = 1f });
+                peakCasualSpin = Mathf.Max(peakCasualSpin, Mathf.Abs(skier.Spin));
+            }
+            Assert.Greater(peakCasualSpin, 10f, "Casual air steering should still allow natural alignment trim");
+            Assert.Less(peakCasualSpin, 90f, "Casual jump without Shift must not spin continuously");
+        }
     }
 }

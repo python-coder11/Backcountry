@@ -33,8 +33,8 @@ namespace Backcountry
         float cooldownTimer;
 
         const float MinRenderScale = 0.68f;
-        const float MinLodBias = 0.68f;
-        const float MinShadowDistance = 105f;
+        const float MinLodBias = 0.70f;
+        const float MinShadowDistance = 135f;
         const float MinAtmos = 0.45f;
         const float MinParticles = 0.40f;
 

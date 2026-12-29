@@ -29,9 +29,10 @@ void BackcountryLodDither(float2 pixelPos, half fade)
 
 half BackcountryShadowFadeMask(float dist)
 {
-    float start = _BackcountryShadowFade.x > 1.0 ? _BackcountryShadowFade.x : 190.0;
-    float range = _BackcountryShadowFade.y > 1.0 ? _BackcountryShadowFade.y : 45.0;
-    return saturate((dist - start) / range);
+    float start = _BackcountryShadowFade.x > 1.0 ? _BackcountryShadowFade.x : 115.0;
+    float range = _BackcountryShadowFade.y > 1.0 ? _BackcountryShadowFade.y : 95.0;
+    half t = saturate((dist - start) / range);
+    return t * t * (3.0 - 2.0 * t);
 }
 
 float BackcountryHash21(float2 p)

@@ -64,13 +64,15 @@ namespace Backcountry
         public float Grab { get; private set; }
         public float Flip { get; private set; }
         public float Spin { get; private set; }
+        public float HockeyStop { get; private set; }
+        public float AirTime { get; private set; }
         public bool Switch => Speed > .5f && Vector3.Dot(Velocity, Orientation(normal) * Vector3.forward) < 0;
         public bool Crash { get; private set; }
         public float LastHitSpeed { get; private set; }
         public float LandingAssist { get; set; } = 1;
-        float spinRate, flipRate;
+        float spinRate, flipRate, hockeySide;
         bool pitchArmed;
-        Vector3 takeoffUp;
+        Vector3 takeoffUp, airUp;
         public float Slip => Vector3.Dot(Velocity, Orientation(normal) * Vector3.right);
         public float Speed => Velocity.magnitude;
         public float Slope => Vector3.Angle(normal, Vector3.up);
@@ -103,7 +105,7 @@ namespace Backcountry
 
         public void Stop()
         {
-            spinRate = flipRate = Flip = Spin = Grab = Preload = 0;
+            spinRate = flipRate = Flip = Spin = Grab = Preload = HockeyStop = AirTime = hockeySide = 0;
             Crash = false;
             LastHitSpeed = 0;
             Velocity = Vector3.zero;
@@ -223,8 +225,8 @@ namespace Backcountry
                     PolePush = Tuck * flatFactor * uphillPenalty;
                     StridePhase += (1.8f + speed * 0.5f) * dt;
                 }
-                // Plant one ski across the hill at walking pace. Braking otherwise eats the entire step.
-                if (speed < 1.6f && Brake > .6f && Mathf.Abs(Edge) > .1f)
+                // Plant one ski across the hill at walking pace (when not finishing a high-speed hockey stop).
+                if (speed < 1.6f && hockeySide == 0f && Brake > .6f && Mathf.Abs(Edge) > .1f)
                 {
                     Vector3 step = Orientation(normal) * Vector3.right * Edge;
                     Velocity = Vector3.MoveTowards(Velocity, step, 9 * dt);
@@ -266,14 +268,60 @@ namespace Backcountry
 
             if (FreeExplore)
             {
-                // Pivot the skis independently of the grip-limited travel arc.
-                // Ease into a brushed turn near full steering while keeping gentle arcs clean.
-                float pivot = Mathf.Max(Brake, technical ? 1 : .22f * Mathf.InverseLerp(.65f, 1, edge));
-                float rate = Mathf.Lerp(96, pivot * tuning.pivotRate, Mathf.Clamp01(speed / 4));
-                Heading = WrapAngle(Heading + (yaw * Mathf.Rad2Deg + Edge * rate) * dt);
+                // Natural alpine hockey stop vs. controlled carving/pivoting (prevents endless helicopter spinning on snow).
+                bool hockeyActive = Brake > 0.12f && !technical && speed > 2.2f;
+                if (hockeyActive)
+                {
+                    if (Mathf.Abs(Edge) > 0.14f) hockeySide = Mathf.Sign(Edge);
+                    else if (hockeySide == 0f)
+                    {
+                        float curDelta = Mathf.DeltaAngle(Travel, Heading);
+                        hockeySide = Mathf.Abs(curDelta) > 6f ? Mathf.Sign(curDelta) : 1f;
+                    }
+
+                    // Slash skis parallel across the direction of travel (~56..78 deg) and hold that uphill edge cleanly.
+                    float targetStopDeg = WrapAngle(Travel + hockeySide * Mathf.Lerp(54f, 78f, Brake));
+                    float slashRate = Mathf.Lerp(150f, 245f, Brake);
+                    Heading = WrapAngle(Mathf.MoveTowardsAngle(Heading, targetStopDeg, slashRate * dt));
+                    float stopStrength = Brake * Mathf.Clamp01((speed - 1.5f) / 4.2f);
+                    HockeyStop = Mathf.MoveTowards(HockeyStop, hockeySide * stopStrength, dt * 7.5f);
+                }
+                else
+                {
+                    if (Brake < 0.08f) hockeySide = 0f;
+                    HockeyStop = Mathf.MoveTowards(HockeyStop, 0f, dt * 8.5f);
+
+                    float baseYawDeg = yaw * Mathf.Rad2Deg;
+                    if (speed <= 2.6f)
+                    {
+                        // Grounded low-speed turning / stepping in place (no frantic spinning).
+                        float slowRate = technical ? 86f : 68f;
+                        Heading = WrapAngle(Heading + (baseYawDeg + Edge * slowRate) * dt);
+                    }
+                    else
+                    {
+                        // Measure slip angle relative to nearest ski end (forward or switch).
+                        float refTravel = Switch ? WrapAngle(Travel + 180f) : Travel;
+                        float driftDeg = Mathf.DeltaAngle(refTravel, Heading);
+                        float pivotAuth = technical
+                            ? 0.72f
+                            : 0.20f * Mathf.InverseLerp(0.65f, 1f, edge);
+
+                        // Prevent continuous 360-degree spinning on snow during normal turns: taper extra brushed
+                        // pivot smoothly to zero as the skis reach a natural ~42-deg skid angle.
+                        if (!technical && Edge * driftDeg > 0f)
+                            pivotAuth *= 1f - Mathf.InverseLerp(20f, 42f, Mathf.Abs(driftDeg));
+
+                        float rate = pivotAuth * tuning.pivotRate;
+                        Heading = WrapAngle(Heading + (baseYawDeg + Edge * rate) * dt);
+                    }
+                }
             }
             else
+            {
+                HockeyStop = 0f;
                 Heading = Mathf.Clamp(Heading + yaw * Mathf.Rad2Deg * dt, -90, 90);
+            }
 
             Vector3 across = Orientation(normal) * Vector3.right;
             float slip = Vector3.Dot(v, across);
@@ -298,8 +346,14 @@ namespace Backcountry
                 if (technical) v = Vector3.MoveTowards(v, Vector3.Project(v, across), surface.braking * Brake * dt);
             }
             float drag = Mathf.Lerp(tuning.uprightDrag, tuning.tuckDrag, Tuck) + surface.speedDrag;
+            float brakeMult = 1f;
+            if (FreeExplore && !technical && Brake > 0.12f)
+            {
+                float transverse = Mathf.Abs(Mathf.Sin(Mathf.DeltaAngle(Travel, Heading) * Mathf.Deg2Rad));
+                brakeMult = 0.80f + 0.42f * transverse;
+            }
             float resistance = surface.friction * tuning.gravity * Load + drag * v.sqrMagnitude
-                + surface.braking * (FreeExplore && technical ? 0 : Brake) * Mathf.Min(1, Load / normal.y);
+                + surface.braking * (FreeExplore && technical ? 0 : Brake * brakeMult) * Mathf.Min(1, Load / normal.y);
             Velocity = Vector3.MoveTowards(v, Vector3.zero, resistance * dt);
         }
 
@@ -322,8 +376,21 @@ namespace Backcountry
 
         void RotateInAir(SkiInput input, float turn, float dt)
         {
-            float yaw = input.Technical ? tuning.spinRate : tuning.airTurnRate * 3;
-            spinRate = Mathf.MoveTowards(spinRate, turn * yaw, 2600 * dt);
+            float targetSpin;
+            if (input.Technical)
+            {
+                targetSpin = turn * tuning.spinRate;
+            }
+            else
+            {
+                // Natural mid-air ski alignment / subtle shifty without continuous helicopter spinning
+                // unless the player deliberately commits with the spin/trick modifier (Shift / LB).
+                float casualMax = tuning.airTurnRate * 1.15f;
+                float trimAllow = turn * Spin > 0f ? 1f - Mathf.InverseLerp(45f, 75f, Mathf.Abs(Spin)) : 1f;
+                targetSpin = turn * casualMax * trimAllow;
+            }
+            float spinAccel = input.Technical || Mathf.Abs(targetSpin) < Mathf.Abs(spinRate) ? 2600f : 1100f;
+            spinRate = Mathf.MoveTowards(spinRate, targetSpin, spinAccel * dt);
             // A held tuck or stop at the lip must not start a somersault.
             if (input.Tuck < .1f && input.Brake < .1f) pitchArmed = true;
             float pitch = input.Technical && pitchArmed ? input.Tuck - input.Brake : 0;
@@ -421,14 +488,23 @@ namespace Backcountry
             {
                 pitchArmed = input.Tuck < .1f && input.Brake < .1f;
                 takeoffUp = normal;
+                airUp = normal;
+                AirTime = 0f;
+                HockeyStop = 0f;
+                hockeySide = 0f;
                 Spin = Preload = 0;
                 Crash = false;
             }
             if (!Grounded)
             {
+                AirTime += dt;
                 PolePush = 0;
                 Load = SideForce = 0;
                 LeftPressure = .5f;
+            }
+            else
+            {
+                AirTime = 0f;
             }
 
             // Swept 3D environmental obstacle collision resolution (trunks, boulders, crags, outcrops, logs)
@@ -467,9 +543,15 @@ namespace Backcountry
                 ? Vector3.Slerp(up, Vector3.up, 0.72f)
                 : (Grounded ? normal : Vector3.Slerp(normal, Vector3.up, .45f));
             if (FreeExplore && !Grounded && Mode == TraversalMode.AlpineSkiing)
-                Rotation = Orientation(takeoffUp) * Quaternion.Euler(Flip, 0, 0);
+            {
+                // Smoothly level the airborne reference frame toward the upcoming landing slope
+                // instead of locking the body rigidly at the launch ramp angle throughout flight.
+                Vector3 desiredAirUp = Vector3.Slerp(up, Vector3.up, 0.35f).normalized;
+                airUp = Vector3.Slerp(airUp, desiredAirUp, 1f - Mathf.Exp(-3.2f * dt));
+                Rotation = Orientation(airUp) * Quaternion.Euler(Flip, 0, 0);
+            }
             else
-                Rotation = Quaternion.Slerp(Rotation, Orientation(targetUp), 1 - Mathf.Exp(-28 * dt));
+                Rotation = Quaternion.Slerp(Rotation, Orientation(targetUp), 1 - Mathf.Exp(-24 * dt));
         }
 
         void ResolvePhysicalObstacleImpact(in ObstacleContact hit, Vector3 up)

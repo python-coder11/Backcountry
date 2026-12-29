@@ -8,6 +8,7 @@ namespace Backcountry
     {
         readonly Camera camera;
         float yaw, orbit, pitch, tilt, roll, lookLead, distance = 4.65f;
+        float smoothDynDist = 4.65f, smoothTerrainLift;
         Vector3 eyeOffset;
 
         public float CurrentHeading => Mathf.Repeat(yaw + orbit, 360f);
@@ -35,12 +36,15 @@ namespace Backcountry
             float dt, bool reset, Vector2 look, bool looking, float scroll,
             GameSettings settings, Volume volume)
         {
+            float clampedDt = reset ? 1f : Mathf.Min(dt, 0.05f);
             if (reset)
             {
                 yaw = motor.Heading;
-                orbit = pitch = roll = lookLead = 0f;
+                orbit = pitch = roll = lookLead = smoothTerrainLift = 0f;
+                smoothDynDist = distance;
             }
-            float smooth = reset ? 1f : 1f - Mathf.Exp(-7.5f * dt);
+            float smooth = reset ? 1f : 1f - Mathf.Exp(-7.5f * clampedDt);
+            float fastSmooth = reset ? 1f : 1f - Mathf.Exp(-14f * clampedDt);
             float camMotion = settings != null ? settings.cameraMovement : 0.85f;
             float baseFov = settings != null ? settings.baseFov : 78f;
             bool dynFov = settings == null || settings.dynamicFov;
@@ -65,12 +69,17 @@ namespace Backcountry
             if (motor.FreeExplore && motor.Switch) facing += 180;
             float targetHeading = touringOrFoot
                 ? motor.Heading
-                : Mathf.LerpAngle(motor.Travel, facing, firstPerson ? 0.52f : 0.26f);
+                : Mathf.LerpAngle(motor.Travel, facing, firstPerson ? 0.46f : 0.24f);
+
+            // During a hockey stop keep the camera aligned smoothly along downhill travel instead of whipping sideways!
+            float hockeyAmt = Mathf.Abs(motor.HockeyStop);
+            if (!touringOrFoot && hockeyAmt > 0.1f && motor.Speed > 2.2f)
+                targetHeading = Mathf.LerpAngle(targetHeading, motor.Travel, hockeyAmt * 0.65f);
 
             if (motor.FreeExplore && !motor.Grounded && motor.Speed > 3)
                 targetHeading = motor.Travel;
             yaw = Mathf.LerpAngle(yaw, targetHeading,
-                reset ? 1f : 1f - Mathf.Exp((firstPerson ? -13f : -7.5f) * dt));
+                reset ? 1f : 1f - Mathf.Exp((firstPerson ? -11.5f : -7.0f) * clampedDt));
 
             Vector3 forward = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
             Vector3 nearAhead = p + forward * 8f;
@@ -81,10 +90,15 @@ namespace Backcountry
             float targetGrade = Mathf.Lerp(gradeNear, gradeFar, 0.38f);
             tilt = Mathf.Lerp(tilt, Mathf.Clamp(targetGrade, -24f, 38f), smooth);
 
-            // Configurable Field of View with smooth speed-dependent peripheral expansion!
-            float speedBoost = dynFov ? speed * (firstPerson ? 11.5f : 9.5f) * (0.4f + 0.6f * camMotion) : 0f;
+            // Configurable Field of View with smooth speed-dependent peripheral expansion.
+            // Deadband tiny sub-0.2 deg FOV drift so URP's texel-snapped directional shadow frustum stays rock-steady!
+            float speedBoost = dynFov ? speed * (firstPerson ? 10.5f : 8.5f) * (0.4f + 0.6f * camMotion) : 0f;
             float targetFov = (firstPerson ? baseFov : Mathf.Clamp(baseFov - 16f, 52f, 70f)) + speedBoost;
-            camera.fieldOfView = Mathf.Lerp(camera.fieldOfView, targetFov, smooth);
+            if (reset || Mathf.Abs(targetFov - camera.fieldOfView) > 0.22f)
+            {
+                float fovSmooth = reset ? 1f : 1f - Mathf.Exp(-3.2f * clampedDt);
+                camera.fieldOfView = Mathf.Lerp(camera.fieldOfView, targetFov, fovSmooth);
+            }
 
             // Subtle dynamic peripheral vignette at high skiing speeds (restrained, photographic)
             if (volume != null && volume.sharedProfile != null && volume.sharedProfile.TryGet<Vignette>(out var vig))
@@ -106,26 +120,31 @@ namespace Backcountry
                     ? Mathf.Sin(motor.StridePhase * 2f) * 0.022f * Mathf.Clamp01(motor.Speed / 2.5f) * camMotion
                     : 0f;
                 Vector3 offset = skier.FirstPersonEyePos - p;
-                eyeOffset = Vector3.Lerp(eyeOffset, offset, reset ? 1f : 1f - Mathf.Exp(-23f * dt));
+                eyeOffset = Vector3.Lerp(eyeOffset, offset, reset ? 1f : 1f - Mathf.Exp(-20f * clampedDt));
                 Vector3 eyePoint = p + offset + Vector3.ClampMagnitude(eyeOffset - offset, 0.055f) + Vector3.up * bob;
-                float bank = touringOrFoot ? 0f : -motor.Edge * Mathf.Clamp01(motor.Speed / 7f) * 7f * camMotion;
+                float bank = touringOrFoot ? 0f : -(motor.Edge + motor.HockeyStop * 0.6f) * Mathf.Clamp01(motor.Speed / 7f) * 6.5f * camMotion;
                 roll = Mathf.Lerp(roll, bank, smooth);
                 float fpPitch = tilt * 0.80f + 20f + pitch;
                 camera.transform.SetPositionAndRotation(eyePoint, Quaternion.Euler(fpPitch, yaw + orbit, roll));
                 return;
             }
 
-            // Optional heroic freeride third-person chase perspective
+            // Optional heroic freeride third-person chase perspective with silky distance & terrain-clearance damping
             distance = Mathf.Clamp(distance - scroll * 0.015f, 2.8f, 9.5f);
-            float dynamicDist = distance + speed * 0.50f - motor.Tuck * 0.25f;
+            float targetDynDist = distance + speed * 0.50f - motor.Tuck * 0.25f;
+            smoothDynDist = Mathf.Lerp(smoothDynDist, targetDynDist, smooth);
             lookLead = Mathf.Lerp(lookLead, touringOrFoot ? 0f : motor.Edge * speed * 0.65f * camMotion, smooth);
 
             Vector3 right = Quaternion.Euler(0f, yaw + orbit, 0f) * Vector3.right;
             Vector3 aim = p + Vector3.up * 1.10f + right * lookLead;
             float elevation = 16.5f + (tilt - 18f) * 0.48f + pitch;
-            Vector3 eye = aim - Quaternion.Euler(elevation, yaw + orbit, 0f) * Vector3.forward * dynamicDist;
+            Vector3 eye = aim - Quaternion.Euler(elevation, yaw + orbit, 0f) * Vector3.forward * smoothDynDist;
             float minEyeY = field.Height(eye.x, eye.z) + 1.05f;
-            if (eye.y < minEyeY) eye.y = minEyeY;
+            float neededLift = Mathf.Max(0f, minEyeY - eye.y);
+            smoothTerrainLift = neededLift > smoothTerrainLift
+                ? Mathf.Lerp(smoothTerrainLift, neededLift, fastSmooth)
+                : Mathf.Lerp(smoothTerrainLift, neededLift, smooth);
+            eye.y = Mathf.Max(minEyeY - 0.12f, eye.y + smoothTerrainLift);
             camera.transform.SetPositionAndRotation(eye,
                 Quaternion.LookRotation(aim - eye) * Quaternion.Euler(-7.0f, 0f, 0f));
         }

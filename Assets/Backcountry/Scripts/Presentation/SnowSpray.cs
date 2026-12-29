@@ -81,26 +81,29 @@ namespace Backcountry
 
             if (m.Mode == TraversalMode.SkiTouring || m.Speed < 3.6f) return;
 
-            float effSpeed = Mathf.Max(0f, m.Speed - 3.2f);
+            float effSpeed = Mathf.Max(0f, m.Speed - 3.0f);
             float softness = m.Surface == Surface.Powder ? 1.85f : m.Surface == Surface.Ice ? .55f : 1.35f;
-            float cut = Mathf.Abs(m.Slip) * 1.40f + m.Brake * 3.8f + Mathf.Abs(m.Edge) * 1.30f + m.Compression * 2.6f;
-            remainder += dt * Mathf.Min(340f, softness * cut * effSpeed * Mathf.Clamp01(m.Load) * 6.8f);
+            float hockey = Mathf.Abs(m.HockeyStop);
+            float cut = Mathf.Abs(m.Slip) * 1.45f + m.Brake * 3.2f + hockey * 5.2f + Mathf.Abs(m.Edge) * 1.30f + m.Compression * 2.6f;
+            remainder += dt * Mathf.Min(380f, softness * cut * effSpeed * Mathf.Clamp01(m.Load) * 6.8f);
 
             while (remainder >= 1f)
             {
                 remainder--;
                 float side = Random.value < m.LeftPressure ? -1f : 1f;
-                float sprayOut = m.Edge != 0f ? -Mathf.Sign(m.Edge) : side;
-                float life = Random.Range(0.28f, m.Surface == Surface.Powder ? 0.85f : 0.62f);
-                float size = Random.Range(0.24f, m.Surface == Surface.Powder ? 0.88f : 0.56f) * softness;
+                float sprayOut = hockey > 0.15f
+                    ? -Mathf.Sign(m.HockeyStop)
+                    : (m.Edge != 0f ? -Mathf.Sign(m.Edge) : side);
+                float life = Random.Range(0.28f, m.Surface == Surface.Powder ? 0.85f : 0.62f) * (1f + hockey * 0.25f);
+                float size = Random.Range(0.24f, m.Surface == Surface.Powder ? 0.88f : 0.56f) * softness * (1f + hockey * 0.22f);
                 // Separate fast grains from the slower cloud at the ski edge.
                 bool grain = Random.value < 0.30f;
                 if (grain) size *= 0.18f;
-                Vector3 localPos = new Vector3(0.20f * side, 0.12f, Random.Range(-0.92f, 0.15f));
+                Vector3 localPos = new Vector3(0.20f * side, 0.12f, Random.Range(-0.92f, 0.25f));
                 Vector3 localVel = new Vector3(
-                    sprayOut * Random.Range(1.8f, 5.2f) + Random.Range(-0.55f, 0.55f),
-                    Random.Range(0.8f, m.Surface == Surface.Powder ? 2.8f : 2.1f),
-                    Random.Range(-3.4f, -0.8f));
+                    sprayOut * Random.Range(1.8f, 5.2f + hockey * 2.4f) + Random.Range(-0.55f, 0.55f),
+                    Random.Range(0.8f + hockey * 0.5f, m.Surface == Surface.Powder ? 2.9f : 2.2f),
+                    Random.Range(-3.4f, -0.6f));
 
                 flakes.Emit(new ParticleSystem.EmitParams {
                     position = p + m.Rotation * localPos,

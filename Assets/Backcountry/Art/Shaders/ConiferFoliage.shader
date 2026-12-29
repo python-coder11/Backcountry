@@ -177,10 +177,11 @@ Shader "Backcountry/ConiferFoliage"
                 UNITY_SETUP_INSTANCE_ID(v);
                 UNITY_TRANSFER_INSTANCE_ID(v, o);
                 float3 world = TransformObjectToWorld(v.pos.xyz);
-                float phase = _Time.y * 1.15 + world.x * 0.17 + world.z * 0.13;
-                float gust = sin(phase) + 0.42 * sin(phase * 2.3 + world.y * 0.35);
-                world.x += gust * _WindStrength * v.color.r;
-                world.z += cos(phase * 0.85) * _WindStrength * 0.6 * v.color.r;
+                // Damp high-frequency wind sway in shadow pass so fine needles don't shimmer across shadow texels.
+                float phase = _Time.y * 0.85 + world.x * 0.17 + world.z * 0.13;
+                float gust = sin(phase);
+                world.x += gust * (_WindStrength * 0.28) * v.color.r;
+                world.z += cos(phase * 0.85) * (_WindStrength * 0.16) * v.color.r;
                 o.pos = TransformWorldToHClip(ApplyShadowBias(world, TransformObjectToWorldNormal(v.normal), _LightDirection));
                 o.uv = v.uv;
                 return o;
@@ -188,7 +189,7 @@ Shader "Backcountry/ConiferFoliage"
             half4 Frag(Pixel p) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(p);
-                clip(SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, p.uv).a - _Cutoff);
+                clip(SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, p.uv).a - max(0.18, _Cutoff * 0.68));
                 return 0;
             }
             ENDHLSL

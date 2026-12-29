@@ -156,12 +156,12 @@ namespace Backcountry
                 case GraphicsPreset.Performance:
                     adaptiveGraphics = false;
                     renderScale = 0.78f;
-                    shadowDistance = 110f;
+                    shadowDistance = 135f;
                     shadowCascades = 1;
                     shadowResolution = 1024;
                     ssaoEnabled = false;
                     lod1TreeShadows = false;
-                    vegetationLodBias = 0.72f;
+                    vegetationLodBias = 0.76f;
                     atmosphericEffects = 0.48f;
                     particleDensity = 0.45f;
                     antiAliasing = (int)AntiAliasingChoice.FXAA;
@@ -170,12 +170,12 @@ namespace Backcountry
                 case GraphicsPreset.Balanced:
                     adaptiveGraphics = false;
                     renderScale = 0.90f;
-                    shadowDistance = 165f;
+                    shadowDistance = 185f;
                     shadowCascades = 2;
                     shadowResolution = 2048;
                     ssaoEnabled = true;
                     lod1TreeShadows = true;
-                    vegetationLodBias = 0.92f;
+                    vegetationLodBias = 0.94f;
                     atmosphericEffects = 0.80f;
                     particleDensity = 0.78f;
                     antiAliasing = (int)AntiAliasingChoice.FXAA;
@@ -198,7 +198,7 @@ namespace Backcountry
                 case GraphicsPreset.Adaptive:
                     adaptiveGraphics = true;
                     renderScale = 0.95f;
-                    shadowDistance = 195f;
+                    shadowDistance = 205f;
                     shadowCascades = 2;
                     shadowResolution = 2048;
                     ssaoEnabled = true;
@@ -264,8 +264,10 @@ namespace Backcountry
             float effRenderScale, float effShadowDist, float effAtmos, bool effSsao)
         {
             Shader.SetGlobalFloat(AtmosIntensityId, effAtmos);
-            float fadeStart = Mathf.Max(60f, effShadowDist - 36f);
-            Shader.SetGlobalVector(ShadowFadeId, new Vector4(fadeStart, 36f, 0f, 0f));
+            // Wide ~46% shadowDistance fade band into baked canopy shade eliminates any sudden bright-to-shaded line!
+            float fadeStart = Mathf.Max(55f, effShadowDist * 0.50f);
+            float fadeRange = Mathf.Max(48f, effShadowDist * 0.46f);
+            Shader.SetGlobalVector(ShadowFadeId, new Vector4(fadeStart, fadeRange, 0f, 0f));
 
             var urp = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
             if (urp != null)
