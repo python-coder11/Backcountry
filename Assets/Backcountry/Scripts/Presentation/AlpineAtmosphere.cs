@@ -14,6 +14,8 @@ namespace Backcountry
         readonly ParticleSystem dust;
         ParticleSystem.EmissionModule emission;
         ParticleSystem.VelocityOverLifetimeModule vel;
+        ParticleSystem.MinMaxCurve velXCurve;
+        float lastRate = -1f;
 
         public AlpineAtmosphere(Transform parent, Material sprayMat)
         {
@@ -46,7 +48,8 @@ namespace Backcountry
             vel = dust.velocityOverLifetime;
             vel.enabled = true;
             vel.space = ParticleSystemSimulationSpace.World;
-            vel.x = new ParticleSystem.MinMaxCurve(0.75f, 1.55f);
+            velXCurve = new ParticleSystem.MinMaxCurve(0.75f, 1.55f);
+            vel.x = velXCurve;
             vel.y = new ParticleSystem.MinMaxCurve(-0.22f, 0.12f);
             vel.z = new ParticleSystem.MinMaxCurve(0.35f, 0.95f);
 
@@ -71,9 +74,19 @@ namespace Backcountry
             if (cam == null) return;
             anchor.position = cam.transform.position + cam.transform.forward * 9f + Vector3.up * 2.2f;
             float active = Mathf.Clamp(atmosIntensity, 0f, 1.25f);
-            emission.rateOverTime = active < 0.05f ? 0f : (24f + Mathf.Clamp01(speed / 24f) * 32f) * active;
-            float gust = 0.85f + 0.45f * Mathf.Sin(Time.time * 0.42f);
-            vel.x = new ParticleSystem.MinMaxCurve(0.65f * gust, 1.50f * gust);
+            float rate = active < 0.05f ? 0f : (24f + Mathf.Clamp01(speed / 24f) * 32f) * active;
+            if (Mathf.Abs(rate - lastRate) > 0.5f)
+            {
+                lastRate = rate;
+                emission.rateOverTime = rate;
+            }
+            if (rate > 0f)
+            {
+                float gust = 0.85f + 0.45f * Mathf.Sin(Time.time * 0.42f);
+                velXCurve.constantMin = 0.65f * gust;
+                velXCurve.constantMax = 1.50f * gust;
+                vel.x = velXCurve;
+            }
         }
     }
 }

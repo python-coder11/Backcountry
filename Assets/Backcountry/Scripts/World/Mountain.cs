@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 using static Backcountry.Snowfield;
@@ -53,19 +54,20 @@ namespace Backcountry
         }
 
         // Two crossed triangles per crown beyond the range of the streamed collision cells.
+        // Batched into 8x8 (1024 m) spatial chunks instead of 16x16 (512 m) to cut ~75 draw calls/frame!
         void BuildDistantPines(Transform parent, WorldData world)
         {
             var rng = new System.Random(5129);
             float Next() => (float)rng.NextDouble();
-            for (int z0 = Snow.MinZ; z0 < Snow.MaxZ; z0 += 512)
-            for (int x0 = Snow.MinX; x0 < Snow.MaxX; x0 += 512)
+            for (int z0 = Snow.MinZ; z0 < Snow.MaxZ; z0 += 1024)
+            for (int x0 = Snow.MinX; x0 < Snow.MaxX; x0 += 1024)
             {
                 var grove = new MeshBuilder();
-                for (int j = 0; j < 48; j++)
-                for (int i = 0; i < 48; i++)
+                for (int j = 0; j < 92; j++)
+                for (int i = 0; i < 92; i++)
                 {
-                    float x = x0 + (i + Next()) * (512f / 48f);
-                    float z = z0 + (j + Next()) * (512f / 48f);
+                    float x = x0 + (i + Next()) * (1024f / 92f);
+                    float z = z0 + (j + Next()) * (1024f / 92f);
                     world.SampleMasks(x, z, out float groom, out float density, out _, out byte flags);
                     if (groom > 0.15f || Next() >= density) continue;
                     Vector3 root = new(x, world.SampleBaseHeight(x, z) - 2f, z);
@@ -146,13 +148,16 @@ namespace Backcountry
         {
             if (field.IsOpenWorld)
             {
+                // Bucket trail poles into 1024 m spatial chunks so distant pistes frustum-cull cleanly
+                // instead of emitting ~50 full-mountain trail meshes every frame!
                 Color[] colors = { new(0.04f, 0.48f, 0.16f), new(0.04f, 0.25f, 0.76f),
                                    new(0.025f, 0.04f, 0.06f), new(0.82f, 0.08f, 0.025f) };
+                var poleChunks = new Dictionary<(int, int), MeshBuilder>(32);
                 foreach (var trail in field.World.Plan.trails)
                 {
                     var poles = trail.poles;
                     if (poles == null || trail.difficulty >= colors.Length) continue;
-                    var markers = new MeshBuilder();
+                    var color = colors[trail.difficulty];
                     for (int k = 0; k + 2 < poles.Length; k += 3)
                     {
                         float side = k % 2 == 0 ? 1 : -1;
@@ -160,14 +165,21 @@ namespace Backcountry
                         float x = poles[k] + offset.x, z = poles[k + 1] + offset.z;
                         var zone = field.ZoneDataAt(x, z);
                         if (zone.isVillagePlaza || zone.isTerrainPark || zone.trailId != 0 && zone.trailId != trail.id) continue;
+                        var key = (Mathf.FloorToInt(x / 1024f), Mathf.FloorToInt(z / 1024f));
+                        if (!poleChunks.TryGetValue(key, out var markers))
+                        {
+                            markers = new MeshBuilder();
+                            poleChunks[key] = markers;
+                        }
                         var p = new Vector3(x, Snow.Height(x, z) - 0.25f, z);
-                        var color = colors[trail.difficulty];
                         markers.Tube(p, p + Vector3.up * 2.55f, 0.048f, 0.036f, color, 5);
                         markers.Tube(p + Vector3.up * 1.96f, p + Vector3.up * 2.16f, 0.065f, 0.065f, Color.white, 5);
                         markers.Tube(p + Vector3.up * 2.16f, p + Vector3.up * 2.55f, 0.095f, 0.095f, color, 5);
                     }
-                    if (markers.Count > 0) markers.Create($"Piste {trail.name}", parent, material);
                 }
+                foreach (var kv in poleChunks)
+                    if (kv.Value.Count > 0)
+                        kv.Value.Create($"Piste chunk {kv.Key.Item1}_{kv.Key.Item2}", parent, material, false);
             }
             for (int z = Start; z < End; z += 160)
             {
@@ -234,21 +246,34 @@ namespace Backcountry
             }
         }
 
-        public void WarmupStreaming(Vector3 focusPos, float shadowDist = 225f)
+        public void WarmupStreaming(Vector3 focusPos, float shadowDist = 225f, float lodBias = 1f)
         {
             terrainStreamer?.Warmup(focusPos, shadowDist);
-            forest.WarmupStreaming(focusPos);
+            forest.WarmupStreaming(focusPos, lodBias);
         }
 
         public void UpdateStreaming(Vector3 focusPos, float shadowDist)
+            => UpdateStreaming(focusPos, Vector3.zero, shadowDist, 1f, 0.85, 0.65);
+
+        public void UpdateStreaming(Vector3 focusPos, Vector3 velocity, float shadowDist,
+            float lodBias, double terrainBudgetMs = 0.85, double cellBudgetMs = 0.65)
         {
-            terrainStreamer?.Update(focusPos, shadowDist, maxBuildsPerFrame: 3);
-            forest.UpdateStreaming(focusPos, maxCellsPerFrame: 3);
+            terrainStreamer?.Update(focusPos, velocity, shadowDist, terrainBudgetMs, maxCommitsPerFrame: 2);
+            double remainingCellBudget = System.Math.Max(0.20, cellBudgetMs - (terrainStreamer != null ? terrainStreamer.LastFrameMs * 0.35 : 0.0));
+            forest.UpdateStreaming(focusPos, velocity, lodBias, maxCellsPerFrame: 2, budgetMs: remainingCellBudget);
         }
 
         public IObstacleField Obstacles => forest;
         public InstancedForest Forest => forest;
         public int ActiveTerrainChunks => terrainStreamer != null ? terrainStreamer.ActiveDrawChunks : 0;
+        public int PendingTerrainJobs => terrainStreamer != null ? terrainStreamer.PendingJobCount : 0;
+        public int PooledTerrainTiles => terrainStreamer != null ? terrainStreamer.PooledTileCount : 0;
+        public int TerrainBuiltTotal => terrainStreamer != null ? terrainStreamer.BuiltTotal : 0;
+        public int LastFrameTerrainCommits => terrainStreamer != null ? terrainStreamer.LastFrameCommits : 0;
+        public double LastFrameTerrainMs => terrainStreamer != null ? terrainStreamer.LastFrameMs : 0.0;
+        public double LastFrameCellMs => forest != null ? forest.LastFrameCellMs : 0.0;
+        public int LastFrameCellsBuilt => forest != null ? forest.LastFrameCellsBuilt : 0;
+        public int ActiveForestCells => forest != null ? forest.ActiveStreamCells : 0;
 
         public bool HitTree(Vector3 from, Vector3 to) => forest.HitObstacle(from, to);
 

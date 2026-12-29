@@ -45,6 +45,10 @@ namespace Backcountry
             (180f, "S"), (225f, "SW"), (270f, "W"), (315f, "NW")
         };
         float frameTime;
+        // Cached HUD strings minimize per-frame GC allocations when HUD is visible
+        int lastSpeedKmh = -1, lastElevM = int.MinValue, lastDistTenth = -1, lastDropM = -1, lastModeId = -1, lastStartId = int.MinValue;
+        bool lastFp;
+        string cachedSpeedStr = "0", cachedSubStr = "";
 
         void DrawCompass(float w, float headingDeg)
         {
@@ -245,24 +249,35 @@ namespace Backcountry
                 // Top-center restrained alpine compass tape
                 DrawCompass(w, run.CompassHeading);
 
-                // Minimal alpine location + elevation + run telemetry badge
+                // Minimal alpine location + elevation + run telemetry badge (cached to avoid per-frame string churn!)
                 Box(28, 22, 288, 58, Ink);
                 Box(28, 22, 3, 58, Amber);
                 int elevM = Mathf.RoundToInt(WorldData.ElevDatum + motor.Position.y);
-                string modeTag = motor.Mode == TraversalMode.OnFoot ? "FOOT" : motor.Mode == TraversalMode.SkiTouring ? "TOUR" : "SKI";
-                string distTag = run.StartIndex < 0 && run.RunDistanceMeters > 25f
-                    ? $"  •  {run.RunDistanceMeters * 0.001f:F1} KM  (-{Mathf.RoundToInt(run.RunVerticalDropMeters)} M)"
-                    : $"  •  {(run.FirstPerson ? "1ST" : "3RD")}";
-                string sub = run.StartIndex < 0
-                    ? $"{modeTag}  •  {elevM:N0} M{distTag}"
-                    : $"PHYSICS LAB  /  {run.StartIndex + 1:00}";
-                Text(42, 27, 266, 18, sub, 11, Ice);
+                int distTenth = run.StartIndex < 0 && run.RunDistanceMeters > 25f ? Mathf.RoundToInt(run.RunDistanceMeters * 0.01f) : -1;
+                int dropM = distTenth >= 0 ? Mathf.RoundToInt(run.RunVerticalDropMeters) : -1;
+                int modeId = (int)motor.Mode;
+                if (elevM != lastElevM || distTenth != lastDistTenth || dropM != lastDropM
+                    || modeId != lastModeId || lastStartId != run.StartIndex || lastFp != run.FirstPerson)
+                {
+                    lastElevM = elevM; lastDistTenth = distTenth; lastDropM = dropM;
+                    lastModeId = modeId; lastStartId = run.StartIndex; lastFp = run.FirstPerson;
+                    string modeTag = motor.Mode == TraversalMode.OnFoot ? "FOOT" : motor.Mode == TraversalMode.SkiTouring ? "TOUR" : "SKI";
+                    string distTag = distTenth >= 0
+                        ? $"  •  {distTenth * 0.1f:F1} KM  (-{dropM} M)"
+                        : $"  •  {(run.FirstPerson ? "1ST" : "3RD")}";
+                    cachedSubStr = run.StartIndex < 0
+                        ? $"{modeTag}  •  {elevM:N0} M{distTag}"
+                        : $"PHYSICS LAB  /  {run.StartIndex + 1:00}";
+                }
+                Text(42, 27, 266, 18, cachedSubStr, 11, Ice);
                 Text(42, 46, 266, 26, run.CourseName, 18, Color.white);
 
                 // Clean minimal speed readout
+                int speedKmh = Mathf.RoundToInt(motor.Speed * 3.6f);
+                if (speedKmh != lastSpeedKmh) { lastSpeedKmh = speedKmh; cachedSpeedStr = speedKmh.ToString(); }
                 float sx = run.Lab.Open ? 28 : w - 186, sy = h - 108;
                 Box(sx, sy, 158, 82, Ink);
-                Text(sx + 6, sy + 1, 88, 58, Mathf.RoundToInt(motor.Speed * 3.6f).ToString(), 46, Color.white, TextAnchor.MiddleRight);
+                Text(sx + 6, sy + 1, 88, 58, cachedSpeedStr, 46, Color.white, TextAnchor.MiddleRight);
                 Text(sx + 102, sy + 22, 50, 26, "KM/H", 12, Ice);
                 for (int i = 0; i < 25; i++)
                     Box(sx + 16 + i * 5, sy + 64, 3, 6, i < motor.Speed ? (i < 21 ? Ice : Amber) : new Color(.22f, .31f, .38f, .65f));
@@ -279,64 +294,75 @@ namespace Backcountry
                 }
             }
 
-            // Developer Diagnostics (F3) & Physics Lab (F2) — clearly separated from player HUD
+            // Permanent Developer Performance Diagnostics (F3) & CSV Benchmark Recorder (F7)
             frameTime = Mathf.Lerp(frameTime, Time.unscaledDeltaTime, .08f);
             if (run.Diagnostics && !menuOpen)
             {
                 var perf = run.Perf != null ? run.Perf.Latest : default;
                 var q = run.Quality;
                 var fs = run.ForestStats;
+                var ss = run.StreamingStats;
 
-                Box(28, 90, 376, 260, InkDeep);
-                Box(28, 90, 376, 2, Ice);
+                Box(28, 90, 412, 316, InkDeep);
+                Box(28, 90, 412, 2, Ice);
 
                 float fps = perf.currentFps > 0.5f ? perf.currentFps : (1f / Mathf.Max(0.001f, frameTime));
-                string boundTag = perf.gpuBound ? "GPU" : (perf.cpuBound ? "CPU" : "OK");
-                Color boundCol = perf.gpuBound ? Amber : (perf.cpuBound ? new Color(1f, 0.35f, 0.35f) : Ice);
-                Text(42, 96, 348, 20, $"PERF  •  {fps:F0} FPS   AVG {perf.averageFps:F0}   1% LOW {perf.onePercentLowFps:F0}", 12, Ice);
-                Text(42, 116, 286, 18, $"CPU {perf.cpuFrameMs:F1} ms   GPU {perf.gpuFrameMs:F1} ms   P95 {perf.p95FrameMs:F1} ms", 11, Color.white);
-                Text(330, 116, 60, 18, $"[{boundTag}]", 11, boundCol, TextAnchor.MiddleRight);
+                string boundTag = perf.streamBound ? "STRM" : perf.gpuBound ? "GPU" : (perf.cpuBound ? "CPU" : "OK");
+                Color boundCol = perf.streamBound || perf.gpuBound ? Amber : (perf.cpuBound ? new Color(1f, 0.35f, 0.35f) : Ice);
+                string recTag = run.Perf != null && run.Perf.RecordingCsv ? "  ● CSV" : "";
+                Text(42, 95, 326, 19, $"PERF • {fps:F0} FPS  AVG {perf.averageFps:F0}  1% LOW {perf.onePercentLowFps:F0}{recTag}", 12, Ice);
+                Text(366, 95, 62, 19, $"[{boundTag}]", 11, boundCol, TextAnchor.MiddleRight);
 
-                // Live rolling frame-time bar graph (0..40 ms scale with 16.6 ms & 33.3 ms reference lines)
-                const float gx = 42f, gy = 138f, gw = 348f, gh = 46f;
+                Text(42, 114, 386, 17, $"Active CPU {perf.activeCpuMs:F1}  Wait {perf.presentWaitMs:F1}  RT {perf.renderThreadMs:F1}  GPU {perf.gpuFrameMs:F1} ms", 11, Color.white);
+                Text(42, 131, 386, 17, $"P50 {perf.p50FrameMs:F1}  P95 {perf.p95FrameMs:F1}  P99 {perf.p99FrameMs:F1}  Max {perf.maxFrameMs:F1} ms  ({q?.Pacing.CadenceLabel})", 10, Muted);
+
+                // Live rolling frame-time bar graph (0..40 ms scale with dynamic target & 2x target lines)
+                const float gx = 42f, gy = 152f, gw = 384f, gh = 44f;
                 Box(gx, gy, gw, gh, new Color(0.01f, 0.022f, 0.038f, 0.92f));
-                float line60 = gy + gh - (16.67f / 40f) * gh;
-                float line30 = gy + gh - (33.33f / 40f) * gh;
-                Box(gx, line60, gw, 1f, new Color(0.32f, 0.85f, 0.62f, 0.45f));
-                Box(gx, line30, gw, 1f, new Color(0.95f, 0.50f, 0.16f, 0.45f));
+                float budget = perf.targetBudgetMs > 1f ? perf.targetBudgetMs : 16.67f;
+                float lineTarget = gy + gh - Mathf.Clamp01(budget / 40f) * gh;
+                float lineDouble = gy + gh - Mathf.Clamp01((budget * 2f) / 40f) * gh;
+                Box(gx, lineTarget, gw, 1f, new Color(0.32f, 0.85f, 0.62f, 0.45f));
+                Box(gx, lineDouble, gw, 1f, new Color(0.95f, 0.50f, 0.16f, 0.45f));
                 if (run.Perf != null && run.Perf.HistoryCount > 1)
                 {
                     var hist = run.Perf.History;
-                    int count = Mathf.Min(run.Perf.HistoryCount, 174);
+                    int count = Mathf.Min(run.Perf.HistoryCount, 180);
                     int head = run.Perf.HistoryHead;
-                    float barW = gw / 174f;
+                    float barW = gw / 180f;
                     for (int i = 0; i < count; i++)
                     {
                         int idx = (head - count + i + PerformanceMonitor.HistoryLength) % PerformanceMonitor.HistoryLength;
                         float ms = hist[idx];
                         float bh = Mathf.Clamp01(ms / 40f) * (gh - 2f);
-                        Color c = ms <= 17.5f ? Ice : (ms <= 26f ? Amber : new Color(0.96f, 0.28f, 0.25f));
+                        Color c = ms <= budget * 1.06f ? Ice : (ms <= budget * 1.55f ? Amber : new Color(0.96f, 0.28f, 0.25f));
                         Box(gx + i * barW, gy + gh - bh, Mathf.Max(1f, barW - 0.5f), bh, c);
                     }
                 }
 
+                // Subsystem & Streaming Diagnostics
+                Text(42, 200, 386, 17, $"Work ms  Phys {perf.physicsMs:F2}  Terr {perf.terrainStreamMs:F2}  Cell {perf.cellStreamMs:F2}  Frst {perf.forestRenderMs:F2}  Pose {perf.poseCamMs:F2}", 10, Color.white);
+                Text(42, 217, 386, 17, $"Stream   Chk {ss.activeChunks}  Pend {ss.pendingJobs}  Pool {ss.pooledTiles}  Cells {ss.activeCells}  (+{ss.commits}t/+{ss.cellsBuilt}c)", 10, Muted);
+
                 string adaptTag = q != null && run.Settings != null && run.Settings.adaptiveGraphics ? q.Adaptive.StatusLabel : "Fixed";
                 float effScale = q != null ? q.EffectiveRenderScale * 100f : 100f;
-                string ssaoTag = q != null && q.EffectiveSsao ? "SSAO" : "NoAO";
-                Text(42, 189, 348, 18, $"Preset {q?.Preset}  •  Scale {effScale:F0}%  •  {ssaoTag}  •  {adaptTag}", 11, Ice);
-                Text(42, 208, 348, 18, $"Draws {perf.drawCalls}   Tris {perf.triangles / 1000f:F0}K   Mem {perf.totalUsedMemoryMb:F0} MB   GC {perf.gcAllocCount}", 11, Muted);
-                Text(42, 227, 348, 18, $"L0/1/2 {fs.lod0}/{fs.lod1}/{fs.lod2}  R {fs.rocks}  Chk {fs.chunks}  Towers {fs.towers}", 11, Muted);
+                string ssaoTag = q != null && q.EffectiveSsao ? "AO" : "NoAO";
+                Text(42, 235, 386, 17, $"Preset {q?.Preset} • {effScale:F0}% • T{q?.EffectiveShaderTier} • {ssaoTag} • Sh {q?.EffectiveShadowDistance:F0}m • {adaptTag}", 10, Ice);
+                Text(42, 252, 386, 17, $"Draws {perf.drawCalls}  Tris {perf.triangles / 1000f:F0}K  Mem {perf.totalUsedMemoryMb:F0}MB  GC0 {perf.gcGen0Total}(+{perf.gcGen0Delta})  F7 CSV", 10, Muted);
+                Text(42, 269, 386, 17, $"Trees L0/1/2 {fs.lod0}/{fs.lod1}/{fs.lod2}   Rocks {fs.rocks}   Towers {fs.towers}   >20ms {perf.spikesOver20Ms}", 10, Muted);
 
-                Box(42, 249, 348, 1, Hairline);
-                Text(42, 255, 348, 19, $"PHYS  •  {motor.Surface} / {(motor.Grounded ? motor.Mode.ToString() : "Air")}", 12, Ice);
-                Text(42, 276, 348, 19, $"{motor.Speed:F1} m/s ({motor.Acceleration:+0.0;-0.0;0} m/s²)   Slope {motor.Slope:F1}°   Fric {motor.Friction:F3}", 12, Color.white);
-                Text(42, 297, 348, 19, $"Slip {motor.Slip:F1} m/s   Edge {motor.Edge:F2}   Load {motor.Load:F2} g   L {motor.LeftPressure:P0}", 12, Color.white);
-                Text(42, 318, 348, 19, $"Spin {motor.Spin:F0}°  Flip {motor.Flip:F0}°  {(motor.Switch ? "Switch" : "Fwd")}  Hit {motor.LastHitSpeed:F1} m/s  Flex {motor.Compression:P0}", 11, Amber);
+                Box(42, 289, 384, 1, Hairline);
+                Text(42, 294, 386, 18, $"PHYS • {motor.Surface} / {(motor.Grounded ? motor.Mode.ToString() : "Air")}  {motor.Speed:F1} m/s ({motor.Acceleration:+0.0;-0.0;0})  Slope {motor.Slope:F1}°", 11, Ice);
+                Text(42, 313, 386, 18, $"Slip {motor.Slip:F1} m/s  Edge {motor.Edge:F2}  Load {motor.Load:F2} g  L {motor.LeftPressure:P0}  Fric {motor.Friction:F3}", 11, Color.white);
+                Text(42, 332, 386, 18, $"Spin {motor.Spin:F0}°  Flip {motor.Flip:F0}°  {(motor.Switch ? "Switch" : "Fwd")}  Hit {motor.LastHitSpeed:F1} m/s  Flex {motor.Compression:P0}", 10, Amber);
+                Text(42, 352, 386, 18, $"AdaptLog: {q?.Adaptive.LastActionLog}", 10, Muted);
+                Box(28, 376, 412, 30, InkDeep);
+                Text(42, 380, 386, 20, $"Res {Screen.width}×{Screen.height}  VSync {QualitySettings.vSyncCount}  LOD {q?.LodBias * 100f:F0}%  Steps {run.LastFrameFixedSteps}", 10, Muted);
             }
             if ((run.Lab.Recording || run.Replay.HasValue) && !menuOpen)
             {
-                Box(28, 358, 376, 34, InkDeep);
-                Text(42, 361, 348, 28, $"{run.Replay}  {(run.Lab.Recording ? $"REC   {run.Lab.Seconds:F1} s" : "Replay")}", 14, Amber);
+                Box(28, 412, 412, 34, InkDeep);
+                Text(42, 415, 386, 28, $"{run.Replay}  {(run.Lab.Recording ? $"REC   {run.Lab.Seconds:F1} s" : "Replay")}", 14, Amber);
             }
             if (run.Lab.Open && !menuOpen) Panel(run, w - 414, scale);
 

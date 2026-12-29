@@ -21,6 +21,7 @@ namespace Backcountry
         float airSm, edgeSm, ringSm, powderSm, tourSm, forestSm;
         float impactEnv, stepEnv, clickEnv;
         float ringPhase, cordPhase;
+        float sampleRateScale = 1f;
         uint seedL = 1539u, seedR = 7919u;
 
         // Main-thread event edge detectors
@@ -30,6 +31,7 @@ namespace Backcountry
 
         void Awake()
         {
+            sampleRateScale = 48000f / Mathf.Max(22050, AudioSettings.outputSampleRate);
             var source = GetComponent<AudioSource>();
             source.loop = true;
             source.spatialBlend = 0f;
@@ -156,6 +158,10 @@ namespace Backcountry
             float windVol = targetWindVol;
             float foleyVol = targetFoleyVol;
             float bright = targetBrightness;
+            float sr = sampleRateScale;
+            float impDecay = Mathf.Pow(0.99935f, sr);
+            float stepDecay = Mathf.Pow(0.9988f, sr);
+            float clickDecay = Mathf.Pow(0.9972f, sr);
 
             for (int i = 0; i < data.Length; i += channels)
             {
@@ -164,41 +170,42 @@ namespace Backcountry
                 float nL = (seedL >> 8) / 8388608f - 1f;
                 float nR = (seedR >> 8) / 8388608f - 1f;
 
-                // Smooth envelopes
-                airSm += 0.0014f * (targetWind - airSm);
-                forestSm += 0.0006f * (targetForest - forestSm);
-                edgeSm += 0.0022f * (targetScrape - edgeSm);
-                ringSm += 0.0020f * (targetEdgeRing - ringSm);
-                powderSm += 0.0020f * (targetPowder - powderSm);
-                tourSm += 0.0025f * (targetTourSwish - tourSm);
+                // Smooth envelopes (sample-rate compensated for identical 44.1 / 48 kHz feel)
+                airSm += 0.0014f * sr * (targetWind - airSm);
+                forestSm += 0.0006f * sr * (targetForest - forestSm);
+                edgeSm += 0.0022f * sr * (targetScrape - edgeSm);
+                ringSm += 0.0020f * sr * (targetEdgeRing - ringSm);
+                powderSm += 0.0020f * sr * (targetPowder - powderSm);
+                tourSm += 0.0025f * sr * (targetTourSwish - tourSm);
 
                 // Multi-band stereo filters
-                bassL += 0.018f * (nL - bassL);
-                bassR += 0.018f * (nR - bassR);
-                midL += 0.085f * (nL - midL);
-                midR += 0.085f * (nR - midR);
-                hissL += bright * (nL - hissL);
-                hissR += bright * (nR - hissR);
-                forestL += 0.055f * (nL - forestL);
-                forestR += 0.055f * (nR - forestR);
+                bassL += 0.018f * sr * (nL - bassL);
+                bassR += 0.018f * sr * (nR - bassR);
+                midL += 0.085f * sr * (nL - midL);
+                midR += 0.085f * sr * (nR - midR);
+                float brightStep = Mathf.Min(0.95f, bright * sr);
+                hissL += brightStep * (nL - hissL);
+                hissR += brightStep * (nR - hissR);
+                forestL += 0.055f * sr * (nL - forestL);
+                forestR += 0.055f * sr * (nR - forestR);
 
                 // Subtle pine-bough breeze modulation + groomed corduroy micro-chatter
-                cordPhase += 0.0045f + airSm * 0.014f;
+                cordPhase += (0.0045f + airSm * 0.014f) * sr;
                 if (cordPhase > 6.2831853f) cordPhase -= 6.2831853f;
                 float cordMod = 0.86f + 0.14f * Mathf.Sin(cordPhase * 12f);
 
                 // Subtle resonant steel-edge carving bite on firm snow & ice
-                ringPhase += 0.052f + bright * 0.045f;
+                ringPhase += (0.052f + bright * 0.045f) * sr;
                 if (ringPhase > 6.2831853f) ringPhase -= 6.2831853f;
                 float edgeBite = Mathf.Sin(ringPhase) * ringSm * 0.045f;
 
                 // One-shot snow crunch & pole click decays
                 float impactS = impactEnv * (bassL * 0.85f + (midL - bassL) * 0.45f) * 0.95f;
-                impactEnv *= 0.99935f;
+                impactEnv *= impDecay;
                 float stepS = stepEnv * (midL - bassL * 0.6f) * 0.55f;
-                stepEnv *= 0.9988f;
+                stepEnv *= stepDecay;
                 float clickS = clickEnv * (nL - midL) * 0.24f;
-                clickEnv *= 0.9972f;
+                clickEnv *= clickDecay;
 
                 // Combine wind + forest breeze + snow surface contact + foley
                 float windL = (0.58f * airSm * bassL + 0.14f * airSm * (midL - bassL) + 0.11f * forestSm * (forestL - bassL)) * windVol;

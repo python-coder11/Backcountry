@@ -32,15 +32,17 @@ namespace Backcountry
             camera.transform.SetPositionAndRotation(eye, Quaternion.LookRotation((target - eye).normalized, Vector3.up));
         }
 
-        public void Follow(Vector3 p, SkiMotor motor, ISnow field, SkierView skier, bool firstPerson,
+        public void Follow(in SkierPoseState pose, ISnow field, SkierView skier, bool firstPerson,
             float dt, bool reset, Vector2 look, bool looking, float scroll,
             GameSettings settings, Volume volume)
         {
+            Vector3 p = pose.Position;
             float clampedDt = reset ? 1f : Mathf.Min(dt, 0.05f);
             if (reset)
             {
-                yaw = motor.Heading;
+                yaw = gaze = pose.Heading;
                 orbit = pitch = roll = lookLead = smoothTerrainLift = 0f;
+                filteredSpeed = pose.Speed;
                 smoothDynDist = distance;
             }
             float smooth = reset ? 1f : 1f - Mathf.Exp(-7.5f * clampedDt);
@@ -63,22 +65,22 @@ namespace Backcountry
                 pitch = Mathf.Lerp(pitch, 0f, smooth);
             }
 
-            filteredSpeed = Mathf.Lerp(filteredSpeed, motor.Speed, smooth);
+            filteredSpeed = Mathf.Lerp(filteredSpeed, pose.Speed, smooth);
             float speed = Mathf.Clamp01(filteredSpeed / 30f);
-            bool touringOrFoot = motor.Mode != TraversalMode.AlpineSkiing;
-            float facing = motor.Heading;
-            if (motor.FreeExplore && motor.Switch) facing += 180;
+            bool touringOrFoot = pose.Mode != TraversalMode.AlpineSkiing;
+            float facing = pose.Heading;
+            if (pose.FreeExplore && pose.Switch) facing += 180;
             float targetHeading = touringOrFoot
-                ? motor.Heading
-                : Mathf.LerpAngle(motor.Travel, facing, firstPerson ? 0.46f : 0.24f);
+                ? pose.Heading
+                : Mathf.LerpAngle(pose.Travel, facing, firstPerson ? 0.46f : 0.24f);
 
             // During a hockey stop keep the camera aligned smoothly along downhill travel instead of whipping sideways!
-            float hockeyAmt = Mathf.Abs(motor.HockeyStop);
-            if (!touringOrFoot && hockeyAmt > 0.1f && motor.Speed > 2.2f)
-                targetHeading = Mathf.LerpAngle(targetHeading, motor.Travel, hockeyAmt * 0.65f);
+            float hockeyAmt = Mathf.Abs(pose.HockeyStop);
+            if (!touringOrFoot && hockeyAmt > 0.1f && pose.Speed > 2.2f)
+                targetHeading = Mathf.LerpAngle(targetHeading, pose.Travel, hockeyAmt * 0.65f);
 
-            if (motor.FreeExplore && !motor.Grounded && motor.Speed > 3)
-                targetHeading = motor.Travel;
+            if (pose.FreeExplore && !pose.Grounded && pose.Speed > 3)
+                targetHeading = pose.Travel;
             // Suppress fixed-step changes in ski heading before they reach the camera motion vectors.
             gaze = Mathf.LerpAngle(gaze, targetHeading, fastSmooth);
             yaw = Mathf.LerpAngle(yaw, gaze, firstPerson ? fastSmooth : smooth);
@@ -97,7 +99,8 @@ namespace Backcountry
             float rush = Mathf.SmoothStep(0f, 1f, speed);
             float speedBoost = dynFov ? rush * (firstPerson ? 13f : 10f) * (0.4f + 0.6f * camMotion) : 0f;
             float targetFov = (firstPerson ? baseFov : Mathf.Clamp(baseFov - 16f, 52f, 70f)) + speedBoost;
-            camera.fieldOfView = Mathf.Lerp(camera.fieldOfView, targetFov, reset ? 1f : 1f - Mathf.Exp(-4f * clampedDt));
+            float nextFov = Mathf.Lerp(camera.fieldOfView, targetFov, reset ? 1f : 1f - Mathf.Exp(-4f * clampedDt));
+            if (reset || Mathf.Abs(nextFov - camera.fieldOfView) > 0.04f) camera.fieldOfView = nextFov;
 
             // Subtle dynamic peripheral vignette at high skiing speeds (restrained, photographic)
             if (volume != null && volume.sharedProfile != null && volume.sharedProfile.TryGet<Vignette>(out var vig))
@@ -120,12 +123,12 @@ namespace Backcountry
                 // Filter the head relative to the skis. Filtering world position leaves the camera
                 // behind the shoulders by almost a metre at downhill speeds.
                 float bob = touringOrFoot
-                    ? Mathf.Sin(motor.StridePhase * 2f) * 0.022f * Mathf.Clamp01(motor.Speed / 2.5f) * camMotion
+                    ? Mathf.Sin(pose.StridePhase * 2f) * 0.022f * Mathf.Clamp01(pose.Speed / 2.5f) * camMotion
                     : 0f;
                 Vector3 offset = skier.FirstPersonEyePos - p;
                 eyeOffset = Vector3.Lerp(eyeOffset, offset, reset ? 1f : 1f - Mathf.Exp(-20f * clampedDt));
                 Vector3 eyePoint = p + offset + Vector3.ClampMagnitude(eyeOffset - offset, 0.055f) + Vector3.up * bob;
-                float bank = touringOrFoot ? 0f : -(motor.Edge + motor.HockeyStop * 0.6f) * Mathf.Clamp01(motor.Speed / 7f) * 6.5f * camMotion;
+                float bank = touringOrFoot ? 0f : -(pose.Edge + pose.HockeyStop * 0.6f) * Mathf.Clamp01(pose.Speed / 7f) * 6.5f * camMotion;
                 roll = Mathf.Lerp(roll, bank, smooth);
                 float fpPitch = tilt * 0.80f + 17f - 3f * rush * camMotion + pitch;
                 camera.transform.SetPositionAndRotation(eyePoint, Quaternion.Euler(fpPitch, yaw + orbit, roll));
@@ -134,9 +137,9 @@ namespace Backcountry
 
             // Optional heroic freeride third-person chase perspective with silky distance & terrain-clearance damping
             distance = Mathf.Clamp(distance - scroll * 0.015f, 2.8f, 9.5f);
-            float targetDynDist = distance - rush * 0.38f - motor.Tuck * 0.25f;
+            float targetDynDist = distance - rush * 0.38f - pose.Tuck * 0.25f;
             smoothDynDist = Mathf.Lerp(smoothDynDist, targetDynDist, smooth);
-            lookLead = Mathf.Lerp(lookLead, touringOrFoot ? 0f : motor.Edge * speed * 0.65f * camMotion, smooth);
+            lookLead = Mathf.Lerp(lookLead, touringOrFoot ? 0f : pose.Edge * speed * 0.65f * camMotion, smooth);
 
             Vector3 right = Quaternion.Euler(0f, yaw + orbit, 0f) * Vector3.right;
             Vector3 aim = p + Vector3.up * 1.10f + right * lookLead;

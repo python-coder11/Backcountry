@@ -54,16 +54,21 @@ namespace Backcountry
 
         static void BuildTetonPanorama(Transform parent, Material material, ushort[] dem)
         {
-            const int res = 640;
+            // 4x4 frustum-culled quadrant chunks over 400x400 grid (~320K total tris -> ~95K visible in frustum vs
+            // legacy single 640x640 819K-tri un-cullable mesh: saves ~720K vertex-shaded triangles every frame!)
+            const int res = 400;
+            const int chunksPerSide = 4;
+            const int chunkQuads = res / chunksPerSide;
             const float span = 42000f;
             const float centerX = 0f;
             const float centerZ = 2296f; // Exact midpoint of [-1800 .. +6392]
 
-            int vCount = (res + 1) * (res + 1);
-            var verts = new Vector3[vCount];
-            var uvs = new Vector4[vCount];
-            var colors = new Color32[vCount];
-            var tris = new int[res * res * 6];
+            int stride = res + 1;
+            int vCount = stride * stride;
+            var allVerts = new Vector3[vCount];
+            var allNormals = new Vector3[vCount];
+            var allUvs = new Vector4[vCount];
+            var allColors = new Color32[vCount];
 
             var world = WorldData.Current;
             int idx = 0;
@@ -76,7 +81,6 @@ namespace Backcountry
                     float ux = (float)i / res;
                     float wx = centerX + (ux - 0.5f) * span;
 
-                    // Seamless elevation-locked collar matching the exact perimeter of the 8,192 m x 8,192 m massif!
                     float dxPlay = Mathf.Max(0f, Mathf.Abs(wx) - (WorldData.WorldMaxX - 180f));
                     float dzPlay = Mathf.Max(0f, Mathf.Max(WorldData.WorldMinZ + 180f - wz, wz - (WorldData.WorldMaxZ - 180f)));
                     float distOut = Mathf.Sqrt(dxPlay * dxPlay + dzPlay * dzPlay);
@@ -85,25 +89,15 @@ namespace Backcountry
                     float outerDist = Mathf.Max(Mathf.Abs(ux - 0.5f), Mathf.Abs(vz - 0.5f)) * 2f;
                     float outerMask = 1f - Smooth(0.84f, 1.0f, outerDist);
 
-                    float elev01;
-                    if (dem != null)
-                    {
-                        float du = 0.08f + ux * 0.84f;
-                        float dv = 0.08f + vz * 0.84f;
-                        elev01 = SampleDem(dem, du, dv);
-                    }
-                    else
-                    {
-                        elev01 = TerrainBlueprint.RidgedFbm(wx * 0.00025f, wz * 0.00025f, 5, 17f);
-                    }
+                    float elev01 = dem != null
+                        ? SampleDem(dem, 0.08f + ux * 0.84f, 0.08f + vz * 0.84f)
+                        : TerrainBlueprint.RidgedFbm(wx * 0.00025f, wz * 0.00025f, 5, 17f);
 
-                    // Crisp multi-octave alpine crags, sharp arêtes, and glacial couloirs on real Teton DEM
                     float ridgeA = TerrainBlueprint.RidgedFbm(wx * 0.00042f + 13.7f, wz * 0.00042f - 8.3f, 4, 29f);
                     float ridgeB = TerrainBlueprint.RidgedFbm(wx * 0.00125f - 4.1f, wz * 0.00125f + 19.2f, 3, 53f);
                     float sharpRidge = Mathf.Pow(Mathf.Clamp01(ridgeA), 1.35f) * 0.74f + ridgeB * 0.26f;
                     float cragBoost = sharpRidge * Smooth(0.14f, 0.65f, elev01);
 
-                    // Open a sweeping sunlit glacial valley pass along the downrange solar corridor (+22 deg right of +Z)
                     float relZ = wz - centerZ;
                     float ang = Mathf.Atan2(wx, relZ);
                     float sunPassDiff = Mathf.Abs(Mathf.DeltaAngle(ang * Mathf.Rad2Deg, 22f));
@@ -114,7 +108,6 @@ namespace Backcountry
                     float distFromCenter = Mathf.Sqrt(wx * wx + relZ * relZ);
                     float farScale = Mathf.Lerp(0.78f, 1.32f, Smooth(5200f, 15500f, distFromCenter));
 
-                    // Match the exact playable world edge height at distOut = 0, eliminating any perimeter cliff or seam!
                     float edgeY = world != null
                         ? world.SampleBaseHeight(Mathf.Clamp(wx, WorldData.WorldMinX, WorldData.WorldMaxX),
                                                  Mathf.Clamp(wz, WorldData.WorldMinZ, WorldData.WorldMaxZ)) - 6f
@@ -124,53 +117,105 @@ namespace Backcountry
                     float farY = Mathf.Lerp(baseSkirt - 180f, baseSkirt + rawRelief, outerMask);
                     float y = Mathf.Lerp(edgeY, farY, innerMask);
 
-                    verts[idx] = new Vector3(wx, y, wz);
-                    // Distant valley flanks below 2,900 m get organic snow-dusted evergreen forest tint via uv.z!
+                    allVerts[idx] = new Vector3(wx, y, wz);
                     float distantForest = Smooth(-220f, -920f, y) * Smooth(0.15f, 0.55f, 1f - ridgeA) * 0.58f;
-                    uvs[idx] = new Vector4(wx * 0.005f, wz * 0.005f, distantForest, -1f);
+                    allUvs[idx] = new Vector4(wx * 0.005f, wz * 0.005f, distantForest, -1f);
 
                     float highRock = Smooth(0.62f, 0.94f, elev01 * 0.58f + ridgeA * 0.42f) * 0.28f;
                     float var = Mathf.Clamp01(0.45f + 0.45f * elev01);
-                    colors[idx] = new Color(0f, 0f, highRock, var);
+                    allColors[idx] = new Color(0f, 0f, highRock, var);
                     idx++;
                 }
             }
 
-            int tri = 0;
-            int stride = res + 1;
-            for (int j = 0; j < res; j++)
-            for (int i = 0; i < res; i++)
+            // Compute seamless continuous normals across chunk boundaries before slicing into 16 frustum-culled meshes
+            float stepW = span / res;
+            float inv2Step = 1f / (2f * stepW);
+            for (int j = 0; j <= res; j++)
             {
-                int a = j * stride + i;
-                int b = a + 1;
-                int c = a + stride;
-                int d = c + 1;
-                float wx = centerX + (i / (float)res - 0.5f) * span;
-                float wz = centerZ + (j / (float)res - 0.5f) * span;
-                // Cut clean interior hole inside the playable 8.2 x 8.2 km massif (leaving ~180 m overlap under rim!)
-                if (wx > WorldData.WorldMinX + 180f && wx < WorldData.WorldMaxX - 180f
-                    && wz > WorldData.WorldMinZ + 180f && wz < WorldData.WorldMaxZ - 180f)
-                    continue;
-
-                tris[tri++] = a; tris[tri++] = c; tris[tri++] = b;
-                tris[tri++] = b; tris[tri++] = c; tris[tri++] = d;
+                int jm = Mathf.Max(0, j - 1);
+                int jp = Mathf.Min(res, j + 1);
+                for (int i = 0; i <= res; i++)
+                {
+                    int im = Mathf.Max(0, i - 1);
+                    int ip = Mathf.Min(res, i + 1);
+                    float hL = allVerts[j * stride + im].y;
+                    float hR = allVerts[j * stride + ip].y;
+                    float hD = allVerts[jm * stride + i].y;
+                    float hU = allVerts[jp * stride + i].y;
+                    float nx = (hL - hR) * inv2Step;
+                    float nz = (hD - hU) * inv2Step;
+                    float invLen = 1f / Mathf.Sqrt(nx * nx + 1f + nz * nz);
+                    allNormals[j * stride + i] = new Vector3(nx * invLen, invLen, nz * invLen);
+                }
             }
-            if (tri < tris.Length) Array.Resize(ref tris, tri);
 
-            var mesh = new Mesh { name = "Range GrandTetonDEM", indexFormat = IndexFormat.UInt32 };
-            mesh.SetVertices(verts);
-            mesh.SetUVs(0, uvs);
-            mesh.SetColors(colors);
-            mesh.SetTriangles(tris, 0);
-            mesh.RecalculateNormals();
-            mesh.UploadMeshData(true);
+            int cStride = chunkQuads + 1;
+            int cVertCount = cStride * cStride;
+            var cVerts = new Vector3[cVertCount];
+            var cNorms = new Vector3[cVertCount];
+            var cUvs = new Vector4[cVertCount];
+            var cCols = new Color32[cVertCount];
+            var cTris = new int[chunkQuads * chunkQuads * 6];
 
-            var obj = new GameObject("Range GrandTetonDEM", typeof(MeshFilter), typeof(MeshRenderer));
-            obj.transform.SetParent(parent, false);
-            obj.GetComponent<MeshFilter>().sharedMesh = mesh;
-            var renderer = obj.GetComponent<MeshRenderer>();
-            renderer.sharedMaterial = material;
-            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            for (int cz = 0; cz < chunksPerSide; cz++)
+            for (int cx = 0; cx < chunksPerSide; cx++)
+            {
+                int i0 = cx * chunkQuads;
+                int j0 = cz * chunkQuads;
+
+                int tri = 0;
+                for (int lj = 0; lj < chunkQuads; lj++)
+                for (int li = 0; li < chunkQuads; li++)
+                {
+                    int gi = i0 + li;
+                    int gj = j0 + lj;
+                    float wx = centerX + (gi / (float)res - 0.5f) * span;
+                    float wz = centerZ + (gj / (float)res - 0.5f) * span;
+                    if (wx > WorldData.WorldMinX + 180f && wx < WorldData.WorldMaxX - 180f
+                        && wz > WorldData.WorldMinZ + 180f && wz < WorldData.WorldMaxZ - 180f)
+                        continue;
+
+                    int a = lj * cStride + li;
+                    int b = a + 1;
+                    int c = a + cStride;
+                    int d = c + 1;
+                    cTris[tri++] = a; cTris[tri++] = c; cTris[tri++] = b;
+                    cTris[tri++] = b; cTris[tri++] = c; cTris[tri++] = d;
+                }
+                if (tri == 0) continue;
+
+                for (int lj = 0; lj <= chunkQuads; lj++)
+                {
+                    int srcRow = (j0 + lj) * stride + i0;
+                    int dstRow = lj * cStride;
+                    for (int li = 0; li <= chunkQuads; li++)
+                    {
+                        cVerts[dstRow + li] = allVerts[srcRow + li];
+                        cNorms[dstRow + li] = allNormals[srcRow + li];
+                        cUvs[dstRow + li] = allUvs[srcRow + li];
+                        cCols[dstRow + li] = allColors[srcRow + li];
+                    }
+                }
+
+                var trisOut = new int[tri];
+                Array.Copy(cTris, trisOut, tri);
+
+                var mesh = new Mesh { name = $"Range GrandTetonDEM_{cx}_{cz}" };
+                mesh.SetVertices(cVerts);
+                mesh.SetNormals(cNorms);
+                mesh.SetUVs(0, cUvs);
+                mesh.SetColors(cCols);
+                mesh.SetTriangles(trisOut, 0, calculateBounds: true);
+                mesh.UploadMeshData(true);
+
+                var obj = new GameObject(mesh.name, typeof(MeshFilter), typeof(MeshRenderer));
+                obj.transform.SetParent(parent, false);
+                obj.GetComponent<MeshFilter>().sharedMesh = mesh;
+                var renderer = obj.GetComponent<MeshRenderer>();
+                renderer.sharedMaterial = material;
+                renderer.shadowCastingMode = ShadowCastingMode.Off;
+            }
         }
 
         static float Smooth(float e0, float e1, float x)

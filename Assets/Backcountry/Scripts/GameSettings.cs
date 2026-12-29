@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -10,11 +12,31 @@ namespace Backcountry
     public enum MotionBlurChoice { Off = 0, Low = 1, Medium = 2, High = 3 }
     public enum DisplayModeChoice { Windowed = 0, Borderless = 1, Fullscreen = 2 }
 
+    public readonly struct DisplayPacingInfo
+    {
+        public readonly int RequestedFps;
+        public readonly double DisplayRefreshHz;
+        public readonly double AttainableFps;
+        public readonly int VSyncCount;
+        public readonly int ApplicationTargetFps;
+        public readonly string CadenceLabel;
+
+        public DisplayPacingInfo(int req, double refreshHz, double attainable, int vSync, int appTarget, string label)
+        {
+            RequestedFps = req;
+            DisplayRefreshHz = refreshHz;
+            AttainableFps = attainable;
+            VSyncCount = vSync;
+            ApplicationTargetFps = appTarget;
+            CadenceLabel = label;
+        }
+    }
+
     /// <summary>
-    /// Persistent player-facing settings and session resume state for Backcountry.
-    /// Provides five genuinely differentiated presets (Performance, Balanced, High, Ultra, Adaptive),
-    /// Apple Silicon Metal frame-pacing controls, and real URP feature scaling (SSAO, shadow cascades,
-    /// shadow map resolution, tree shadow depth, render scale, atmosphere, and particles).
+    /// Persistent player-facing settings and session resume state for Backcountry (v0.8).
+    /// Provides six coherent presets (Performance, Balanced, High, Ultra, Adaptive, Custom),
+    /// display-refresh-aware Apple Silicon Metal VSync divisor resolution, real URP/shader feature
+    /// scaling, and non-blocking coalesced asynchronous atomic session saves.
     /// </summary>
     [Serializable]
     public sealed class GameSettings
@@ -37,8 +59,8 @@ namespace Backcountry
         public int displayMode = (int)DisplayModeChoice.Windowed;
         public int targetFrameRate = 60;
         public bool adaptiveGraphics = true;
-        public float renderScale = 0.92f;
-        public float shadowDistance = 195f;
+        public float renderScale = 0.96f;
+        public float shadowDistance = 200f;
         public int shadowCascades = 2;
         public int shadowResolution = 2048;
         public bool ssaoEnabled = true;
@@ -46,6 +68,7 @@ namespace Backcountry
         public float vegetationLodBias = 1.0f;
         public float atmosphericEffects = 0.92f;
         public float particleDensity = 0.90f;
+        public int shaderTier = 1; // 0 = Performance, 1 = Balanced/Adaptive, 2 = High/Ultra
         public int antiAliasing = (int)AntiAliasingChoice.FXAA;
         public int motionBlur = (int)MotionBlurChoice.Low;
 
@@ -78,9 +101,59 @@ namespace Backcountry
 
         static string FilePath => Path.Combine(Application.persistentDataPath, "BackcountrySettings.json");
         static readonly int AtmosIntensityId = Shader.PropertyToID("_BackcountryAtmosIntensity");
+        static readonly int ShaderTierId = Shader.PropertyToID("_BackcountryShaderTier");
         static readonly int ShadowFadeId = Shader.PropertyToID("_BackcountryShadowFade");
         static readonly int SparkleStrengthId = Shader.PropertyToID("_SparkleStrength");
         static readonly int ShadowFadeStartId = Shader.PropertyToID("_ShadowFadeStart");
+
+        static readonly object SaveLock = new();
+        static int asyncSaveInFlight;
+        static volatile string pendingJsonPayload;
+        static volatile string pendingFilePath;
+
+        [NonSerialized] public DisplayPacingInfo ActivePacing;
+
+        public static double QueryDisplayRefreshHz()
+        {
+            var ratio = Screen.currentResolution.refreshRateRatio;
+            double hz = ratio.denominator > 0 ? ratio.numerator / (double)ratio.denominator : 60.0;
+            if (double.IsNaN(hz) || double.IsInfinity(hz) || hz < 24.0 || hz > 360.0) hz = 60.0;
+            return hz;
+        }
+
+        /// <summary>
+        /// Pure, deterministic display-refresh-aware VSync divisor solver.
+        /// Guarantees 60 FPS on a 120 Hz ProMotion/external panel resolves to VSync divisor 2 (true 60 Hz)
+        /// instead of running uncapped at 120 Hz, and honestly reports panel refresh caps on 60 Hz displays.
+        /// </summary>
+        public static DisplayPacingInfo ResolveDisplayPacing(int requestedFps, double displayRefreshHz)
+        {
+            double hz = displayRefreshHz >= 24.0 && displayRefreshHz <= 360.0 ? displayRefreshHz : 60.0;
+            if (requestedFps <= 0)
+                return new DisplayPacingInfo(0, hz, 0.0, 0, -1, $"Uncapped ({hz:F0} Hz display)");
+
+            // If requested exceeds panel refresh, sync at panel max (VSync 1) and disclose actual rate.
+            if (requestedFps >= hz * 0.96)
+            {
+                string label = requestedFps > hz * 1.08
+                    ? $"{hz:F0} Hz panel cap (req {requestedFps})"
+                    : $"{hz:F0} Hz (VSync ÷1)";
+                return new DisplayPacingInfo(requestedFps, hz, hz, 1, -1, label);
+            }
+
+            // Try exact integer VSync divisor (1..4) within ±8% of requested target.
+            int divisor = Mathf.Clamp((int)Math.Round(hz / requestedFps), 1, 4);
+            double divided = hz / divisor;
+            if (Math.Abs(divided - requestedFps) <= requestedFps * 0.08)
+            {
+                return new DisplayPacingInfo(requestedFps, hz, divided, divisor, -1,
+                    $"{divided:F0} Hz (VSync ÷{divisor} on {hz:F0} Hz)");
+            }
+
+            // Non-integer display cadence (e.g. 144 Hz requesting 60 FPS): use software frame pacing.
+            return new DisplayPacingInfo(requestedFps, hz, requestedFps, 0, requestedFps,
+                $"Timed {requestedFps} FPS ({hz:F0} Hz display)");
+        }
 
         public static GameSettings Load(bool automated)
         {
@@ -112,10 +185,67 @@ namespace Backcountry
         {
             if (automated) return;
             ClampAll();
+            string path = FilePath;
+            string json = JsonUtility.ToJson(this, true);
+            WriteAtomic(path, json);
+        }
+
+        /// <summary>
+        /// Coalesced non-blocking background atomic save for periodic gameplay session checkpoints
+        /// (eliminates synchronous File.WriteAllText stalls from the 120 Hz FixedUpdate loop!).
+        /// </summary>
+        public void SaveAsync(bool automated = false)
+        {
+            if (automated) return;
+            ClampAll();
+            pendingFilePath = FilePath;
+            pendingJsonPayload = JsonUtility.ToJson(this, true);
+            if (Interlocked.CompareExchange(ref asyncSaveInFlight, 1, 0) != 0) return;
+
+            Task.Run(() =>
+            {
+                try
+                {
+                    while (true)
+                    {
+                        string p = pendingFilePath;
+                        string j = Interlocked.Exchange(ref pendingJsonPayload, null);
+                        if (j == null) break;
+                        WriteAtomic(p, j);
+                    }
+                }
+                finally
+                {
+                    Interlocked.Exchange(ref asyncSaveInFlight, 0);
+                    if (pendingJsonPayload != null && Interlocked.CompareExchange(ref asyncSaveInFlight, 1, 0) == 0)
+                    {
+                        Task.Run(() =>
+                        {
+                            try
+                            {
+                                string j2 = Interlocked.Exchange(ref pendingJsonPayload, null);
+                                if (j2 != null) WriteAtomic(pendingFilePath, j2);
+                            }
+                            finally { Interlocked.Exchange(ref asyncSaveInFlight, 0); }
+                        });
+                    }
+                }
+            });
+        }
+
+        static void WriteAtomic(string path, string json)
+        {
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(FilePath) ?? Application.persistentDataPath);
-                File.WriteAllText(FilePath, JsonUtility.ToJson(this, true));
+                lock (SaveLock)
+                {
+                    string dir = Path.GetDirectoryName(path);
+                    if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                    string tmp = path + ".tmp";
+                    File.WriteAllText(tmp, json);
+                    if (File.Exists(path)) File.Delete(path);
+                    File.Move(tmp, path);
+                }
             }
             catch (Exception e)
             {
@@ -125,7 +255,7 @@ namespace Backcountry
 
         public void ClampAll()
         {
-            preset = Mathf.Clamp(preset, 0, 4);
+            preset = Mathf.Clamp(preset, 0, (int)GraphicsPreset.Custom);
             resolutionIndex = Mathf.Clamp(resolutionIndex, 0, Resolutions.Length - 1);
             displayMode = Mathf.Clamp(displayMode, 0, 2);
             if (targetFrameRate != 0 && targetFrameRate != 30 && targetFrameRate != 60 && targetFrameRate != 120)
@@ -137,6 +267,7 @@ namespace Backcountry
             vegetationLodBias = Mathf.Clamp(vegetationLodBias, 0.55f, 1.40f);
             atmosphericEffects = Mathf.Clamp(atmosphericEffects, 0f, 1.25f);
             particleDensity = Mathf.Clamp(particleDensity, 0.25f, 1.25f);
+            shaderTier = Mathf.Clamp(shaderTier, 0, 2);
             antiAliasing = Mathf.Clamp(antiAliasing, 0, 3);
             motionBlur = Mathf.Clamp(motionBlur, 0, 3);
             baseFov = Mathf.Clamp(baseFov, 64f, 92f);
@@ -151,75 +282,86 @@ namespace Backcountry
         public void ApplyPreset(GraphicsPreset p)
         {
             preset = (int)p;
+            if (p == GraphicsPreset.Custom)
+            {
+                ClampAll();
+                return;
+            }
             switch (p)
             {
                 case GraphicsPreset.Performance:
+                    // Attractive crisp snow & lighting with lean single-cascade shadows, no SSAO, Tier-0 shader
                     adaptiveGraphics = false;
-                    renderScale = 0.78f;
-                    shadowDistance = 135f;
+                    renderScale = 0.85f;
+                    shadowDistance = 145f;
                     shadowCascades = 1;
                     shadowResolution = 1024;
                     ssaoEnabled = false;
                     lod1TreeShadows = false;
-                    vegetationLodBias = 0.76f;
-                    atmosphericEffects = 0.48f;
-                    particleDensity = 0.45f;
+                    vegetationLodBias = 0.82f;
+                    atmosphericEffects = 0.62f;
+                    particleDensity = 0.58f;
+                    shaderTier = 0;
                     antiAliasing = (int)AntiAliasingChoice.FXAA;
                     motionBlur = (int)MotionBlurChoice.Off;
                     break;
                 case GraphicsPreset.Balanced:
                     adaptiveGraphics = false;
-                    renderScale = 0.90f;
+                    renderScale = 0.92f;
                     shadowDistance = 185f;
                     shadowCascades = 2;
                     shadowResolution = 2048;
                     ssaoEnabled = true;
                     lod1TreeShadows = true;
                     vegetationLodBias = 0.94f;
-                    atmosphericEffects = 0.80f;
-                    particleDensity = 0.78f;
+                    atmosphericEffects = 0.84f;
+                    particleDensity = 0.80f;
+                    shaderTier = 1;
                     antiAliasing = (int)AntiAliasingChoice.FXAA;
                     motionBlur = (int)MotionBlurChoice.Low;
                     break;
                 case GraphicsPreset.Ultra:
                     adaptiveGraphics = false;
                     renderScale = 1.00f;
-                    shadowDistance = 280f;
+                    shadowDistance = 265f;
                     shadowCascades = 3;
                     shadowResolution = 4096;
                     ssaoEnabled = true;
                     lod1TreeShadows = true;
-                    vegetationLodBias = 1.28f;
-                    atmosphericEffects = 1.18f;
-                    particleDensity = 1.18f;
+                    vegetationLodBias = 1.22f;
+                    atmosphericEffects = 1.15f;
+                    particleDensity = 1.15f;
+                    shaderTier = 2;
                     antiAliasing = (int)AntiAliasingChoice.MSAA4x;
                     motionBlur = (int)MotionBlurChoice.Low;
                     break;
                 case GraphicsPreset.Adaptive:
                     adaptiveGraphics = true;
-                    renderScale = 0.95f;
-                    shadowDistance = 205f;
+                    renderScale = 0.96f;
+                    shadowDistance = 200f;
                     shadowCascades = 2;
                     shadowResolution = 2048;
                     ssaoEnabled = true;
                     lod1TreeShadows = true;
                     vegetationLodBias = 1.00f;
-                    atmosphericEffects = 0.95f;
-                    particleDensity = 0.92f;
+                    atmosphericEffects = 0.92f;
+                    particleDensity = 0.90f;
+                    shaderTier = 1;
                     antiAliasing = (int)AntiAliasingChoice.FXAA;
                     motionBlur = (int)MotionBlurChoice.Low;
                     break;
                 default: // High
                     adaptiveGraphics = false;
                     renderScale = 1.00f;
-                    shadowDistance = 225f;
+                    shadowDistance = 220f;
                     shadowCascades = 3;
                     shadowResolution = 2048;
                     ssaoEnabled = true;
                     lod1TreeShadows = true;
-                    vegetationLodBias = 1.05f;
+                    vegetationLodBias = 1.04f;
                     atmosphericEffects = 1.00f;
                     particleDensity = 1.00f;
+                    shaderTier = 2;
                     antiAliasing = (int)AntiAliasingChoice.MSAA4x;
                     motionBlur = (int)MotionBlurChoice.Low;
                     break;
@@ -233,37 +375,24 @@ namespace Backcountry
             _ => 0f
         };
 
-        public void ApplyFramePacing(bool automated)
+        public DisplayPacingInfo ApplyFramePacing(bool automated)
         {
-            if (automated) return;
-            // Synchronize cleanly with macOS CAMetalDisplayLink / VBlank instead of fighting it
-            // with vSyncCount = 0 + software timer!
-            if (targetFrameRate == 0)
+            double refreshHz = QueryDisplayRefreshHz();
+            ActivePacing = ResolveDisplayPacing(targetFrameRate, refreshHz);
+            if (!automated)
             {
-                QualitySettings.vSyncCount = 0;
-                Application.targetFrameRate = -1;
+                QualitySettings.vSyncCount = ActivePacing.VSyncCount;
+                Application.targetFrameRate = ActivePacing.ApplicationTargetFps;
             }
-            else if (targetFrameRate == 30)
-            {
-                QualitySettings.vSyncCount = 2;
-                Application.targetFrameRate = 30;
-            }
-            else if (targetFrameRate == 120)
-            {
-                QualitySettings.vSyncCount = 1;
-                Application.targetFrameRate = 120;
-            }
-            else // 60 FPS smooth VBlank-paced default
-            {
-                QualitySettings.vSyncCount = 1;
-                Application.targetFrameRate = -1;
-            }
+            return ActivePacing;
         }
 
         public void ApplyRuntimeOverrides(Camera cam, VisualsConfig visuals, Volume volume,
-            float effRenderScale, float effShadowDist, float effAtmos, bool effSsao)
+            float effRenderScale, float effShadowDist, float effAtmos, bool effSsao, int effShaderTier = -1)
         {
+            int tier = effShaderTier >= 0 ? effShaderTier : shaderTier;
             Shader.SetGlobalFloat(AtmosIntensityId, effAtmos);
+            Shader.SetGlobalFloat(ShaderTierId, tier);
             // Wide ~46% shadowDistance fade band into baked canopy shade eliminates any sudden bright-to-shaded line!
             float fadeStart = Mathf.Max(55f, effShadowDist * 0.50f);
             float fadeRange = Mathf.Max(48f, effShadowDist * 0.46f);
@@ -274,6 +403,7 @@ namespace Backcountry
             {
                 urp.renderScale = Mathf.Clamp(effRenderScale, 0.65f, 1.20f);
                 urp.shadowDistance = Mathf.Clamp(effShadowDist, 95f, 300f);
+                urp.upscalingFilter = effRenderScale < 0.99f ? UpscalingFilterSelection.Auto : UpscalingFilterSelection.Linear;
             }
 
             if (visuals != null)
@@ -282,7 +412,7 @@ namespace Backcountry
                     visuals.ssaoFeature.SetActive(effSsao);
                 if (visuals.snowTerrain != null)
                 {
-                    float sparkle = Mathf.Lerp(0.45f, 1.55f, Mathf.Clamp01(effAtmos));
+                    float sparkle = Mathf.Lerp(0.55f, 1.55f, Mathf.Clamp01(effAtmos));
                     visuals.snowTerrain.SetFloat(SparkleStrengthId, sparkle);
                     visuals.snowTerrain.SetFloat(ShadowFadeStartId, fadeStart);
                 }
@@ -296,10 +426,11 @@ namespace Backcountry
             }
         }
 
-        public void ApplyRuntime(Camera cam, VisualsConfig visuals, Volume volume, bool applyResolution = false)
+        public void ApplyRuntime(Camera cam, VisualsConfig visuals, Volume volume,
+            bool applyResolution = false, bool automated = false)
         {
             ClampAll();
-            ApplyFramePacing(automated: false);
+            ApplyFramePacing(automated);
 
             var urp = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
             var aa = (AntiAliasingChoice)antiAliasing;
@@ -336,7 +467,7 @@ namespace Backcountry
                 mb.clamp.Override(0.016f);
             }
 
-            ApplyRuntimeOverrides(cam, visuals, volume, renderScale, shadowDistance, atmosphericEffects, ssaoEnabled);
+            ApplyRuntimeOverrides(cam, visuals, volume, renderScale, shadowDistance, atmosphericEffects, ssaoEnabled, shaderTier);
 
             if (applyResolution && !Application.isEditor)
             {
@@ -360,6 +491,13 @@ namespace Backcountry
             return r.x > 0 ? $"{r.x} × {r.y}" : "Native";
         }
 
-        public string TargetFpsLabel() => targetFrameRate == 0 ? "Uncapped" : $"{targetFrameRate} FPS";
+        public string TargetFpsLabel()
+        {
+            if (targetFrameRate == 0) return "Uncapped";
+            if (ActivePacing.DisplayRefreshHz > 0 && ActivePacing.AttainableFps > 0
+                && Math.Abs(ActivePacing.AttainableFps - targetFrameRate) > 4.0)
+                return $"{targetFrameRate} ({ActivePacing.AttainableFps:F0} Hz cap)";
+            return $"{targetFrameRate} FPS";
+        }
     }
 }

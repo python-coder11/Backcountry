@@ -40,9 +40,21 @@ namespace Backcountry
             int pi = Array.IndexOf(args, "-backcountryPreset");
             if (pi >= 0 && pi + 1 < args.Length) int.TryParse(args[pi + 1], out benchPreset);
             benchUncapped = Array.IndexOf(args, "-backcountryUncapped") >= 0;
+            benchTargetFps = 60;
+            int ti = Array.IndexOf(args, "-backcountryTargetFps");
+            if (ti >= 0 && ti + 1 < args.Length) int.TryParse(args[ti + 1], out benchTargetFps);
+            saveBenchFrames = Array.IndexOf(args, "-backcountrySaveFrames") >= 0;
 
             if (Array.IndexOf(args, "-backcountryProfile") >= 0)
                 times = new double[1800];
+            else if (Array.IndexOf(args, "-backcountryPerfBench") >= 0)
+                perfBenchMode = true;
+            else if (Array.IndexOf(args, "-backcountryEndurance") >= 0)
+            {
+                enduranceMode = true;
+                int ei = Array.IndexOf(args, "-backcountryEndurance");
+                enduranceMinutes = (ei + 1 < args.Length && float.TryParse(args[ei + 1], out float m) && m > 0.25f) ? m : 30f;
+            }
             else if (Array.IndexOf(args, "-backcountryBench") >= 0)
                 benchMode = true;
             else
@@ -58,12 +70,19 @@ namespace Backcountry
         public bool ScenicMode { get; }
         public bool WorldQaMode => worldQaMode;
         public bool BenchMode => benchMode;
+        public bool PerfBenchMode => perfBenchMode;
+        public bool EnduranceMode => enduranceMode;
         readonly bool envQaMode;
         readonly bool lodQaMode;
         readonly bool worldQaMode;
         readonly bool benchMode;
+        readonly bool perfBenchMode;
+        readonly bool enduranceMode;
+        readonly float enduranceMinutes;
         readonly bool benchUncapped;
+        readonly bool saveBenchFrames;
         readonly int benchPreset;
+        readonly int benchTargetFps;
         readonly double[] times;
         double previousTime;
 
@@ -189,6 +208,318 @@ namespace Backcountry
             run.EnterFreeSki(sc.spawn);
             run.ApplyPerspective(sc.firstPerson);
             previousTime = Time.realtimeSinceStartupAsDouble;
+        }
+
+        // =========================================================================
+        // PERMANENT MATCHED FREE-EXPLORE PERFORMANCE BENCHMARK & 30-MIN ENDURANCE
+        // =========================================================================
+        sealed class PerfRouteSpec
+        {
+            public string name;
+            public int spawn;
+            public bool firstPerson;
+            public int targetTicks;
+            public int mode; // 0 = ridge spline follow, 1 = straight tuck, 2 = touring climb
+        }
+
+        static readonly PerfRouteSpec[] PerfRoutes = {
+            new() { name = "01_Ridge_HighSpeed_1st",   spawn = 0, firstPerson = true,  targetTicks = 3840, mode = 0 },
+            new() { name = "02_SpruceGlades_Forest",   spawn = 3, firstPerson = true,  targetTicks = 1680, mode = 1 },
+            new() { name = "03_GlacierCirque_Bowl",    spawn = 7, firstPerson = true,  targetTicks = 2160, mode = 1 },
+            new() { name = "04_BumpsAlley_Moguls",     spawn = 4, firstPerson = true,  targetTicks = 1680, mode = 1 },
+            new() { name = "05_Summit_To_Mid_Descent", spawn = 6, firstPerson = true,  targetTicks = 3000, mode = 0 },
+            new() { name = "06_Ridge_Chase_3rd",       spawn = 0, firstPerson = false, targetTicks = 1920, mode = 0 }
+        };
+
+        int perfRouteIdx = -1;
+        readonly System.Collections.Generic.List<double> perfIntervals = new(4096);
+        readonly System.Collections.Generic.List<double> perfTerrainMs = new(4096);
+        readonly System.Collections.Generic.List<double> perfCellMs = new(4096);
+        readonly System.Collections.Generic.List<double> perfForestMs = new(4096);
+        readonly System.Collections.Generic.List<double> perfPoseMs = new(4096);
+        readonly System.Collections.Generic.List<double> perfPhysMs = new(4096);
+        readonly System.Collections.Generic.List<double> perfActiveCpu = new(4096);
+        readonly System.Collections.Generic.List<double> perfGpu = new(4096);
+        int perfGcStart, perfTilesStart, perfCommitsInOver33, perfOver20, perfOver25, perfOver33, perfTotalFrames;
+        double perfDrawSum, perfTriSum, perfMemPeak, perfLod0Sum, perfLod1Sum, perfLod2Sum;
+        float perfScaleMin, perfScaleEnd;
+        bool perfShotSaved;
+        int perfSkipAfterShot;
+        StreamWriter perfSummaryCsv;
+
+        // Endurance mode state
+        double enduranceStartTime, enduranceMinuteStart;
+        int enduranceMinuteIdx, enduranceRouteLoop;
+
+        void InitPerfBenchmarkPipeline()
+        {
+            if (benchPreset >= 0 && run.Quality != null)
+            {
+                run.Settings.targetFrameRate = benchUncapped ? 0 : benchTargetFps;
+                run.Quality.Apply((GraphicsPreset)Mathf.Clamp(benchPreset, 0, 5), automated: false, allowAdaptive: true, monitor: run.Perf);
+            }
+            if (benchUncapped)
+            {
+                QualitySettings.vSyncCount = 0;
+                Application.targetFrameRate = -1;
+            }
+            else
+            {
+                run.Settings.targetFrameRate = benchTargetFps;
+                run.Settings.ApplyFramePacing(automated: false);
+            }
+
+            var p = run.Settings.ActivePacing;
+            Debug.Log($"PERFBENCH INIT | preset={run.Quality?.Preset} res={Screen.width}x{Screen.height} pacing={p.CadenceLabel} vsync={QualitySettings.vSyncCount} rs={run.Quality?.EffectiveRenderScale:F2} ssao={(run.Quality?.EffectiveSsao == true ? 1 : 0)} tier={run.Quality?.EffectiveShaderTier}");
+
+            string csvName = enduranceMode
+                ? $"endurance_preset{benchPreset}.csv"
+                : $"perfbench_preset{benchPreset}_{(benchUncapped ? "uncapped" : $"cap{benchTargetFps}")}.csv";
+            perfSummaryCsv = new StreamWriter(Path.Combine(Folder, csvName));
+            if (enduranceMode)
+                perfSummaryCsv.WriteLine("minute,route,frames,fps,low1,p50,p95,p99,max,gt20,gt33,active_cpu_p95,gpu_avg,terr_max,cell_max,forest_p95,mem_mb,gc_gen0,rs,ssao,adapt_lvl");
+            else
+                perfSummaryCsv.WriteLine("route,preset,res,vsync,frames,fps,low1,p50,p95,p99,max,gt20,gt25,gt33,commits_in_gt33,tiles_built,active_cpu_p95,gpu_avg,terr_p95,terr_max,cell_max,forest_p95,pose_p95,phys_p99,draws,trisM,lod0,lod1,lod2,mem_peak_mb,gc_gen0,scale_min,scale_end,ssao_end,end_x,end_z,end_speed");
+        }
+
+        static SkiInput DrivePerfRoute(PerfRouteSpec spec, SkiMotor m)
+        {
+            var inp = new SkiInput { Tuck = 1f };
+            if (spec.mode == 0)
+            {
+                float target = TerrainBlueprint.MainTrailX(m.Position.z + 40f);
+                float heading = Mathf.Atan2(target - m.Position.x, 55f) * Mathf.Rad2Deg;
+                inp.Turn = Mathf.Clamp(Mathf.DeltaAngle(m.Heading, heading) / 20f, -0.85f, 0.85f);
+            }
+            return inp;
+        }
+
+        void StartPerfRoute(int index)
+        {
+            perfRouteIdx = index;
+            var spec = PerfRoutes[index];
+            perfIntervals.Clear();
+            perfTerrainMs.Clear();
+            perfCellMs.Clear();
+            perfForestMs.Clear();
+            perfPoseMs.Clear();
+            perfPhysMs.Clear();
+            perfActiveCpu.Clear();
+            perfGpu.Clear();
+            perfOver20 = perfOver25 = perfOver33 = perfCommitsInOver33 = perfTotalFrames = 0;
+            perfDrawSum = perfTriSum = perfMemPeak = perfLod0Sum = perfLod1Sum = perfLod2Sum = 0;
+            perfScaleMin = 2f;
+            perfScaleEnd = 1f;
+            perfShotSaved = false;
+            perfSkipAfterShot = 0;
+
+            run.StartScriptedFreeSki(spec.spawn, spec.firstPerson, m => DrivePerfRoute(spec, m));
+            perfGcStart = GC.CollectionCount(0);
+            perfTilesStart = run.StreamingStats.builtTotal;
+            previousTime = Time.realtimeSinceStartupAsDouble;
+        }
+
+        static double Pct(System.Collections.Generic.List<double> list, double p)
+        {
+            if (list.Count == 0) return 0.0;
+            list.Sort();
+            int idx = Mathf.Clamp((int)Math.Floor(p * (list.Count - 1)), 0, list.Count - 1);
+            return list[idx];
+        }
+
+        void RecordPerfFrameSample(double dtMs)
+        {
+            var snap = run.Perf.Latest;
+            var fs = run.ForestStats;
+            var ss = run.StreamingStats;
+
+            perfIntervals.Add(dtMs);
+            perfTerrainMs.Add(snap.terrainStreamMs);
+            perfCellMs.Add(snap.cellStreamMs);
+            perfForestMs.Add(snap.forestRenderMs);
+            perfPoseMs.Add(snap.poseCamMs);
+            perfPhysMs.Add(snap.physicsMs);
+            perfActiveCpu.Add(snap.activeCpuMs);
+            perfGpu.Add(snap.gpuFrameMs);
+
+            if (dtMs > 20.0) perfOver20++;
+            if (dtMs > 25.0) perfOver25++;
+            if (dtMs > 33.33)
+            {
+                perfOver33++;
+                if (ss.commits > 0) perfCommitsInOver33++;
+            }
+            perfDrawSum += snap.drawCalls;
+            perfTriSum += snap.triangles;
+            if (snap.totalUsedMemoryMb > perfMemPeak) perfMemPeak = snap.totalUsedMemoryMb;
+            perfLod0Sum += fs.lod0;
+            perfLod1Sum += fs.lod1;
+            perfLod2Sum += fs.lod2;
+            float rs = run.Quality != null ? run.Quality.EffectiveRenderScale : 1f;
+            if (rs < perfScaleMin) perfScaleMin = rs;
+            perfScaleEnd = rs;
+            perfTotalFrames++;
+        }
+
+        void PerfBenchLateTick()
+        {
+            if (perfRouteIdx < 0)
+            {
+                InitPerfBenchmarkPipeline();
+                StartPerfRoute(0);
+                return;
+            }
+
+            var spec = PerfRoutes[perfRouteIdx];
+            double now = Time.realtimeSinceStartupAsDouble;
+            double dtMs = (now - previousTime) * 1000.0;
+            previousTime = now;
+
+            // Skip initial 120 physics ticks (1.0 s settle) just like PRODUCTION_QUALITY_PLAN.md!
+            if (run.TotalFixedSteps >= 120)
+            {
+                if (perfSkipAfterShot > 0)
+                {
+                    perfSkipAfterShot--;
+                }
+                else
+                {
+                    RecordPerfFrameSample(dtMs);
+                    if (saveBenchFrames && !perfShotSaved && run.TotalFixedSteps >= Math.Min(1800, spec.targetTicks / 2))
+                    {
+                        perfShotSaved = true;
+                        perfSkipAfterShot = 4; // exclude PNG readback/disk I/O stall from benchmark frame times!
+                        ScreenCapture.CaptureScreenshot(Path.Combine(Folder, $"perf-{run.Quality?.Preset}-{spec.name}.png"));
+                    }
+                }
+            }
+
+            if (run.TotalFixedSteps < spec.targetTicks && run.State == SkiRun.Phase.Skiing) return;
+
+            int n = Math.Max(1, perfIntervals.Count);
+            double sum = 0;
+            for (int i = 0; i < perfIntervals.Count; i++) sum += perfIntervals[i];
+            perfIntervals.Sort();
+            int lowN = Mathf.Max(1, Mathf.CeilToInt(n * 0.01f));
+            double lowSum = 0;
+            for (int i = n - lowN; i < n; i++) lowSum += perfIntervals[i];
+
+            double avgFps = (n * 1000.0) / Math.Max(0.1, sum);
+            double low1 = (lowN * 1000.0) / Math.Max(0.1, lowSum);
+            double p50 = perfIntervals[n / 2];
+            double p95 = perfIntervals[Mathf.Clamp((int)(n * 0.95f), 0, n - 1)];
+            double p99 = perfIntervals[Mathf.Clamp((int)(n * 0.99f), 0, n - 1)];
+            double maxMs = perfIntervals[n - 1];
+
+            double cpuP95 = Pct(perfActiveCpu, 0.95);
+            double gpuSum = 0; for (int i = 0; i < perfGpu.Count; i++) gpuSum += perfGpu[i];
+            double gpuAvg = gpuSum / Math.Max(1, perfGpu.Count);
+            double terrP95 = Pct(perfTerrainMs, 0.95);
+            double terrMax = perfTerrainMs.Count > 0 ? perfTerrainMs[perfTerrainMs.Count - 1] : 0;
+            double cellMax = Pct(perfCellMs, 1.0);
+            double forestP95 = Pct(perfForestMs, 0.95);
+            double poseP95 = Pct(perfPoseMs, 0.95);
+            double physP99 = Pct(perfPhysMs, 0.99);
+            int gcDelta = GC.CollectionCount(0) - perfGcStart;
+            int tilesBuilt = run.StreamingStats.builtTotal - perfTilesStart;
+            var pos = run.Motor.Position;
+
+            Debug.Log($"PERFBENCH {spec.name,-24} | {run.Quality?.Preset,-11} {Screen.width}x{Screen.height} vs={QualitySettings.vSyncCount} | " +
+                      $"fps={avgFps:F1} low1={low1:F1} | p50={p50:F2} p95={p95:F2} p99={p99:F2} max={maxMs:F2} ms | " +
+                      $"cpu95={cpuP95:F2} gpu={gpuAvg:F1} terr95/max={terrP95:F2}/{terrMax:F2} cellMax={cellMax:F2} frst95={forestP95:F2} pose95={poseP95:F2} phys99={physP99:F3} ms | " +
+                      $"draws={perfDrawSum / n:F0} tris={perfTriSum / (n * 1e6):F2}M mem={perfMemPeak:F0}MB gc0={gcDelta} | " +
+                      $"rs={perfScaleMin:F2}->{perfScaleEnd:F2} ao={(run.Quality?.EffectiveSsao == true ? 1 : 0)} | >20={perfOver20} >25={perfOver25} >33={perfOver33}(c={perfCommitsInOver33}) tiles={tilesBuilt} | end=({pos.x:F1},{pos.z:F1}) v={run.Motor.Speed:F1}");
+
+            perfSummaryCsv?.WriteLine($"{spec.name},{run.Quality?.Preset},{Screen.width}x{Screen.height},{QualitySettings.vSyncCount},{n},{avgFps:F2},{low1:F2},{p50:F2},{p95:F2},{p99:F2},{maxMs:F2},{perfOver20},{perfOver25},{perfOver33},{perfCommitsInOver33},{tilesBuilt},{cpuP95:F2},{gpuAvg:F2},{terrP95:F2},{terrMax:F2},{cellMax:F2},{forestP95:F2},{poseP95:F2},{physP99:F3},{perfDrawSum / n:F1},{perfTriSum / (n * 1e6):F3},{perfLod0Sum / n:F1},{perfLod1Sum / n:F1},{perfLod2Sum / n:F1},{perfMemPeak:F1},{gcDelta},{perfScaleMin:F2},{perfScaleEnd:F2},{(run.Quality?.EffectiveSsao == true ? 1 : 0)},{pos.x:F2},{pos.z:F2},{run.Motor.Speed:F2}");
+            perfSummaryCsv?.Flush();
+
+            if (perfRouteIdx + 1 < PerfRoutes.Length)
+                StartPerfRoute(perfRouteIdx + 1);
+            else
+            {
+                perfSummaryCsv?.Dispose();
+                perfSummaryCsv = null;
+                Debug.Log("PERFBENCH COMPLETE");
+                Application.Quit(0);
+            }
+        }
+
+        void EnduranceLateTick()
+        {
+            double now = Time.realtimeSinceStartupAsDouble;
+            if (perfRouteIdx < 0)
+            {
+                InitPerfBenchmarkPipeline();
+                enduranceStartTime = enduranceMinuteStart = now;
+                enduranceMinuteIdx = 0;
+                enduranceRouteLoop = 0;
+                StartPerfRoute(0);
+                return;
+            }
+
+            double dtMs = (now - previousTime) * 1000.0;
+            previousTime = now;
+            if (run.TotalFixedSteps >= 120) RecordPerfFrameSample(dtMs);
+
+            // Switch to next alternating route (woods, bowl, moguls, summit, ridge, touring) smoothly!
+            var spec = PerfRoutes[perfRouteIdx];
+            if (run.TotalFixedSteps >= spec.targetTicks || run.State != SkiRun.Phase.Skiing)
+            {
+                enduranceRouteLoop = (enduranceRouteLoop + 1) % PerfRoutes.Length;
+                var nextSpec = PerfRoutes[enduranceRouteLoop];
+                perfRouteIdx = enduranceRouteLoop;
+                run.StartScriptedFreeSki(nextSpec.spawn, nextSpec.firstPerson, m => DrivePerfRoute(nextSpec, m));
+                previousTime = Time.realtimeSinceStartupAsDouble;
+            }
+
+            // Flush one full minute summary every 60 seconds!
+            if (now - enduranceMinuteStart >= 60.0)
+            {
+                enduranceMinuteIdx++;
+                int n = Math.Max(1, perfIntervals.Count);
+                double sum = 0; for (int i = 0; i < perfIntervals.Count; i++) sum += perfIntervals[i];
+                perfIntervals.Sort();
+                int lowN = Mathf.Max(1, Mathf.CeilToInt(n * 0.01f));
+                double lowSum = 0; for (int i = n - lowN; i < n; i++) lowSum += perfIntervals[i];
+                double avgFps = (n * 1000.0) / Math.Max(0.1, sum);
+                double low1 = (lowN * 1000.0) / Math.Max(0.1, lowSum);
+                double p50 = perfIntervals[n / 2];
+                double p95 = perfIntervals[Mathf.Clamp((int)(n * 0.95f), 0, n - 1)];
+                double p99 = perfIntervals[Mathf.Clamp((int)(n * 0.99f), 0, n - 1)];
+                double maxMs = perfIntervals[n - 1];
+                double cpuP95 = Pct(perfActiveCpu, 0.95);
+                double gpuSum = 0; for (int i = 0; i < perfGpu.Count; i++) gpuSum += perfGpu[i];
+                double gpuAvg = gpuSum / Math.Max(1, perfGpu.Count);
+                double terrMax = Pct(perfTerrainMs, 1.0);
+                double cellMax = Pct(perfCellMs, 1.0);
+                double frstP95 = Pct(perfForestMs, 0.95);
+                int gcDelta = GC.CollectionCount(0) - perfGcStart;
+
+                Debug.Log($"ENDURANCE min={enduranceMinuteIdx:D2} | route={spec.name} | fps={avgFps:F1} low1={low1:F1} p50={p50:F2} p95={p95:F2} p99={p99:F2} max={maxMs:F2} ms | >20={perfOver20} >33={perfOver33} | cpu95={cpuP95:F2} gpu={gpuAvg:F1} terrMax={terrMax:F2} cellMax={cellMax:F2} frst95={frstP95:F2} | mem={perfMemPeak:F0}MB gc0={gcDelta} rs={run.Quality?.EffectiveRenderScale:F2} ao={(run.Quality?.EffectiveSsao == true ? 1 : 0)} lv={run.Quality?.Adaptive.AdaptationLevel}");
+                perfSummaryCsv?.WriteLine($"{enduranceMinuteIdx},{spec.name},{n},{avgFps:F2},{low1:F2},{p50:F2},{p95:F2},{p99:F2},{maxMs:F2},{perfOver20},{perfOver33},{cpuP95:F2},{gpuAvg:F2},{terrMax:F2},{cellMax:F2},{frstP95:F2},{perfMemPeak:F1},{gcDelta},{run.Quality?.EffectiveRenderScale:F2},{(run.Quality?.EffectiveSsao == true ? 1 : 0)},{run.Quality?.Adaptive.AdaptationLevel}");
+                perfSummaryCsv?.Flush();
+
+                // Reset minute window
+                perfIntervals.Clear(); perfTerrainMs.Clear(); perfCellMs.Clear(); perfForestMs.Clear();
+                perfPoseMs.Clear(); perfPhysMs.Clear(); perfActiveCpu.Clear(); perfGpu.Clear();
+                perfOver20 = perfOver25 = perfOver33 = perfCommitsInOver33 = 0;
+                perfGcStart = GC.CollectionCount(0);
+                enduranceMinuteStart = now;
+            }
+
+            if (now - enduranceStartTime >= enduranceMinutes * 60.0)
+            {
+                perfSummaryCsv?.Dispose();
+                perfSummaryCsv = null;
+                Debug.Log($"ENDURANCE COMPLETE ({enduranceMinutes:F1} min)");
+                Application.Quit(0);
+            }
+        }
+
+        public void LateTick()
+        {
+            if (perfBenchMode) PerfBenchLateTick();
+            else if (enduranceMode) EnduranceLateTick();
         }
 
         void WorldQaTour()
@@ -696,6 +1027,10 @@ namespace Backcountry
             if (benchMode)
             {
                 BenchTour();
+                return;
+            }
+            if (perfBenchMode || enduranceMode)
+            {
                 return;
             }
             if (ScenicMode)

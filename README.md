@@ -52,18 +52,19 @@ For Play Mode, add the repository root in Unity Hub, open [JuniperRidge.unity](A
 | T | X | Switch between Juniper Massif and the Physics Lab course |
 | [ / ] | D-pad left / right | Cycle the nine Physics Lab starts |
 | F2 | D-pad down | Toggle the Physics Lab panel |
-| F3 | D-pad up | Toggle Developer Diagnostics (`FPS`, 1% low, frame-time graph, CPU/GPU ms, draws/tris, LOD counts, physics telemetry) |
-| F4 | — | Start or stop 120 Hz telemetry recording |
-| F5 | — | Cycle graphics quality preset (`Performance` / `Balanced` / `High` / `Ultra` / `Adaptive`) |
+| F3 | D-pad up | Toggle Developer Diagnostics (`FPS`, 1% low, active CPU/Wait/GPU ms, cadence, frame-time graph, per-subsystem ms, streaming queue/pool, draws/tris, LOD counts, adaptive log) |
+| F4 | — | Start or stop 120 Hz physics telemetry recording |
+| F5 | — | Cycle graphics quality preset (`Performance` / `Balanced` / `High` / `Ultra` / `Adaptive` / `Custom`) |
+| F7 | — | Toggle live frame-by-frame CSV performance trace (`Captures/PerfTrace-*.csv`) |
 | ⌘ Q | — | Quit the Mac player |
 
 The gamepad stick and triggers are analog. The speed display reads km/h. Losing focus pauses the run. Edit [Controls.inputactions](Assets/Backcountry/Settings/Controls.inputactions) in Unity to rebind gameplay actions.
 
 ## 4K & Adaptive Graphics on Mac
 
-In **Settings → Graphics**, **Adaptive** is the recommended default on Apple Silicon (targeting a smooth 60 FPS with automatic GPU/CPU bottleneck detection, smart Retina/4K initial render-scale protection, hysteresis, and gradual quality recovery). Static presets (**Performance**, **Balanced**, **High**, **Ultra**) scale URP render scale, shadow cascades/resolution, SSAO, MSAA, tree shadow casting, atmosphere octaves, and vegetation LOD bias.
+In **Settings → Graphics**, **Adaptive** is the recommended default on Apple Silicon (targeting a smooth 60 FPS with display-refresh-aware VSync divisor resolution — e.g. `VSync ÷2` for true `60 Hz` on `120 Hz` ProMotion/external displays — validated active CPU/GPU/Streaming bottleneck classification, reversible quality step stack, VSync-compatible headroom recovery, observed-effect guard, and smart 4K initial render-scale protection). Five static presets (**Performance**, **Balanced**, **High**, **Ultra**, and **Custom**) scale internal render scale, shader detail tier, shadow cascades/resolution/distance, SSAO, MSAA, tree shadow casting, atmosphere octaves, and vegetation LOD bias. Editing an individual graphics option automatically switches to **Custom**.
 
-At higher resolutions, use **F3** to watch frame timing while skiing in dense trees. The simulation runs at 120 Hz independently of the graphics preset.
+At any resolution, use **F3** for live Developer Diagnostics and **F7** to record frame-by-frame CSV traces. Authoritative skiing physics always run deterministically at 120 Hz independently of graphics preset or frame rate.
 
 ## Free ski movement
 
@@ -83,9 +84,11 @@ Press **T** to enter the test area, **]** to select Moderate, and **F2** to open
 
 Close the project in the editor before using batch mode. With a logged-in graphical Mac session:
 
-- `Tools/unity.sh verify` runs all 34 Edit Mode and 8 Play Mode tests, builds the strict arm64 Mac player, plays the 10-frame scripted smoke run + Physics Lab trace check, and assembles [Captures/review.jpg](Captures/review.jpg).
+- `Tools/unity.sh verify` runs all 38 Edit Mode and 8 Play Mode tests, builds the strict arm64 Mac player, plays the 10-frame scripted smoke run + Physics Lab trace check, and assembles [Captures/review.jpg](Captures/review.jpg).
+- `Tools/unity.sh perfbench <w> <h> <preset> [-backcountryUncapped] [-backcountrySaveFrames]` runs the permanent 6-route matched FreeExplore standalone Metal benchmark (ridge high-speed, Spruce Glades, Glacier Cirque bowl, Bumps Alley moguls, summit descent, ridge chase) with per-subsystem CPU/GPU/streaming/GC/draw/triangle CSV summaries under `Captures/PerfBench/`.
+- `Tools/unity.sh endurance <minutes> <w> <h> <preset>` runs a continuous multi-route sustained endurance benchmark (e.g., 30 minutes) logging per-minute pacing, active CPU/GPU ms, streaming ceilings, memory, GC, and Adaptive stability to `Captures/Endurance/`.
 - `Tools/unity.sh worldqa` runs a 20-frame tour of the trail map, peaks, bowls, junctions, terrain park, glades, base areas, lift corridor, aerial overview and both back valleys.
-- `Tools/unity.sh bench <w> <h> <preset> [-backcountryUncapped]` runs a repeatable 6-scenario standalone Metal benchmark across groomed high-speed, dense Spruce Glades, Timberline Cut, rocky West Bowl, Bumps Alley moguls, and sustained descent, reporting avg FPS, 1% low, p50/p95/p99/max ms, CPU/GPU/render-thread/physics ms, draw calls, triangles, memory, GC, and active forest LOD counts.
+- `Tools/unity.sh bench <w> <h> <preset> [-backcountryUncapped]` runs the legacy 6-scenario standalone Metal benchmark across groomed high-speed, dense Spruce Glades, Timberline Cut, rocky West Bowl, Bumps Alley moguls, and sustained descent.
 - `Tools/unity.sh lodqa <dir>` captures a 6-distance telephoto approach sequence (`215 m → 18 m`) targeting the same conifer to verify zero-pop LOD silhouette, branch, and snow consistency across `LOD2 → LOD1 → LOD0`.
 - `Tools/unity.sh envqa` runs an automated 11-frame Environmental Test Area visual QA capture comparing conifer snow architectures side-by-side, sunlit, backlit and underside canopy inspection, and front/180°-rear/oblique-side 360° watertight rock gallery shots.
 - `Tools/unity.sh scenic` runs an automated 18-frame visual QA tour covering the Main Menu, Mountain Selection topographic map, Settings, First-Person Summit/Carve/Look-Down/Glades, Pause Menu, West Cirque Bowl, Timberline Cut, Ski Touring, On-Foot Bootpacking, and a HUD-free skier sequence through a carve, jump, landing, and orbit.

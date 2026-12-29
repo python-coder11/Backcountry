@@ -515,9 +515,9 @@ namespace Backcountry
             float rowPitch = settingsTab == 0 ? 41f : 48f;
             float rowH = settingsTab == 0 ? 35f : 40f;
             int row = 0;
-            bool changed = false, resChanged = false;
+            bool graphicsChanged = false, resChanged = false, otherChanged = false, customTweak = false;
 
-            void CycleRow(string name, string valueText, System.Action<int> step)
+            void CycleRow(string name, string valueText, System.Action<int> step, bool isGraphics = false, bool marksCustom = false)
             {
                 float y = ry + row++ * rowPitch;
                 Box(rx, y, rw, rowH, new Color(0.05f, 0.09f, 0.14f, 0.62f));
@@ -530,11 +530,11 @@ namespace Backcountry
                 Text(prevR.x, prevR.y, prevR.width, prevR.height, "<", 14, Ice, TextAnchor.MiddleCenter);
                 Text(nextR.x, nextR.y, nextR.width, nextR.height, ">", 14, Ice, TextAnchor.MiddleCenter);
                 Text(rx + rw - 208, y, 160, rowH, valueText, 13, Ice, TextAnchor.MiddleCenter);
-                if (phv && click) { step(-1); changed = true; }
-                if (nhv && click) { step(1); changed = true; }
+                if (phv && click) { step(-1); if (isGraphics) graphicsChanged = true; else otherChanged = true; if (marksCustom) customTweak = true; }
+                if (nhv && click) { step(1); if (isGraphics) graphicsChanged = true; else otherChanged = true; if (marksCustom) customTweak = true; }
             }
 
-            void SliderRow(int id, string name, ref float val, float min, float max, string fmt, float mult = 1f, string suffix = "")
+            void SliderRow(int id, string name, ref float val, float min, float max, string fmt, float mult = 1f, string suffix = "", bool isGraphics = false, bool marksCustom = false)
             {
                 float y = ry + row++ * rowPitch;
                 Box(rx, y, rw, rowH, new Color(0.05f, 0.09f, 0.14f, 0.62f));
@@ -545,7 +545,12 @@ namespace Backcountry
                 if (draggingSlider == id)
                 {
                     float nv = Mathf.Lerp(min, max, Mathf.Clamp01((pointer.x - trackX) / trackW));
-                    if (!Mathf.Approximately(nv, val)) { val = nv; changed = true; }
+                    if (!Mathf.Approximately(nv, val))
+                    {
+                        val = nv;
+                        if (isGraphics) graphicsChanged = true; else otherChanged = true;
+                        if (marksCustom) customTweak = true;
+                    }
                 }
                 float fill = trackW * Mathf.InverseLerp(min, max, val);
                 Box(trackX, y + rowH * 0.5f - 2f, trackW, 4, new Color(0.20f, 0.30f, 0.40f));
@@ -556,22 +561,23 @@ namespace Backcountry
 
             if (settingsTab == 0) // GRAPHICS
             {
-                CycleRow("Display Mode", ((DisplayModeChoice)s.displayMode).ToString(), d => { s.displayMode = (s.displayMode + d + 3) % 3; resChanged = true; });
-                CycleRow($"Resolution  ·  {Screen.width} × {Screen.height}", s.ResolutionLabel(), d => { s.resolutionIndex = (s.resolutionIndex + d + GameSettings.Resolutions.Length) % GameSettings.Resolutions.Length; resChanged = true; });
-                CycleRow("Quality Preset", ((GraphicsPreset)s.preset).ToString(), d => { s.ApplyPreset((GraphicsPreset)((s.preset + d + 5) % 5)); });
-                CycleRow("Target Frame Rate", s.TargetFpsLabel(), d => {
+                CycleRow("Display Mode", ((DisplayModeChoice)s.displayMode).ToString(), d => { s.displayMode = (s.displayMode + d + 3) % 3; resChanged = true; }, isGraphics: true);
+                CycleRow($"Resolution  ·  {Screen.width} × {Screen.height}", s.ResolutionLabel(), d => { s.resolutionIndex = (s.resolutionIndex + d + GameSettings.Resolutions.Length) % GameSettings.Resolutions.Length; resChanged = true; }, isGraphics: true);
+                CycleRow("Quality Preset", ((GraphicsPreset)s.preset).ToString(), d => { s.ApplyPreset((GraphicsPreset)((s.preset + d + 6) % 6)); }, isGraphics: true);
+                string paceSub = !string.IsNullOrEmpty(s.ActivePacing.CadenceLabel) ? $"  ·  {s.ActivePacing.CadenceLabel}" : "";
+                CycleRow($"Target Frame Rate{paceSub}", s.TargetFpsLabel(), d => {
                     int idx = System.Array.IndexOf(GameSettings.TargetFrameRates, s.targetFrameRate);
                     if (idx < 0) idx = 1;
                     s.targetFrameRate = GameSettings.TargetFrameRates[(idx + d + GameSettings.TargetFrameRates.Length) % GameSettings.TargetFrameRates.Length];
-                });
-                CycleRow("Adaptive Graphics", s.adaptiveGraphics ? "On" : "Off", _ => { s.adaptiveGraphics = !s.adaptiveGraphics; });
-                SliderRow(1, "Render Scale", ref s.renderScale, 0.65f, 1.20f, "F0", 100f, "%");
-                SliderRow(2, "Shadow Distance", ref s.shadowDistance, 95f, 280f, "F0", 1f, " m");
-                SliderRow(3, "Vegetation Distance", ref s.vegetationLodBias, 0.55f, 1.35f, "F0", 100f, "%");
-                SliderRow(4, "Atmospheric Effects", ref s.atmosphericEffects, 0f, 1.25f, "F0", 100f, "%");
-                CycleRow("Ambient Occlusion (SSAO)", s.ssaoEnabled ? "On" : "Off", _ => { s.ssaoEnabled = !s.ssaoEnabled; });
-                CycleRow("Anti-Aliasing", ((AntiAliasingChoice)s.antiAliasing).ToString(), d => { s.antiAliasing = (s.antiAliasing + d + 4) % 4; });
-                CycleRow("Motion Blur", ((MotionBlurChoice)s.motionBlur).ToString(), d => { s.motionBlur = (s.motionBlur + d + 4) % 4; });
+                }, isGraphics: true);
+                CycleRow("Adaptive Graphics", s.adaptiveGraphics ? "On" : "Off", _ => { s.adaptiveGraphics = !s.adaptiveGraphics; }, isGraphics: true, marksCustom: true);
+                SliderRow(1, "Render Scale", ref s.renderScale, 0.65f, 1.20f, "F0", 100f, "%", isGraphics: true, marksCustom: true);
+                SliderRow(2, "Shadow Distance", ref s.shadowDistance, 95f, 280f, "F0", 1f, " m", isGraphics: true, marksCustom: true);
+                SliderRow(3, "Vegetation Distance", ref s.vegetationLodBias, 0.55f, 1.35f, "F0", 100f, "%", isGraphics: true, marksCustom: true);
+                SliderRow(4, "Atmospheric Effects", ref s.atmosphericEffects, 0f, 1.25f, "F0", 100f, "%", isGraphics: true, marksCustom: true);
+                CycleRow("Ambient Occlusion (SSAO)", s.ssaoEnabled ? "On" : "Off", _ => { s.ssaoEnabled = !s.ssaoEnabled; }, isGraphics: true, marksCustom: true);
+                CycleRow("Anti-Aliasing", ((AntiAliasingChoice)s.antiAliasing).ToString(), d => { s.antiAliasing = (s.antiAliasing + d + 4) % 4; }, isGraphics: true, marksCustom: true);
+                CycleRow("Motion Blur", ((MotionBlurChoice)s.motionBlur).ToString(), d => { s.motionBlur = (s.motionBlur + d + 4) % 4; }, isGraphics: true, marksCustom: true);
             }
             else if (settingsTab == 1) // CAMERA
             {
@@ -614,7 +620,7 @@ namespace Backcountry
                     "B / B   Tour     E / L3   Bootpack",
                     "C / R3              Switch First-Person / Third-Person",
                     "H / Esc             Hide HUD  /  Pause Menu",
-                    "1–6 / R / F2 / F3   Spawns / Respawn / Lab / Diagnostics"
+                    "1–9, 0 / R / F2 / F3 / F7  Drops / Reset / Lab / Perf / CSV"
                 };
                 for (int i = 0; i < rightLines.Length; i++)
                 {
@@ -623,10 +629,16 @@ namespace Backcountry
                 }
             }
 
-            if (changed)
+            // Decoupled settings apply: editing Camera/Audio/Controls NEVER resets GraphicsQuality or Adaptive state!
+            if (graphicsChanged)
             {
-                run.Quality?.ApplyCurrent(resChanged, run.IsAutomated);
+                if (customTweak) s.preset = (int)GraphicsPreset.Custom;
+                run.Quality?.ApplyCurrent(resChanged, run.IsAutomated, run.Perf);
+            }
+            else if (otherChanged)
+            {
                 run.ApplyAudioSettings();
+                s.SaveAsync(run.IsAutomated);
             }
         }
 

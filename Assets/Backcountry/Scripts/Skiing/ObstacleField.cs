@@ -80,18 +80,30 @@ namespace Backcountry
         const float InvCell = 1f / CellSize;
         const float MaxSubstepDist = 0.22f;
 
-        readonly List<ObstacleVolume> volumes = new(4096);
-        readonly Dictionary<long, List<int>> grid = new(2048);
+        readonly List<ObstacleVolume> volumes;
+        readonly Dictionary<long, List<int>> grid;
+        readonly Stack<List<int>> bucketPool = new(32);
         readonly List<int> visited = new(32);
         readonly HashSet<int> visitedSet = new();
 
         public int Count => volumes.Count;
+
+        public SpatialObstacleIndex(int initialVolumeCap = 256, int initialGridCap = 128)
+        {
+            volumes = new List<ObstacleVolume>(initialVolumeCap);
+            grid = new Dictionary<long, List<int>>(initialGridCap);
+        }
 
         static long CellKey(int cx, int cz) => ((long)cx << 32) ^ (uint)cz;
 
         public void Clear()
         {
             volumes.Clear();
+            foreach (var kv in grid)
+            {
+                kv.Value.Clear();
+                bucketPool.Push(kv.Value);
+            }
             grid.Clear();
         }
 
@@ -115,7 +127,7 @@ namespace Backcountry
                 long key = CellKey(cx, cz);
                 if (!grid.TryGetValue(key, out var list))
                 {
-                    list = new List<int>(8);
+                    list = bucketPool.Count > 0 ? bucketPool.Pop() : new List<int>(8);
                     grid[key] = list;
                 }
                 list.Add(idx);

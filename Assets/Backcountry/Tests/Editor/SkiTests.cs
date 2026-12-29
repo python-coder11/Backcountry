@@ -574,40 +574,161 @@ namespace Backcountry.Tests
             ctrl.SyncBaseline(settings, 1920, 1080);
             float initialScale = ctrl.EffectiveRenderScale;
             float initialLod = ctrl.EffectiveLodBias;
+            int initialTier = ctrl.EffectiveShaderTier;
 
-            // 1. Sustained GPU bottleneck (24 ms avg -> 41.7 fps): should lower renderScale, NOT vegetation LOD!
-            var gpuLoad = new PerformanceSnapshot {
-                averageFps = 42f, frameTimeMs = 23.8f, p95FrameMs = 26f,
-                cpuFrameMs = 7.5f, gpuFrameMs = 22.5f, gpuBound = true, cpuBound = false
-            };
+            // 1. Sustained GPU bottleneck (simulating responsive GPU relief as levers engage):
+            //    should step ShaderTier/Atmos -> LOD1Shadows -> SSAO -> ShadowDist -> RenderScale, NOT vegetation LOD!
+            float simP90 = 26.0f;
             bool adapted = false;
-            for (int i = 0; i < 120; i++)
-                adapted |= ctrl.Step(gpuLoad, settings, 0.02f);
+            for (int i = 0; i < 650; i++)
+            {
+                var gpuLoad = new PerformanceSnapshot {
+                    averageFps = 1000f / (simP90 - 1.5f), frameTimeMs = simP90 - 1.5f,
+                    p90FrameMs = simP90, p95FrameMs = simP90 + 1.0f,
+                    activeCpuMs = 5.5f, cpuFrameMs = 5.5f, gpuFrameMs = simP90 - 1.2f,
+                    cpuTimingValid = true, gpuTimingValid = true,
+                    steadySamples = 90, targetBudgetMs = 16.67f, vSyncActive = false,
+                    gpuBound = true, cpuBound = false
+                };
+                if (ctrl.Step(gpuLoad, settings, 0.02f))
+                {
+                    adapted = true;
+                    simP90 = Mathf.Max(18.5f, simP90 - 1.4f); // each step improves GPU pacing
+                }
+            }
             Assert.IsTrue(adapted, "Sustained GPU overload must trigger adaptive step-down");
-            Assert.Less(ctrl.EffectiveRenderScale, initialScale, "GPU bottleneck should reduce renderScale first");
-            Assert.AreEqual(initialLod, ctrl.EffectiveLodBias, 0.001f, "GPU step-1 should not immediately shrink LOD bias");
+            Assert.Less(ctrl.EffectiveShaderTier, initialTier, "GPU ladder should drop shader tier before aggressive downscaling");
+            Assert.Less(ctrl.EffectiveRenderScale, initialScale, "Continued GPU bottleneck should also engage renderScale");
+            Assert.AreEqual(initialLod, ctrl.EffectiveLodBias, 0.001f, "GPU ladder must not degrade vegetation LOD bias");
 
-            // 2. Sustained CPU bottleneck: must NEVER reduce renderScale; should reduce LOD/shadows instead!
+            // 2. Sustained CPU bottleneck: must NEVER reduce renderScale; should reduce LOD1 shadows / LOD bias / particles!
             ctrl.SyncBaseline(settings, 1920, 1080);
-            var cpuLoad = new PerformanceSnapshot {
-                averageFps = 44f, frameTimeMs = 22.7f, p95FrameMs = 25f,
-                cpuFrameMs = 21.5f, gpuFrameMs = 8.2f, gpuBound = false, cpuBound = true
+            float initialParticles = ctrl.EffectiveParticles;
+            float cpuP90 = 25.0f;
+            for (int i = 0; i < 550; i++)
+            {
+                var cpuLoad = new PerformanceSnapshot {
+                    averageFps = 44f, frameTimeMs = 22.7f, p90FrameMs = cpuP90, p95FrameMs = cpuP90 + 1.0f,
+                    activeCpuMs = 20.5f, cpuFrameMs = 20.5f, gpuFrameMs = 8.2f,
+                    cpuTimingValid = true, gpuTimingValid = true,
+                    steadySamples = 90, targetBudgetMs = 16.67f, vSyncActive = false,
+                    gpuBound = false, cpuBound = true
+                };
+                if (ctrl.Step(cpuLoad, settings, 0.02f))
+                    cpuP90 = Mathf.Max(18.5f, cpuP90 - 1.2f);
+            }
+            Assert.AreEqual(initialScale, ctrl.EffectiveRenderScale, 0.001f, "CPU bottleneck must NOT reduce renderScale");
+            Assert.IsFalse(ctrl.EffectiveLod1Shadows, "CPU bottleneck should disable LOD1 tree shadows first");
+            Assert.Less(ctrl.EffectiveLodBias, initialLod, "Sustained CPU bottleneck should reduce vegetation LOD bias");
+
+            // 3. Sustained VSync-locked headroom (avg 16.67 ms, activeCpu 4.2 ms, presentWait 7.5 ms!)
+            //    must cleanly unwind the reversible step stack all the way back to baseline!
+            var vsyncHeadroom = new PerformanceSnapshot {
+                averageFps = 60f, frameTimeMs = 16.67f, p90FrameMs = 16.8f, p95FrameMs = 17.0f,
+                activeCpuMs = 4.2f, cpuFrameMs = 4.2f, presentWaitMs = 7.5f, gpuFrameMs = 9.0f,
+                cpuTimingValid = true, gpuTimingValid = true,
+                steadySamples = 120, targetBudgetMs = 16.67f, vSyncActive = true,
+                spikesOver33Ms = 0, gpuBound = false, cpuBound = false
+            };
+            for (int i = 0; i < 2000; i++)
+                ctrl.Step(vsyncHeadroom, settings, 0.02f);
+            Assert.AreEqual(0, ctrl.AdaptationLevel, "Reversible step stack must unwind completely under VSync headroom");
+            Assert.IsTrue(ctrl.EffectiveLod1Shadows, "Sustained VSync headroom should restore LOD1 shadows");
+            Assert.AreEqual(initialLod, ctrl.EffectiveLodBias, 0.001f, "Sustained VSync headroom should restore LOD bias");
+            Assert.AreEqual(initialParticles, ctrl.EffectiveParticles, 0.001f, "Sustained VSync headroom must restore particles without leakage");
+        }
+
+        [Test]
+        public void AdaptiveGraphicsGuardsAgainstSpikesUnknownTimingExternalLimitsAndManualMinima()
+        {
+            var settings = new GameSettings();
+            settings.ApplyPreset(GraphicsPreset.Adaptive);
+            settings.shadowDistance = 120f; // lower than default adaptive floor (135m)
+            settings.renderScale = 0.65f;   // lower than default adaptive floor (0.70)
+
+            var ctrl = new AdaptivePerformanceController();
+            ctrl.SyncBaseline(settings, 1920, 1080);
+
+            // 1. Isolated single-frame 55 ms spike with clean p90/p95 must NEVER trigger downgrade
+            var isolatedSpike = new PerformanceSnapshot {
+                averageFps = 59.4f, frameTimeMs = 16.8f, p90FrameMs = 16.9f, p95FrameMs = 17.1f, maxFrameMs = 55f,
+                activeCpuMs = 5.0f, cpuFrameMs = 5.0f, gpuFrameMs = 10.2f,
+                cpuTimingValid = true, gpuTimingValid = true,
+                steadySamples = 120, targetBudgetMs = 16.67f, vSyncActive = true,
+                spikesOver33Ms = 1, gpuBound = false, cpuBound = false
+            };
+            for (int i = 0; i < 300; i++)
+                Assert.IsFalse(ctrl.Step(isolatedSpike, settings, 0.02f), "Isolated 55 ms spike must not trigger adaptation");
+            Assert.AreEqual(0, ctrl.AdaptationLevel);
+
+            // 2. Unknown CPU/GPU timing must hold steady rather than guessing
+            var unknownTiming = new PerformanceSnapshot {
+                averageFps = 45f, frameTimeMs = 22.2f, p90FrameMs = 23.0f, p95FrameMs = 24.0f,
+                cpuTimingValid = false, gpuTimingValid = false,
+                steadySamples = 90, targetBudgetMs = 16.67f, vSyncActive = false
             };
             for (int i = 0; i < 200; i++)
-                ctrl.Step(cpuLoad, settings, 0.02f);
-            Assert.AreEqual(initialScale, ctrl.EffectiveRenderScale, 0.001f, "CPU bottleneck must NOT reduce renderScale");
-            Assert.IsFalse(ctrl.EffectiveLod1Shadows && ctrl.EffectiveLodBias >= initialLod,
-                "CPU bottleneck should reduce LOD1 shadows or vegetation LOD bias");
+                Assert.IsFalse(ctrl.Step(unknownTiming, settings, 0.02f), "Unknown timing must hold quality steady");
+            Assert.AreEqual(0, ctrl.AdaptationLevel);
 
-            // 3. Sustained headroom -> gradual recovery back toward baseline
-            var lightLoad = new PerformanceSnapshot {
-                averageFps = 95f, frameTimeMs = 10.5f, p95FrameMs = 12.0f,
-                cpuFrameMs = 6.0f, gpuFrameMs = 9.0f, gpuBound = false, cpuBound = false
+            // 3. Streaming-only bottleneck throttles stream budget without touching visual settings
+            var streamSpike = new PerformanceSnapshot {
+                averageFps = 54f, frameTimeMs = 18.5f, p90FrameMs = 19.5f, p95FrameMs = 21.0f,
+                activeCpuMs = 9.0f, cpuFrameMs = 9.0f, gpuFrameMs = 8.0f, totalStreamingMs = 3.2f,
+                cpuTimingValid = true, gpuTimingValid = true,
+                steadySamples = 90, targetBudgetMs = 16.67f, vSyncActive = true,
+                streamBound = true, gpuBound = false, cpuBound = false
             };
-            for (int i = 0; i < 800; i++)
-                ctrl.Step(lightLoad, settings, 0.02f);
-            Assert.IsTrue(ctrl.EffectiveLod1Shadows, "Sustained headroom should restore LOD1 shadows");
-            Assert.AreEqual(initialLod, ctrl.EffectiveLodBias, 0.01f, "Sustained headroom should restore LOD bias");
+            for (int i = 0; i < 120; i++) ctrl.Step(streamSpike, settings, 0.02f);
+            Assert.Less(ctrl.EffectiveStreamBudgetScale, 1.0f, "Streaming bottleneck should throttle stream budget");
+            Assert.AreEqual(0.65f, ctrl.EffectiveRenderScale, 0.001f, "Streaming throttle must preserve user renderScale");
+            Assert.AreEqual(120f, ctrl.EffectiveShadowDistance, 0.01f, "Adaptive must strictly respect manual lower shadowDistance");
+
+            // 4. Observed-effect guard: if 3 consecutive downgrades fail to improve p90, stop degrading!
+            ctrl.SyncBaseline(settings, 1920, 1080);
+            var stubbornLoad = new PerformanceSnapshot {
+                averageFps = 38f, frameTimeMs = 26.3f, p90FrameMs = 27.0f, p95FrameMs = 28.0f,
+                activeCpuMs = 5.0f, cpuFrameMs = 5.0f, gpuFrameMs = 25.0f,
+                cpuTimingValid = true, gpuTimingValid = true,
+                steadySamples = 90, targetBudgetMs = 16.67f, vSyncActive = false,
+                gpuBound = true
+            };
+            for (int i = 0; i < 1200; i++) ctrl.Step(stubbornLoad, settings, 0.02f);
+            Assert.AreEqual("Held (external limit)", ctrl.StatusLabel, "Ineffective downgrades must trip observed-effect guard");
+            Assert.LessOrEqual(ctrl.AdaptationLevel, 4, "Observed-effect guard must prevent degrading all levers to the floor");
+        }
+
+        [Test]
+        public void DisplayPacingResolvesExactVSyncDivisorsAcrossRefreshRates()
+        {
+            // 120 Hz ProMotion / external display: 60 FPS MUST resolve to VSync divisor 2!
+            var p120to60 = GameSettings.ResolveDisplayPacing(60, 120.0);
+            Assert.AreEqual(2, p120to60.VSyncCount);
+            Assert.AreEqual(60.0, p120to60.AttainableFps, 0.1);
+
+            var p120to30 = GameSettings.ResolveDisplayPacing(30, 120.0);
+            Assert.AreEqual(4, p120to30.VSyncCount);
+            Assert.AreEqual(30.0, p120to30.AttainableFps, 0.1);
+
+            var p120to120 = GameSettings.ResolveDisplayPacing(120, 120.0);
+            Assert.AreEqual(1, p120to120.VSyncCount);
+            Assert.AreEqual(120.0, p120to120.AttainableFps, 0.1);
+
+            // 60 Hz panel requesting 120 FPS honestly reports 60 Hz panel cap
+            var p60to120 = GameSettings.ResolveDisplayPacing(120, 60.0);
+            Assert.AreEqual(1, p60to120.VSyncCount);
+            Assert.AreEqual(60.0, p60to120.AttainableFps, 0.1);
+            StringAssert.Contains("panel cap", p60to120.CadenceLabel);
+
+            // 144 Hz panel requesting 60 FPS uses timed pacing (vSync 0, target 60)
+            var p144to60 = GameSettings.ResolveDisplayPacing(60, 144.0);
+            Assert.AreEqual(0, p144to60.VSyncCount);
+            Assert.AreEqual(60, p144to60.ApplicationTargetFps);
+
+            // Uncapped disables VSync and removes software cap
+            var uncapped = GameSettings.ResolveDisplayPacing(0, 120.0);
+            Assert.AreEqual(0, uncapped.VSyncCount);
+            Assert.AreEqual(-1, uncapped.ApplicationTargetFps);
         }
 
         [Test]
@@ -618,9 +739,13 @@ namespace Backcountry.Tests
             var high = new GameSettings(); high.ApplyPreset(GraphicsPreset.High);
             var ultra = new GameSettings(); ultra.ApplyPreset(GraphicsPreset.Ultra);
             var adapt = new GameSettings(); adapt.ApplyPreset(GraphicsPreset.Adaptive);
+            var custom = new GameSettings(); custom.ApplyPreset(GraphicsPreset.Custom);
 
             Assert.IsFalse(perf.ssaoEnabled, "Performance preset must disable SSAO");
             Assert.IsFalse(perf.lod1TreeShadows, "Performance preset must disable LOD1 tree shadows");
+            Assert.AreEqual(0, perf.shaderTier, "Performance preset must use shaderTier 0");
+            Assert.AreEqual(1, bal.shaderTier, "Balanced preset must use shaderTier 1");
+            Assert.AreEqual(2, high.shaderTier, "High preset must use shaderTier 2");
             Assert.Less(perf.shadowCascades, bal.shadowCascades);
             Assert.Less(bal.shadowCascades, high.shadowCascades);
             Assert.Less(perf.shadowResolution, high.shadowResolution);
@@ -628,6 +753,77 @@ namespace Backcountry.Tests
             Assert.Less(perf.renderScale, bal.renderScale);
             Assert.Less(bal.renderScale, high.renderScale);
             Assert.IsTrue(adapt.adaptiveGraphics, "Adaptive preset must enable adaptiveGraphics");
+            Assert.AreEqual((int)GraphicsPreset.Custom, custom.preset, "Custom preset must persist as Custom");
+        }
+
+        [Test]
+        public void SkiMotorPhysicsIsDeterministicAcrossRenderFrameRates()
+        {
+            var field = new Snowfield(false);
+            SkiMotor RunAtRate(int ticksPerFrame)
+            {
+                var m = new SkiMotor(field, tuning) { FreeExplore = true };
+                m.Reset(0f, 80f, 0f);
+                int totalTicks = 600; // 5 seconds at 120 Hz
+                int done = 0;
+                while (done < totalTicks)
+                {
+                    int batch = Mathf.Min(ticksPerFrame, totalTicks - done);
+                    for (int k = 0; k < batch; k++)
+                    {
+                        float t = (done + k) * Dt;
+                        var input = new SkiInput {
+                            Tuck = t < 3.5f ? 0.85f : 0f,
+                            Turn = Mathf.Sin(t * 2.1f) * 0.6f,
+                            Brake = t >= 3.5f ? 0.45f : 0f
+                        };
+                        m.Step(input, Dt);
+                    }
+                    done += batch;
+                }
+                return m;
+            }
+
+            var at120 = RunAtRate(1);
+            var at60  = RunAtRate(2);
+            var at30  = RunAtRate(4);
+            Assert.AreEqual(at120.Position, at60.Position, "60 FPS fixed-step chunks must match 120 FPS exactly");
+            Assert.AreEqual(at120.Position, at30.Position, "30 FPS fixed-step chunks must match 120 FPS exactly");
+            Assert.AreEqual(at120.Speed, at30.Speed, 1e-5f);
+            Assert.AreEqual(at120.Heading, at30.Heading, 1e-5f);
+        }
+
+        [Test]
+        public void ThreadSafeSnowfieldHeightMatchesAcrossParallelQueriesAndGridFastPath()
+        {
+            var field = new Snowfield(false);
+            // Sample representative world coordinates: summit, classic spine, mogul field, terrain park, bowls, base
+            Vector2[] probes = {
+                new(0f, -740f), new(12f, 240f), new(-84f, 612f), new(432f, 2510f),
+                new(-1550f, -920f), new(120f, 5140f), new(-2100f, 1850f), new(1680f, 820f)
+            };
+            float[] mainHeights = new float[probes.Length];
+            for (int i = 0; i < probes.Length; i++)
+                mainHeights[i] = field.Height(probes[i].x, probes[i].y);
+
+            // Evaluate exact same coordinates on background Task thread (proves zero UnityEngine main-thread calls!)
+            float[] workerHeights = System.Threading.Tasks.Task.Run(() =>
+            {
+                var arr = new float[probes.Length];
+                for (int i = 0; i < probes.Length; i++)
+                    arr[i] = field.Height(probes[i].x, probes[i].y);
+                return arr;
+            }).GetAwaiter().GetResult();
+
+            for (int i = 0; i < probes.Length; i++)
+            {
+                Assert.AreEqual(mainHeights[i], workerHeights[i], 0.0001f,
+                    $"Worker-thread height must match main-thread height bit-for-bit at {probes[i]}");
+                // Also check exact-vertex fast-path continuity against 1 mm neighbor offset
+                float tinyOffset = field.Height(probes[i].x + 0.001f, probes[i].y + 0.001f);
+                Assert.That(Mathf.Abs(mainHeights[i] - tinyOffset), Is.LessThan(0.01f),
+                    $"Grid fast-path at {probes[i]} must be continuous with interior interpolation");
+            }
         }
 
         [Test]

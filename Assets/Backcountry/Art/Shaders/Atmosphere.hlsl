@@ -10,6 +10,7 @@
 //  - Runtime global scalar _BackcountryAtmosIntensity (controlled by Settings -> Atmospheric Effects)
 
 float _BackcountryAtmosIntensity;
+float _BackcountryShaderTier; // 0 = Performance, 1 = Balanced/Adaptive, 2 = High/Ultra
 float2 _BackcountryShadowFade; // x = fadeStart, y = fadeRange
 static const half3 AlpineSun = half3(1.86, 1.53, 1.20);
 
@@ -190,7 +191,7 @@ half3 ApplyAlpineAtmosphere(half3 color, float3 worldPos, float3 sunDir)
     half3 result = lerp(color, fogCol, fog);
 
     // Subtle volumetric sun-shaft / crepuscular aerial scatter streaming across distant ridges & forested slopes
-    if (atmos > 0.25 && dist > 35.0)
+    if (atmos > 0.35 && _BackcountryShaderTier >= 0.5 && dist > 35.0)
     {
         float shaftNoise = BackcountryNoise(float2(atan2(viewDir.x, viewDir.z) * 14.0, viewDir.y * 8.0 + _Time.y * 0.03));
         float shaftMask = pow(sunCos, 6.0) * (0.65 + 0.35 * shaftNoise) * smoothstep(35.0, 520.0, dist) * (0.35 + 0.65 * valleyMist);

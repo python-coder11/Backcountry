@@ -1,51 +1,81 @@
+using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Threading;
+using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Rendering;
 
 namespace Backcountry
 {
     /// <summary>
-    /// Streaming GPU-instanced, frustum-culled, multi-LOD alpine forest, watertight rocks,
+    /// Background-threaded, GPU-instanced, frustum-culled, multi-LOD alpine forest, watertight rocks,
     /// winter understory, pistes, lift towers, moving chairs,
     /// and O(1) cell-partitioned 3D tapered-capsule collision index spanning 8.2 km x 8.2 km!
     /// </summary>
     sealed class InstancedForest : IObstacleField
     {
-        struct InstanceData
-        {
-            public Matrix4x4 matrix;
-            public Vector3 position;
-            public Vector4 param; // rgb = tint, a = snow load multiplier
-            // 0..3 conifers, 4..8 rocks (BoulderA/B/C, Crag, Outcrop),
-            // 9 sign, 10 shrub, 11 fallenLog, 12 CandA tree,
-            // 17 lift tower, 20 park pole
-            public byte archetype;
-            public float radius;
-        }
-
         sealed class CellBucket
         {
-            public readonly int cx, cz;
+            public int cx, cz;
             public Bounds bounds;
-            public readonly List<InstanceData> items = new(96);
-            public readonly List<byte> lastLod = new(96);
-            public readonly SpatialObstacleIndex cellObstacles = new();
+            // Structure-of-Arrays layout keeps hot culling loop compact (13 bytes vs 104-byte struct copy!)
+            public readonly List<Vector3> positions = new(128);
+            public readonly List<byte> archetypes = new(128);
+            public readonly List<float> radii = new(128);
+            public readonly List<Matrix4x4> matrices = new(128);
+            public readonly List<Vector4> itemParams = new(128);
+            public readonly List<byte> lastLod = new(128);
+            public readonly SpatialObstacleIndex cellObstacles = new(128, 64);
             public int treeCount;
             public int rockCount;
             public int lastUsedFrame;
 
+            public int Count => positions.Count;
+
             public CellBucket(int cx, int cz, Vector3 center, float halfSize)
+            {
+                Reset(cx, cz, center, halfSize);
+            }
+
+            public void Reset(int cx, int cz, Vector3 center, float halfSize)
             {
                 this.cx = cx;
                 this.cz = cz;
                 bounds = new Bounds(center, new Vector3(halfSize * 2f, 80f, halfSize * 2f));
+                positions.Clear();
+                archetypes.Clear();
+                radii.Clear();
+                matrices.Clear();
+                itemParams.Clear();
+                lastLod.Clear();
+                cellObstacles.Clear();
+                treeCount = 0;
+                rockCount = 0;
+            }
+
+            public void AddItem(in Matrix4x4 matrix, Vector3 position, in Vector4 param, byte archetype, float radius)
+            {
+                positions.Add(position);
+                archetypes.Add(archetype);
+                radii.Add(radius);
+                matrices.Add(matrix);
+                itemParams.Add(param);
+                lastLod.Add(255);
             }
         }
 
+        sealed class LiftRopeGroup
+        {
+            public Bounds bounds;
+            public int startIdx;
+            public int count;
+        }
+
         const int CellSize = 128;
-        const float StreamInRadius = 860f;
-        const float StreamOutRadius = 1080f;
         const int BatchLimit = 1023;
+        const int MaxCellWorkers = 2;
+        static readonly double TicksToMs = 1000.0 / Stopwatch.Frequency;
         // 0..11: 4 trees * 3 visual LODs
         // 12..21: 5 rocks * 2 visual LODs
         // 22..25: sign, shrub, log, CandA
@@ -55,29 +85,48 @@ namespace Backcountry
         const int SlotCount = 42;
         static readonly int InstanceParamsId = Shader.PropertyToID("_InstanceParams");
         static readonly int LodFadeId = Shader.PropertyToID("_LodFade");
+        static readonly int TreeRangeId = Shader.PropertyToID("_BackcountryTreeRange");
 
         readonly Snowfield snow;
         readonly VisualsConfig visuals;
+        readonly bool hasForestAssets, hasRockAssets, hasShrubs, hasFallenLogs;
         Mesh parkPoleMesh, chairMesh;
         readonly List<(Vector3 a, Vector3 b, float start, float end)> haulRope = new();
+        readonly List<LiftRopeGroup> liftGroups = new(8);
+
+        // Cached LOD mesh references (zero per-frame array allocations!)
+        readonly Mesh[,] treeLodMeshes = new Mesh[4, 3];
+        readonly Mesh[,] rockLodMeshes = new Mesh[5, 2];
 
         // Tier A: Persistent global landmarks across the whole 8.2 x 8.2 km range
-        // (lift towers, trail signs, EnvTestArea, regression trunk)
         readonly List<CellBucket> landmarkBuckets = new(64);
         readonly Dictionary<(int, int), CellBucket> landmarkMap = new();
-        readonly SpatialObstacleIndex landmarkObstacles = new();
-        // Automatic tree/rock exclusion zones around every placed sign and pylon!
+        readonly SpatialObstacleIndex landmarkObstacles = new(512, 256);
         readonly List<(float x, float z, float rSq)> clearZones = new(160);
+        (float x, float z, float rSq)[] clearZoneSnapshot = System.Array.Empty<(float, float, float)>();
 
-        // Tier B: Deterministic 128 m x 128 m streamed vegetation & boulder cells around the player
-        readonly List<CellBucket> streamCells = new(256);
-        readonly Dictionary<(int, int), CellBucket> streamMap = new();
-        readonly List<(int cx, int cz)> evictScratch = new(32);
+        // Tier B: Pooled, background-threaded deterministic 128 m x 128 m streamed cells around the player
+        readonly List<CellBucket> streamCells = new(160);
+        readonly Dictionary<(int, int), CellBucket> streamMap = new(160);
+        readonly ConcurrentBag<CellBucket> cellPool = new();
+        readonly ConcurrentQueue<CellBucket> completedCells = new();
+        readonly HashSet<(int, int)> inFlightCells = new(128);
+        readonly List<(int cx, int cz, float distSq)> pendingCellJobs = new(128);
+        int activeCellWorkers;
+        volatile bool disposed;
 
         readonly Plane[] frustum = new Plane[6];
         readonly List<Matrix4x4>[] batchMatrices;
         readonly List<Vector4>[] batchParams;
         readonly List<float>[] batchFades;
+
+        // Size-tiered upload scratch arrays avoid uploading 1023-entry MPB arrays for tiny LOD0 batches!
+        readonly Matrix4x4[] uploadMat64 = new Matrix4x4[64];
+        readonly Vector4[] uploadPrm64 = new Vector4[64];
+        readonly float[] uploadFade64 = new float[64];
+        readonly Matrix4x4[] uploadMat256 = new Matrix4x4[256];
+        readonly Vector4[] uploadPrm256 = new Vector4[256];
+        readonly float[] uploadFade256 = new float[256];
         readonly Matrix4x4[] uploadMatrices = new Matrix4x4[BatchLimit];
         readonly Vector4[] uploadParams = new Vector4[BatchLimit];
         readonly float[] uploadFades = new float[BatchLimit];
@@ -90,6 +139,9 @@ namespace Backcountry
         public int RockCount { get; private set; }
         public int LandmarkCount { get; private set; }
         public int ActiveStreamCells => streamCells.Count;
+        public int PooledStreamCells => cellPool.Count;
+        public int LastFrameCellsBuilt { get; private set; }
+        public double LastFrameCellMs { get; private set; }
         public int ObstacleCount => landmarkObstacles.Count;
         public bool EnvTestAreaBuilt { get; private set; }
         public int VisibleLod0Trees { get; private set; }
@@ -112,8 +164,45 @@ namespace Backcountry
                 batchFades[i] = new List<float>(256);
             }
 
+            if (visuals != null)
+            {
+                hasForestAssets = visuals.HasForestAssets;
+                hasRockAssets = visuals.HasRockAssets;
+                hasShrubs = visuals.alpineShrub != null;
+                hasFallenLogs = visuals.fallenLog != null;
+                if (hasForestAssets)
+                {
+                    CacheTree(0, visuals.spruceTall);
+                    CacheTree(1, visuals.spruceBroad);
+                    CacheTree(2, visuals.pineWindblown);
+                    CacheTree(3, visuals.firSapling);
+                }
+                if (hasRockAssets)
+                {
+                    CacheRock(0, visuals.boulderA);
+                    CacheRock(1, visuals.boulderB);
+                    CacheRock(2, visuals.boulderC.lod0 != null ? visuals.boulderC : visuals.boulderA);
+                    CacheRock(3, visuals.crag.lod0 != null ? visuals.crag : visuals.outcrop);
+                    CacheRock(4, visuals.outcrop);
+                }
+            }
+
             if (visuals == null || snow.IsPractice) return;
             PopulateGlobalLandmarks(parent, props);
+            clearZoneSnapshot = clearZones.ToArray();
+        }
+
+        void CacheTree(int a, LodMeshSet set)
+        {
+            treeLodMeshes[a, 0] = set.lod0;
+            treeLodMeshes[a, 1] = set.lod1;
+            treeLodMeshes[a, 2] = set.lod2;
+        }
+
+        void CacheRock(int a, LodMeshSet set)
+        {
+            rockLodMeshes[a, 0] = set.lod0;
+            rockLodMeshes[a, 1] = set.lod1;
         }
 
         CellBucket GetLandmarkBucket(Vector3 pos, float pad)
@@ -195,9 +284,7 @@ namespace Backcountry
             var rot = Quaternion.Euler(0f, yawDeg, 0f);
             var mat = Matrix4x4.TRS(pos, rot, Vector3.one * scale);
             float pad = arch == 17 ? 18f : arch == 20 ? 4f : 12f;
-            GetLandmarkBucket(pos, pad * scale).items.Add(new InstanceData {
-                matrix = mat, position = pos, param = tint ?? Vector4.one, archetype = arch, radius = pad * scale
-            });
+            GetLandmarkBucket(pos, pad * scale).AddItem(mat, pos, tint ?? Vector4.one, arch, pad * scale);
 
             if (arch == 17)
             {
@@ -216,15 +303,17 @@ namespace Backcountry
 
         bool IsInClearZone(float x, float z)
         {
-            for (int i = 0; i < clearZones.Count; i++)
+            var zones = clearZoneSnapshot;
+            for (int i = 0; i < zones.Length; i++)
             {
-                var c = clearZones[i];
+                var c = zones[i];
                 float dx = x - c.x, dz = z - c.z;
                 if (dx * dx + dz * dz < c.rSq) return true;
             }
-            foreach (var start in TerrainBlueprint.Spawns)
+            var spawns = TerrainBlueprint.Spawns;
+            for (int i = 0; i < spawns.Length; i++)
             {
-                float dx = x - start.x, dz = z - start.z;
+                float dx = x - spawns[i].x, dz = z - spawns[i].z;
                 if (dx * dx + dz * dz < 64f) return true;
             }
             return false;
@@ -289,9 +378,7 @@ namespace Backcountry
                 float ty = snow.Height(tx, tz) - 0.12f;
                 var pos = new Vector3(tx, ty, tz);
                 var mat = Matrix4x4.TRS(pos, Quaternion.Euler(0f, 34f, 0f), Vector3.one * 0.95f);
-                GetLandmarkBucket(pos, 16f).items.Add(new InstanceData {
-                    matrix = mat, position = pos, param = new Vector4(0.98f, 1.0f, 0.98f, 0.92f), archetype = 1, radius = 6f
-                });
+                GetLandmarkBucket(pos, 16f).AddItem(mat, pos, new Vector4(0.98f, 1.0f, 0.98f, 0.92f), 1, 6f);
                 RegisterTreeTrunkCollider(landmarkObstacles, mat, 1, 0.95f);
                 TreeCount++;
             }
@@ -449,11 +536,16 @@ namespace Backcountry
             }
             // Fit a whole number of chairs around each loop so none pop at the return wheel.
             float scale = 62f * Mathf.Round(distance / 62f) / distance;
+            var groupBounds = new Bounds(haulRope[first].a, Vector3.zero);
             for (int i = first; i < haulRope.Count; i++)
             {
                 var span = haulRope[i];
                 haulRope[i] = (span.a, span.b, span.start * scale, span.end * scale);
+                groupBounds.Encapsulate(span.a);
+                groupBounds.Encapsulate(span.b);
             }
+            groupBounds.Expand(12f);
+            liftGroups.Add(new LiftRopeGroup { bounds = groupBounds, startIdx = first, count = haulRope.Count - first });
             rope.Create($"Piste lift {lift.name}", parent, props, false);
         }
 
@@ -467,7 +559,17 @@ namespace Backcountry
             }
         }
 
-        CellBucket BuildStreamCell(int cx, int cz)
+        CellBucket AcquireBucket(int cx, int cz, Vector3 center, float halfSize)
+        {
+            if (cellPool.TryTake(out var b))
+            {
+                b.Reset(cx, cz, center, halfSize);
+                return b;
+            }
+            return new CellBucket(cx, cz, center, halfSize);
+        }
+
+        CellBucket BuildStreamCell(int cx, int cz, int stampedFrame)
         {
             float x0 = cx * CellSize;
             float z0 = cz * CellSize;
@@ -475,8 +577,8 @@ namespace Backcountry
             float z1 = z0 + CellSize;
             float midX = x0 + CellSize * 0.5f;
             float midZ = z0 + CellSize * 0.5f;
-            var bucket = new CellBucket(cx, cz, new Vector3(midX, snow.Height(midX, midZ), midZ), CellSize * 0.5f + 16f);
-            bucket.lastUsedFrame = streamFrame;
+            var bucket = AcquireBucket(cx, cz, new Vector3(midX, snow.Height(midX, midZ), midZ), CellSize * 0.5f + 16f);
+            bucket.lastUsedFrame = stampedFrame;
 
             if (x1 <= snow.MinX + 16f || x0 >= snow.MaxX - 16f || z1 <= snow.MinZ + 16f || z0 >= snow.MaxZ - 16f)
                 return bucket;
@@ -492,9 +594,7 @@ namespace Backcountry
                 var rot = Quaternion.Euler(Range(-tiltDeg, tiltDeg), yaw, Range(-tiltDeg, tiltDeg));
                 var mat = Matrix4x4.TRS(pos, rot, new Vector3(scale * Range(0.92f, 1.09f), scale, scale * Range(0.92f, 1.09f)));
                 var tint = new Vector4(Range(0.84f, 1.12f), Range(0.88f, 1.14f), Range(0.86f, 1.15f), snowLoad);
-                bucket.items.Add(new InstanceData {
-                    matrix = mat, position = pos, param = tint, archetype = archetype, radius = 6f * scale
-                });
+                bucket.AddItem(mat, pos, tint, archetype, 6f * scale);
                 bucket.bounds.Encapsulate(pos + new Vector3(0f, 18f * scale, 0f));
                 bucket.bounds.Encapsulate(pos - new Vector3(0f, 2f, 0f));
                 RegisterTreeTrunkCollider(bucket.cellObstacles, mat, archetype, scale);
@@ -516,7 +616,7 @@ namespace Backcountry
                 var zone = snow.ZoneDataAt(x, z);
                 if (zone.trailId != 0 || zone.isVillagePlaza || zone.isTerrainPark || zone.groomedWeight > 0.22f || zone.forestDensity < 0.08f) continue;
 
-                float grove = Mathf.PerlinNoise(x * 0.036f + 123f, z * 0.036f + 41f);
+                float grove = TerrainBlueprint.Perlin2D(x * 0.036f + 123f, z * 0.036f + 41f);
                 float prob = zone.forestDensity * (0.42f + 0.92f * grove);
                 if (rng.NextDouble() > prob) continue;
 
@@ -586,15 +686,13 @@ namespace Backcountry
                 var mat = Matrix4x4.TRS(pos, rot, scaleVec);
                 var param = new Vector4(RRange(0.84f, 1.12f), RRange(0.84f, 1.10f), RRange(0.88f, 1.14f), RRange(0.65f, 1.10f));
                 float boundPad = (rockType == 8 ? 10f : rockType == 7 ? 7f : 4.5f) * sc;
-                bucket.items.Add(new InstanceData {
-                    matrix = mat, position = pos, param = param, archetype = rockType, radius = boundPad * 0.65f
-                });
+                bucket.AddItem(mat, pos, param, rockType, boundPad * 0.65f);
                 bucket.bounds.Encapsulate(pos + Vector3.up * (boundPad * 0.7f));
                 RegisterRockCollider(bucket.cellObstacles, mat, rockType, scaleVec);
                 bucket.rockCount++;
             }
 
-            if (visuals.HasRockAssets)
+            if (hasRockAssets)
             {
                 float rSpace = 22f;
                 for (float gz = z0 + 10f; gz < z1; gz += rSpace)
@@ -636,7 +734,7 @@ namespace Backcountry
             }
 
             // --- 3. Frosted Winter Alpine Shrubs (flexible brush, zero solid invisible walls) ---
-            if (visuals.alpineShrub)
+            if (hasShrubs)
             {
                 float sSpace = 16f;
                 for (float gz = z0 + 8f; gz < z1; gz += sSpace)
@@ -658,14 +756,12 @@ namespace Backcountry
                     var rot = Quaternion.FromToRotation(Vector3.up, Vector3.Slerp(Vector3.up, n, 0.55f))
                             * Quaternion.Euler(0f, RRange(0f, 360f), 0f);
                     var mat = Matrix4x4.TRS(pos, rot, new Vector3(sc * RRange(0.85f, 1.25f), sc, sc * RRange(0.85f, 1.25f)));
-                    bucket.items.Add(new InstanceData {
-                        matrix = mat, position = pos, param = Vector4.one, archetype = 10, radius = 1.8f * sc
-                    });
+                    bucket.AddItem(mat, pos, Vector4.one, 10, 1.8f * sc);
                 }
             }
 
             // --- 4. Snow-Blanketed Fallen Deadfall Logs (solid jumpable 3D capsules) ---
-            if (visuals.fallenLog)
+            if (hasFallenLogs)
             {
                 float lSpace = 36f;
                 for (float gz = z0 + 18f; gz < z1; gz += lSpace)
@@ -685,9 +781,7 @@ namespace Backcountry
                     var rot = Quaternion.FromToRotation(Vector3.up, Vector3.Slerp(Vector3.up, n, 0.80f))
                             * Quaternion.Euler(0f, RRange(0f, 360f), 0f);
                     var mat = Matrix4x4.TRS(pos, rot, Vector3.one * sc);
-                    bucket.items.Add(new InstanceData {
-                        matrix = mat, position = pos, param = Vector4.one, archetype = 11, radius = 3.2f * sc
-                    });
+                    bucket.AddItem(mat, pos, Vector4.one, 11, 3.2f * sc);
                     RegisterFallenLogCollider(bucket.cellObstacles, mat, sc);
                 }
             }
@@ -695,62 +789,225 @@ namespace Backcountry
             return bucket;
         }
 
-        public void WarmupStreaming(Vector3 focusPos)
+        void CommitCompletedCell(CellBucket cell, Vector3 focusPos, float outSq)
         {
-            if (visuals == null || snow.IsPractice) return;
-            UpdateStreaming(focusPos, maxCellsPerFrame: 280);
+            var key = (cell.cx, cell.cz);
+            inFlightCells.Remove(key);
+            float ddx = (cell.cx + 0.5f) * CellSize - focusPos.x;
+            float ddz = (cell.cz + 0.5f) * CellSize - focusPos.z;
+            if (streamMap.ContainsKey(key) || ddx * ddx + ddz * ddz > outSq)
+            {
+                if (cellPool.Count < 128) cellPool.Add(cell);
+                return;
+            }
+            cell.lastUsedFrame = streamFrame;
+            streamMap[key] = cell;
+            streamCells.Add(cell);
+            TreeCount += cell.treeCount;
+            RockCount += cell.rockCount;
+            LastFrameCellsBuilt++;
         }
 
-        public void UpdateStreaming(Vector3 focusPos, int maxCellsPerFrame = 3)
+        void EnsureCellSync(int cx, int cz)
+        {
+            float midX = (cx + 0.5f) * CellSize;
+            float midZ = (cz + 0.5f) * CellSize;
+            if (midX + CellSize < snow.MinX || midX - CellSize > snow.MaxX
+                || midZ + CellSize < snow.MinZ || midZ - CellSize > snow.MaxZ) return;
+
+            var key = (cx, cz);
+            if (streamMap.TryGetValue(key, out var existing))
+            {
+                existing.lastUsedFrame = streamFrame;
+                return;
+            }
+            var cell = BuildStreamCell(cx, cz, streamFrame);
+            streamMap[key] = cell;
+            streamCells.Add(cell);
+            TreeCount += cell.treeCount;
+            RockCount += cell.rockCount;
+            LastFrameCellsBuilt++;
+        }
+
+        void DispatchCellWorkers()
+        {
+            while (pendingCellJobs.Count > 0 && Volatile.Read(ref activeCellWorkers) < MaxCellWorkers)
+            {
+                int bestIdx = 0;
+                float bestD = pendingCellJobs[0].distSq;
+                for (int i = 1; i < pendingCellJobs.Count; i++)
+                {
+                    if (pendingCellJobs[i].distSq < bestD)
+                    {
+                        bestD = pendingCellJobs[i].distSq;
+                        bestIdx = i;
+                    }
+                }
+                var job = pendingCellJobs[bestIdx];
+                int last = pendingCellJobs.Count - 1;
+                pendingCellJobs[bestIdx] = pendingCellJobs[last];
+                pendingCellJobs.RemoveAt(last);
+
+                if (streamMap.ContainsKey((job.cx, job.cz)))
+                {
+                    inFlightCells.Remove((job.cx, job.cz));
+                    continue;
+                }
+
+                int cx = job.cx, cz = job.cz, stamped = streamFrame;
+                Interlocked.Increment(ref activeCellWorkers);
+                Task.Run(() =>
+                {
+                    try
+                    {
+                        if (!disposed)
+                            completedCells.Enqueue(BuildStreamCell(cx, cz, stamped));
+                    }
+                    finally
+                    {
+                        Interlocked.Decrement(ref activeCellWorkers);
+                    }
+                });
+            }
+        }
+
+        /// <summary>
+        /// Synchronous warmup around a spawn/teleport point so frame 0 has 100% resident
+        /// trees, rocks, and collisions with zero pop-in.
+        /// </summary>
+        public void WarmupStreaming(Vector3 focusPos, float lodBias = 1f)
         {
             if (visuals == null || snow.IsPractice) return;
+            long t0 = Stopwatch.GetTimestamp();
             streamFrame++;
+            LastFrameCellsBuilt = 0;
+            pendingCellJobs.Clear();
+
+            float streamIn = Mathf.Clamp(520f * Mathf.Clamp(lodBias, 0.65f, 1.35f) + 135f, 460f, 700f);
+            float streamOut = streamIn + 190f;
+            float inSq = streamIn * streamIn;
+            float outSq = streamOut * streamOut;
+
+            while (completedCells.TryDequeue(out var done))
+                CommitCompletedCell(done, focusPos, outSq);
 
             int centerCx = Mathf.FloorToInt(focusPos.x / CellSize);
             int centerCz = Mathf.FloorToInt(focusPos.z / CellSize);
-            int cellRad = Mathf.CeilToInt(StreamInRadius / CellSize);
-            float inSq = StreamInRadius * StreamInRadius;
-
-            int built = 0;
-            // Spiral outward from player cell so immediate nearby trees & collisions always stream first!
-            for (int r = 0; r <= cellRad && built < maxCellsPerFrame; r++)
+            int cellRad = Mathf.CeilToInt(streamIn / CellSize);
+            for (int r = 0; r <= cellRad; r++)
+            for (int dz = -r; dz <= r; dz++)
+            for (int dx = -r; dx <= r; dx++)
             {
-                for (int dz = -r; dz <= r && built < maxCellsPerFrame; dz++)
-                for (int dx = -r; dx <= r && built < maxCellsPerFrame; dx++)
+                if (r > 0 && Mathf.Abs(dx) != r && Mathf.Abs(dz) != r) continue;
+                int cx = centerCx + dx, cz = centerCz + dz;
+                float midX = (cx + 0.5f) * CellSize, midZ = (cz + 0.5f) * CellSize;
+                float ddx = midX - focusPos.x, ddz = midZ - focusPos.z;
+                if (ddx * ddx + ddz * ddz > inSq) continue;
+                EnsureCellSync(cx, cz);
+            }
+
+            lastCenterCx = centerCx;
+            lastCenterCz = centerCz;
+            LastFrameCellMs = (Stopwatch.GetTimestamp() - t0) * TicksToMs;
+        }
+
+        public void UpdateStreaming(Vector3 focusPos, int maxCellsPerFrame = 2)
+            => UpdateStreaming(focusPos, Vector3.zero, 1f, maxCellsPerFrame, budgetMs: 0.65);
+
+        public void UpdateStreaming(Vector3 focusPos, Vector3 velocity, float lodBias,
+            int maxCellsPerFrame = 2, double budgetMs = 0.65)
+        {
+            if (visuals == null || snow.IsPractice) return;
+            long t0 = Stopwatch.GetTimestamp();
+            streamFrame++;
+            LastFrameCellsBuilt = 0;
+
+            float streamIn = Mathf.Clamp(520f * Mathf.Clamp(lodBias, 0.65f, 1.35f) + 135f, 460f, 700f);
+            float streamOut = streamIn + 190f;
+            float inSq = streamIn * streamIn;
+            float outSq = streamOut * streamOut;
+
+            // 1. Drain background-completed cells onto main thread (pure dictionary insert ~0.01 ms!)
+            int commitCap = Mathf.Max(4, maxCellsPerFrame * 2);
+            int committed = 0;
+            while (committed < commitCap && completedCells.TryDequeue(out var done))
+            {
+                CommitCompletedCell(done, focusPos, outSq);
+                committed++;
+                if ((Stopwatch.GetTimestamp() - t0) * TicksToMs >= budgetMs) break;
+            }
+
+            int centerCx = Mathf.FloorToInt(focusPos.x / CellSize);
+            int centerCz = Mathf.FloorToInt(focusPos.z / CellSize);
+
+            // 2. Safety fallback: only build the player's own 1x1 cell synchronously if somehow missing!
+            if (!streamMap.ContainsKey((centerCx, centerCz)))
+                EnsureCellSync(centerCx, centerCz);
+
+            // 3. Queue missing predictive & surrounding cells for background worker threads!
+            Vector3 horizVel = new(velocity.x, 0f, velocity.z);
+            float speed = horizVel.magnitude;
+            Vector3 predPos = speed > 2f
+                ? focusPos + horizVel * Mathf.Min(2.8f, 140f / speed)
+                : focusPos;
+
+            void QueueCellAsync(int cx, int cz, float priorityBiasSq)
+            {
+                float midX = (cx + 0.5f) * CellSize;
+                float midZ = (cz + 0.5f) * CellSize;
+                if (midX + CellSize < snow.MinX || midX - CellSize > snow.MaxX
+                    || midZ + CellSize < snow.MinZ || midZ - CellSize > snow.MaxZ) return;
+
+                var key = (cx, cz);
+                if (streamMap.TryGetValue(key, out var existing))
                 {
-                    if (r > 0 && Mathf.Abs(dx) != r && Mathf.Abs(dz) != r) continue;
-                    int cx = centerCx + dx;
-                    int cz = centerCz + dz;
-                    float midX = (cx + 0.5f) * CellSize;
-                    float midZ = (cz + 0.5f) * CellSize;
+                    existing.lastUsedFrame = streamFrame;
+                    return;
+                }
+                if (inFlightCells.Contains(key)) return;
+                inFlightCells.Add(key);
+                float dx = midX - predPos.x, dz = midZ - predPos.z;
+                pendingCellJobs.Add((cx, cz, dx * dx + dz * dz + priorityBiasSq));
+            }
+
+            // Immediate 3x3 + predictive arrival corridor get top worker priority (bias 0)
+            for (int dz = -1; dz <= 1; dz++)
+            for (int dx = -1; dx <= 1; dx++)
+                QueueCellAsync(centerCx + dx, centerCz + dz, 0f);
+
+            int predCx = Mathf.FloorToInt(predPos.x / CellSize);
+            int predCz = Mathf.FloorToInt(predPos.z / CellSize);
+            if (predCx != centerCx || predCz != centerCz)
+            {
+                for (int dz = -1; dz <= 1; dz++)
+                for (int dx = -1; dx <= 1; dx++)
+                    QueueCellAsync(predCx + dx, predCz + dz, 400f);
+            }
+
+            // Outer ring cells scan only when player enters a new cell or queue is idle (saves CPU!)
+            if (centerCx != lastCenterCx || centerCz != lastCenterCz || (pendingCellJobs.Count == 0 && (streamFrame & 7) == 0))
+            {
+                int cellRad = Mathf.CeilToInt(streamIn / CellSize);
+                for (int r = 2; r <= cellRad; r++)
+                for (int dz = -r; dz <= r; dz++)
+                for (int dx = -r; dx <= r; dx++)
+                {
+                    if (Mathf.Abs(dx) != r && Mathf.Abs(dz) != r) continue;
+                    int cx = centerCx + dx, cz = centerCz + dz;
+                    float midX = (cx + 0.5f) * CellSize, midZ = (cz + 0.5f) * CellSize;
                     float ddx = midX - focusPos.x, ddz = midZ - focusPos.z;
                     if (ddx * ddx + ddz * ddz > inSq) continue;
-                    if (midX + CellSize < snow.MinX || midX - CellSize > snow.MaxX
-                        || midZ + CellSize < snow.MinZ || midZ - CellSize > snow.MaxZ) continue;
-
-                    var key = (cx, cz);
-                    if (streamMap.TryGetValue(key, out var existing))
-                    {
-                        existing.lastUsedFrame = streamFrame;
-                        continue;
-                    }
-
-                    var cell = BuildStreamCell(cx, cz);
-                    streamMap[key] = cell;
-                    streamCells.Add(cell);
-                    TreeCount += cell.treeCount;
-                    RockCount += cell.rockCount;
-                    built++;
+                    QueueCellAsync(cx, cz, 40000f);
                 }
             }
 
-            // Evict distant cells past StreamOutRadius whenever player crosses a cell boundary
+            DispatchCellWorkers();
+
+            // 4. Evict distant cells back into thread-safe cellPool (zero GC!) whenever crossing a cell boundary
             if (centerCx != lastCenterCx || centerCz != lastCenterCz)
             {
                 lastCenterCx = centerCx;
                 lastCenterCz = centerCz;
-                float outSq = StreamOutRadius * StreamOutRadius;
-                evictScratch.Clear();
                 for (int i = streamCells.Count - 1; i >= 0; i--)
                 {
                     var c = streamCells[i];
@@ -761,10 +1018,15 @@ namespace Backcountry
                         TreeCount -= c.treeCount;
                         RockCount -= c.rockCount;
                         streamMap.Remove((c.cx, c.cz));
-                        streamCells.RemoveAt(i);
+                        int last = streamCells.Count - 1;
+                        streamCells[i] = streamCells[last];
+                        streamCells.RemoveAt(last);
+                        if (cellPool.Count < 128) cellPool.Add(c);
                     }
                 }
             }
+
+            LastFrameCellMs = (Stopwatch.GetTimestamp() - t0) * TicksToMs;
         }
 
         /// <summary>
@@ -781,10 +1043,7 @@ namespace Backcountry
                 float y = field.Height(x, z);
                 var pos = new Vector3(x, y - 0.12f, z);
                 var mat = Matrix4x4.TRS(pos, Quaternion.Euler(0f, yaw, 0f), Vector3.one * scale);
-                GetLandmarkBucket(pos, 18f).items.Add(new InstanceData {
-                    matrix = mat, position = pos, param = new Vector4(1f, 1f, 1f, snowLoad),
-                    archetype = archetype, radius = 6f * scale
-                });
+                GetLandmarkBucket(pos, 18f).AddItem(mat, pos, new Vector4(1f, 1f, 1f, snowLoad), archetype, 6f * scale);
                 RegisterTreeTrunkCollider(landmarkObstacles, mat, archetype == 12 ? (byte)0 : archetype, scale);
             }
 
@@ -794,10 +1053,7 @@ namespace Backcountry
                 float sink = (rockArch >= 7 ? 0.45f : 0.25f) * sc;
                 var pos = new Vector3(x, y - sink, z);
                 var mat = Matrix4x4.TRS(pos, Quaternion.Euler(0f, yaw, 0f), Vector3.one * sc);
-                GetLandmarkBucket(pos, 12f).items.Add(new InstanceData {
-                    matrix = mat, position = pos, param = new Vector4(1f, 1f, 1f, 0.92f),
-                    archetype = rockArch, radius = 5f * sc
-                });
+                GetLandmarkBucket(pos, 12f).AddItem(mat, pos, new Vector4(1f, 1f, 1f, 0.92f), rockArch, 5f * sc);
                 RegisterRockCollider(landmarkObstacles, mat, rockArch, Vector3.one * sc);
             }
 
@@ -815,9 +1071,7 @@ namespace Backcountry
 
             float ly = field.Height(-6f, 1330f);
             var lMat = Matrix4x4.TRS(new Vector3(-6f, ly - 0.08f, 1330f), Quaternion.Euler(0f, 90f, 0f), Vector3.one);
-            GetLandmarkBucket(new Vector3(-6f, ly, 1330f), 6f).items.Add(new InstanceData {
-                matrix = lMat, position = new Vector3(-6f, ly, 1330f), param = Vector4.one, archetype = 11, radius = 3.2f
-            });
+            GetLandmarkBucket(new Vector3(-6f, ly, 1330f), 6f).AddItem(lMat, new Vector3(-6f, ly, 1330f), Vector4.one, 11, 3.2f);
             RegisterFallenLogCollider(landmarkObstacles, lMat, 1f);
         }
 
@@ -888,22 +1142,58 @@ namespace Backcountry
             batchFades[slot].Add(fade);
         }
 
+        bool SphereInFrustum(Vector3 center, float radius)
+        {
+            for (int p = 0; p < 6; p++)
+            {
+                var pl = frustum[p];
+                if (pl.normal.x * center.x + pl.normal.y * center.y + pl.normal.z * center.z + pl.distance < -radius)
+                    return false;
+            }
+            return true;
+        }
+
+        // 0 = Outside, 1 = Intersects, 2 = FullyInside (skips per-item SphereInFrustum for ~75% of cells!)
+        int FrustumClassifyAABB(in Bounds b)
+        {
+            Vector3 c = b.center;
+            Vector3 e = b.extents;
+            int result = 2;
+            for (int p = 0; p < 6; p++)
+            {
+                var pl = frustum[p];
+                Vector3 n = pl.normal;
+                float r = e.x * Mathf.Abs(n.x) + e.y * Mathf.Abs(n.y) + e.z * Mathf.Abs(n.z);
+                float d = n.x * c.x + n.y * c.y + n.z * c.z + pl.distance;
+                if (d < -r) return 0;
+                if (d < r) result = 1;
+            }
+            return result;
+        }
+
         public void Render(Camera cam, float lodBias, float shadowDistance = 225f, bool lod1Shadows = true)
         {
             if (cam == null || visuals == null) return;
             GeometryUtility.CalculateFrustumPlanes(cam, frustum);
             Vector3 camPos = cam.transform.position;
+            Vector3 camFwd = cam.transform.forward;
 
             float tLod0 = 43f * lodBias;
-            float tLod0Half = 4.5f * lodBias;
+            float tLod0Half = 5.5f * lodBias;
             float tLod1 = 142f * lodBias;
-            float tLod1Half = 10f * lodBias;
+            float tLod1Half = 11.5f * lodBias;
             float tMax = 440f * lodBias;
-            Shader.SetGlobalFloat("_BackcountryTreeRange", tMax);
+            Shader.SetGlobalFloat(TreeRangeId, tMax);
             float tMaxFade = 70f * lodBias;
             float tMaxSq = tMax * tMax;
+            float tMaxFadeStart = tMax - tMaxFade;
+            float tMaxFadeStartSq = tMaxFadeStart * tMaxFadeStart;
+            float invTMaxFade = 1f / Mathf.Max(1f, tMaxFade);
+            float lod2OnlyDist = tLod1 + tLod1Half + 8f;
+            float lod2OnlySq = lod2OnlyDist * lod2OnlyDist;
             float shadowCastMax = shadowDistance + 24f;
             float shadowCastMaxSq = shadowCastMax * shadowCastMax;
+            float nearOnlyShadowMax = Mathf.Min(tLod0 * 1.20f, shadowDistance * 0.52f);
 
             float rLod0 = 92f * lodBias;
             float rLod0Half = 6f * lodBias;
@@ -913,7 +1203,6 @@ namespace Backcountry
 
             float shrubMaxSq = (135f * lodBias) * (135f * lodBias);
             float logMaxSq = (240f * lodBias) * (240f * lodBias);
-            // Lift towers stay visible across whole alpine valleys (up to 3,600 m!)
             float buildMax = 3600f;
             float buildMaxSq = buildMax * buildMax;
 
@@ -930,107 +1219,147 @@ namespace Backcountry
                 for (int b = 0; b < listBuckets.Count; b++)
                 {
                     var bucket = listBuckets[b];
-                    if (!GeometryUtility.TestPlanesAABB(frustum, bucket.bounds)) continue;
-                    if (bucket.bounds.SqrDistance(camPos) > maxCullSq) continue;
+                    float bucketDistSq = bucket.bounds.SqrDistance(camPos);
+                    if (bucketDistSq > maxCullSq) continue;
 
-                    var list = bucket.items;
+                    int frustumState = FrustumClassifyAABB(in bucket.bounds);
+                    bool bucketInFrustum = frustumState > 0;
+                    bool bucketFullyInside = frustumState == 2;
+                    bool bucketCanCastShadow = bucketDistSq <= shadowCastMaxSq;
+                    if (!bucketInFrustum && !bucketCanCastShadow) continue;
+
+                    bool farLod2Only = bucketDistSq > lod2OnlySq && !bucketCanCastShadow;
+
+                    var positions = bucket.positions;
+                    var archetypes = bucket.archetypes;
+                    var radii = bucket.radii;
+                    var matrices = bucket.matrices;
+                    var itemParams = bucket.itemParams;
                     var lodsCache = bucket.lastLod;
-                    while (lodsCache.Count < list.Count) lodsCache.Add(255);
+                    int count = positions.Count;
 
-                    for (int i = 0; i < list.Count; i++)
+                    for (int i = 0; i < count; i++)
                     {
-                        var item = list[i];
-                        float dSq = (item.position - camPos).sqrMagnitude;
-                        if (item.archetype < 4)
+                        Vector3 itemPos = positions[i];
+                        float dx = itemPos.x - camPos.x;
+                        float dy = itemPos.y - camPos.y;
+                        float dz = itemPos.z - camPos.z;
+                        float dSq = dx * dx + dy * dy + dz * dz;
+                        byte arch = archetypes[i];
+
+                        if (arch < 4)
                         {
                             if (dSq > tMaxSq) continue;
-                            float dist = Mathf.Sqrt(dSq);
-                            if (dSq <= shadowCastMaxSq)
-                            {
-                                if (dist < tLod0) PushSlot(26 + item.archetype, item.matrix, item.param, 1f);
-                                else if (lod1Shadows || dist < shadowDistance * 0.85f) PushSlot(30 + item.archetype, item.matrix, item.param, 1f);
-                            }
-                            // Trees behind the camera still cast shadows onto the piste.
-                            float r = item.radius;
-                            var bounds = new Bounds(item.position + Vector3.up * (1.5f * r), new Vector3(2f, 4f, 2f) * r);
-                            if (!GeometryUtility.TestPlanesAABB(frustum, bounds)) continue;
-                            byte prev = lodsCache[i];
-                            float h0 = prev == 0 ? 3.5f : (prev == 1 ? -3.5f : 0f);
-                            float h1 = prev == 1 ? 6.0f : (prev == 2 ? -6.0f : 0f);
-                            float c0 = tLod0 + h0;
-                            float c1 = tLod1 + h1;
-                            int baseSlot = item.archetype * 3;
+                            bool visible = bucketFullyInside || (bucketInFrustum && SphereInFrustum(
+                                new Vector3(itemPos.x, itemPos.y + 1.35f * radii[i], itemPos.z), radii[i] * 1.95f));
 
-                            if (dist < c0 - tLod0Half)
+                            if (farLod2Only)
+                            {
+                                if (!visible) continue;
+                                lodsCache[i] = 2;
+                                VisibleLod2Trees++;
+                                float farFade = dSq > tMaxFadeStartSq ? Mathf.Clamp01((tMax - Mathf.Sqrt(dSq)) * invTMaxFade) : 1f;
+                                if (farFade > 0.02f) PushSlot(arch * 3 + 2, matrices[i], itemParams[i], farFade);
+                                continue;
+                            }
+
+                            float dist = -1f;
+                            if (bucketCanCastShadow && dSq <= shadowCastMaxSq)
+                            {
+                                float fwdDot = dx * camFwd.x + dy * camFwd.y + dz * camFwd.z;
+                                if (visible || fwdDot > -38f)
+                                {
+                                    dist = Mathf.Sqrt(dSq);
+                                    if (dist < tLod0) PushSlot(26 + arch, matrices[i], itemParams[i], 1f);
+                                    else if (lod1Shadows) PushSlot(30 + arch, matrices[i], itemParams[i], 1f);
+                                    else if (dist < nearOnlyShadowMax) PushSlot(30 + arch, matrices[i], itemParams[i], 1f);
+                                }
+                            }
+                            if (!visible) continue;
+                            if (dist < 0f) dist = Mathf.Sqrt(dSq);
+
+                            // Decoupled directional hysteresis: state flips ONLY after completing the full
+                            // cross-fade band, eliminating single-frame dither snaps when crossing 50%!
+                            byte prev = lodsCache[i];
+                            float c0 = prev == 0 ? tLod0 + 2.5f : (prev == 1 ? tLod0 - 2.5f : tLod0);
+                            float c1 = prev == 1 ? tLod1 + 4.5f : (prev == 2 ? tLod1 - 4.5f : tLod1);
+                            int baseSlot = arch * 3;
+
+                            if (dist <= c0 - tLod0Half)
                             {
                                 lodsCache[i] = 0; VisibleLod0Trees++;
-                                PushSlot(baseSlot, item.matrix, item.param, 1f);
+                                PushSlot(baseSlot, matrices[i], itemParams[i], 1f);
                             }
                             else if (dist < c0 + tLod0Half)
                             {
                                 float t = Mathf.Clamp01((dist - (c0 - tLod0Half)) / (2f * tLod0Half));
-                                lodsCache[i] = t < 0.5f ? (byte)0 : (byte)1;
                                 VisibleLod0Trees++; VisibleLod1Trees++;
-                                PushSlot(baseSlot,     item.matrix, item.param, -Mathf.Clamp(t, 0.02f, 0.98f));
-                                PushSlot(baseSlot + 1, item.matrix, item.param,  Mathf.Clamp(t, 0.02f, 0.98f));
+                                PushSlot(baseSlot,     matrices[i], itemParams[i], -Mathf.Clamp(t, 0.02f, 0.98f));
+                                PushSlot(baseSlot + 1, matrices[i], itemParams[i],  Mathf.Clamp(t, 0.02f, 0.98f));
                             }
-                            else if (dist < c1 - tLod1Half)
+                            else if (dist <= c1 - tLod1Half)
                             {
                                 lodsCache[i] = 1; VisibleLod1Trees++;
-                                PushSlot(baseSlot + 1, item.matrix, item.param, 1f);
+                                PushSlot(baseSlot + 1, matrices[i], itemParams[i], 1f);
                             }
                             else if (dist < c1 + tLod1Half)
                             {
                                 float t = Mathf.Clamp01((dist - (c1 - tLod1Half)) / (2f * tLod1Half));
-                                lodsCache[i] = t < 0.5f ? (byte)1 : (byte)2;
                                 VisibleLod1Trees++; VisibleLod2Trees++;
-                                PushSlot(baseSlot + 1, item.matrix, item.param, -Mathf.Clamp(t, 0.02f, 0.98f));
-                                PushSlot(baseSlot + 2, item.matrix, item.param,  Mathf.Clamp(t, 0.02f, 0.98f));
+                                PushSlot(baseSlot + 1, matrices[i], itemParams[i], -Mathf.Clamp(t, 0.02f, 0.98f));
+                                PushSlot(baseSlot + 2, matrices[i], itemParams[i],  Mathf.Clamp(t, 0.02f, 0.98f));
                             }
                             else
                             {
                                 lodsCache[i] = 2; VisibleLod2Trees++;
-                                float farFade = dist > tMax - tMaxFade ? Mathf.Clamp01((tMax - dist) / Mathf.Max(1f, tMaxFade)) : 1f;
-                                if (farFade > 0.02f) PushSlot(baseSlot + 2, item.matrix, item.param, farFade);
+                                float farFade = dist > tMaxFadeStart ? Mathf.Clamp01((tMax - dist) * invTMaxFade) : 1f;
+                                if (farFade > 0.02f) PushSlot(baseSlot + 2, matrices[i], itemParams[i], farFade);
                             }
-
                         }
-                        else if (item.archetype < 9)
+                        else if (arch < 9)
                         {
                             if (dSq > rMaxSq) continue;
+                            bool visible = bucketFullyInside || (bucketInFrustum && SphereInFrustum(
+                                new Vector3(itemPos.x, itemPos.y + 0.5f * radii[i], itemPos.z), radii[i] * 1.45f));
+                            int rockIdx = arch - 4;
+                            if (bucketCanCastShadow && dSq <= shadowCastMaxSq)
+                            {
+                                float fwdDot = dx * camFwd.x + dy * camFwd.y + dz * camFwd.z;
+                                if (visible || fwdDot > -28f) PushSlot(34 + rockIdx, matrices[i], itemParams[i], 1f);
+                            }
+                            if (!visible) continue;
                             VisibleRocks++;
                             float dist = Mathf.Sqrt(dSq);
-                            int rockIdx = item.archetype - 4;
                             int baseSlot = 12 + rockIdx * 2;
-                            if (dist < rLod0 - rLod0Half) PushSlot(baseSlot, item.matrix, item.param, 1f);
+                            if (dist < rLod0 - rLod0Half) PushSlot(baseSlot, matrices[i], itemParams[i], 1f);
                             else if (dist < rLod0 + rLod0Half)
                             {
                                 float t = Mathf.Clamp01((dist - (rLod0 - rLod0Half)) / (2f * rLod0Half));
-                                PushSlot(baseSlot,     item.matrix, item.param, -Mathf.Clamp(t, 0.02f, 0.98f));
-                                PushSlot(baseSlot + 1, item.matrix, item.param,  Mathf.Clamp(t, 0.02f, 0.98f));
+                                PushSlot(baseSlot,     matrices[i], itemParams[i], -Mathf.Clamp(t, 0.02f, 0.98f));
+                                PushSlot(baseSlot + 1, matrices[i], itemParams[i],  Mathf.Clamp(t, 0.02f, 0.98f));
                             }
                             else
                             {
                                 float farFade = dist > rMax - rMaxFade ? Mathf.Clamp01((rMax - dist) / Mathf.Max(1f, rMaxFade)) : 1f;
-                                if (farFade > 0.02f) PushSlot(baseSlot + 1, item.matrix, item.param, farFade);
+                                if (farFade > 0.02f) PushSlot(baseSlot + 1, matrices[i], itemParams[i], farFade);
                             }
-                            if (dSq <= shadowCastMaxSq) PushSlot(34 + rockIdx, item.matrix, item.param, 1f);
                         }
-                        else if (item.archetype == 9) { if (dSq <= rMaxSq) PushSlot(22, item.matrix, item.param, 1f); }
-                        else if (item.archetype == 10) { if (dSq <= shrubMaxSq) PushSlot(23, item.matrix, item.param, 1f); }
-                        else if (item.archetype == 11) { if (dSq <= logMaxSq) PushSlot(24, item.matrix, item.param, 1f); }
-                        else if (item.archetype == 12) { if (dSq <= tMaxSq) PushSlot(25, item.matrix, item.param, 1f); }
-                        else if (item.archetype == 17)
+                        else if (!bucketInFrustum) continue;
+                        else if (arch == 9) { if (dSq <= rMaxSq) PushSlot(22, matrices[i], itemParams[i], 1f); }
+                        else if (arch == 10) { if (dSq <= shrubMaxSq) PushSlot(23, matrices[i], itemParams[i], 1f); }
+                        else if (arch == 11) { if (dSq <= logMaxSq) PushSlot(24, matrices[i], itemParams[i], 1f); }
+                        else if (arch == 12) { if (dSq <= tMaxSq) PushSlot(25, matrices[i], itemParams[i], 1f); }
+                        else if (arch == 17)
                         {
                             if (dSq > buildMaxSq) continue;
                             VisibleTowers++;
                             float dist = Mathf.Sqrt(dSq);
                             float fade = dist > buildMax - 240f ? Mathf.Clamp01((buildMax - dist) / 240f) : 1f;
-                            if (fade > 0.02f) PushSlot(39, item.matrix, item.param, fade);
+                            if (fade > 0.02f) PushSlot(39, matrices[i], itemParams[i], fade);
                         }
-                        else if (item.archetype == 20)
+                        else if (arch == 20)
                         {
-                            if (dSq <= rMaxSq) PushSlot(40, item.matrix, item.param, 1f);
+                            if (dSq <= rMaxSq) PushSlot(40, matrices[i], itemParams[i], 1f);
                         }
                     }
                 }
@@ -1041,25 +1370,24 @@ namespace Backcountry
 
             if (visuals.HasForestAssets)
             {
-                LodMeshSet[] trees = { visuals.spruceTall, visuals.spruceBroad, visuals.pineWindblown, visuals.firSapling };
                 for (int a = 0; a < 4; a++)
                 {
-                    Mesh[] lods = { trees[a].lod0, trees[a].lod1, trees[a].lod2 };
                     for (int l = 0; l < 3; l++)
                     {
                         int slot = a * 3 + l;
-                        if (batchMatrices[slot].Count == 0 || lods[l] == null) continue;
-                        DrawInstancedSubmeshes(lods[l], visuals.coniferBark, visuals.coniferFoliage, visuals.coniferSnow,
+                        Mesh m = treeLodMeshes[a, l];
+                        if (batchMatrices[slot].Count == 0 || m == null) continue;
+                        DrawInstancedSubmeshes(m, visuals.coniferBark, visuals.coniferFoliage, visuals.coniferSnow,
                             batchMatrices[slot], batchParams[slot], batchFades[slot], ShadowCastingMode.Off);
                     }
                     int nearSh = 26 + a;
-                    Mesh nearProxy = lods[1] != null ? lods[1] : lods[0];
+                    Mesh nearProxy = treeLodMeshes[a, 1] != null ? treeLodMeshes[a, 1] : treeLodMeshes[a, 0];
                     if (batchMatrices[nearSh].Count > 0 && nearProxy != null)
                         DrawInstancedTwo(nearProxy, visuals.coniferBark, visuals.coniferFoliage,
                             batchMatrices[nearSh], batchParams[nearSh], batchFades[nearSh], ShadowCastingMode.ShadowsOnly);
 
                     int farSh = 30 + a;
-                    Mesh farProxy = lods[2] != null ? lods[2] : nearProxy;
+                    Mesh farProxy = treeLodMeshes[a, 2] != null ? treeLodMeshes[a, 2] : nearProxy;
                     if (batchMatrices[farSh].Count > 0 && farProxy != null)
                         DrawInstancedTwo(farProxy, visuals.coniferBark, visuals.coniferFoliage,
                             batchMatrices[farSh], batchParams[farSh], batchFades[farSh], ShadowCastingMode.ShadowsOnly);
@@ -1071,24 +1399,17 @@ namespace Backcountry
 
             if (visuals.HasRockAssets)
             {
-                LodMeshSet[] rocks = {
-                    visuals.boulderA,
-                    visuals.boulderB,
-                    visuals.boulderC.lod0 != null ? visuals.boulderC : visuals.boulderA,
-                    visuals.crag.lod0 != null ? visuals.crag : visuals.outcrop,
-                    visuals.outcrop
-                };
                 for (int a = 0; a < 5; a++)
                 {
-                    Mesh[] lods = { rocks[a].lod0, rocks[a].lod1 };
                     for (int l = 0; l < 2; l++)
                     {
                         int slot = 12 + a * 2 + l;
-                        if (batchMatrices[slot].Count == 0 || lods[l] == null) continue;
-                        DrawInstancedSingle(lods[l], visuals.alpineRock, batchMatrices[slot], batchParams[slot], batchFades[slot], ShadowCastingMode.Off);
+                        Mesh m = rockLodMeshes[a, l];
+                        if (batchMatrices[slot].Count == 0 || m == null) continue;
+                        DrawInstancedSingle(m, visuals.alpineRock, batchMatrices[slot], batchParams[slot], batchFades[slot], ShadowCastingMode.Off);
                     }
                     int rockSh = 34 + a;
-                    Mesh rockProxy = lods[1] != null ? lods[1] : lods[0];
+                    Mesh rockProxy = rockLodMeshes[a, 1] != null ? rockLodMeshes[a, 1] : rockLodMeshes[a, 0];
                     if (batchMatrices[rockSh].Count > 0 && rockProxy != null)
                         DrawInstancedSingle(rockProxy, visuals.alpineRock, batchMatrices[rockSh], batchParams[rockSh], batchFades[rockSh], ShadowCastingMode.ShadowsOnly);
                 }
@@ -1109,15 +1430,26 @@ namespace Backcountry
                 DrawInstancedTwo(visuals.liftTower, visuals.alpineBuilding, visuals.coniferSnow,
                     batchMatrices[39], batchParams[39], batchFades[39], ShadowCastingMode.On);
 
+            // Lift-level frustum + distance culling for moving chairs (skips distant lifts in O(1)!)
             float phase = Mathf.Repeat(Time.time * 4.2f, 62f);
-            foreach (var span in haulRope)
+            const float chairRangeSq = 1050f * 1050f;
+            for (int g = 0; g < liftGroups.Count; g++)
             {
-                if ((span.a - camPos).sqrMagnitude > 1050f * 1050f) continue;
-                float d = span.start + Mathf.Repeat(phase - span.start, 62f);
-                if (d >= span.end) continue;
-                Vector3 pos = Vector3.Lerp(span.a, span.b, (d - span.start) / (span.end - span.start));
-                Vector3 heading = Vector3.ProjectOnPlane(span.b - span.a, Vector3.up);
-                PushSlot(41, Matrix4x4.TRS(pos, Quaternion.LookRotation(heading), Vector3.one), Vector4.one, 1f);
+                var grp = liftGroups[g];
+                if (grp.bounds.SqrDistance(camPos) > chairRangeSq) continue;
+                if (!GeometryUtility.TestPlanesAABB(frustum, grp.bounds)) continue;
+                int endIdx = grp.startIdx + grp.count;
+                for (int i = grp.startIdx; i < endIdx; i++)
+                {
+                    var span = haulRope[i];
+                    if ((span.a - camPos).sqrMagnitude > chairRangeSq) continue;
+                    float d = span.start + Mathf.Repeat(phase - span.start, 62f);
+                    if (d >= span.end) continue;
+                    Vector3 pos = Vector3.Lerp(span.a, span.b, (d - span.start) / (span.end - span.start));
+                    Vector3 heading = Vector3.ProjectOnPlane(span.b - span.a, Vector3.up);
+                    if (heading.sqrMagnitude > 1e-4f)
+                        PushSlot(41, Matrix4x4.TRS(pos, Quaternion.LookRotation(heading), Vector3.one), Vector4.one, 1f);
+                }
             }
             if (batchMatrices[41].Count > 0)
                 DrawInstancedSingle(chairMesh, visuals.alpineBuilding, batchMatrices[41], batchParams[41], batchFades[41], ShadowCastingMode.On);
@@ -1128,9 +1460,29 @@ namespace Backcountry
 
         public void Dispose()
         {
+            disposed = true;
             if (parkPoleMesh != null) Object.Destroy(parkPoleMesh);
             parkPoleMesh = null;
             if (chairMesh) Object.Destroy(chairMesh);
+            chairMesh = null;
+        }
+
+        Matrix4x4[] PrepareUpload(List<Matrix4x4> mats, List<Vector4> prms, List<float> fades, int offset, int count)
+        {
+            Matrix4x4[] dstM;
+            Vector4[] dstP;
+            float[] dstF;
+            if (count <= 64) { dstM = uploadMat64; dstP = uploadPrm64; dstF = uploadFade64; }
+            else if (count <= 256) { dstM = uploadMat256; dstP = uploadPrm256; dstF = uploadFade256; }
+            else { dstM = uploadMatrices; dstP = uploadParams; dstF = uploadFades; }
+
+            mats.CopyTo(offset, dstM, 0, count);
+            prms.CopyTo(offset, dstP, 0, count);
+            fades.CopyTo(offset, dstF, 0, count);
+            mpb.Clear();
+            mpb.SetVectorArray(InstanceParamsId, dstP);
+            mpb.SetFloatArray(LodFadeId, dstF);
+            return dstM;
         }
 
         void DrawInstancedTwo(Mesh mesh, Material mat0, Material mat1, List<Matrix4x4> mats, List<Vector4> prms,
@@ -1141,19 +1493,14 @@ namespace Backcountry
             for (int offset = 0; offset < total; offset += BatchLimit)
             {
                 int count = Mathf.Min(BatchLimit, total - offset);
-                mats.CopyTo(offset, uploadMatrices, 0, count);
-                prms.CopyTo(offset, uploadParams, 0, count);
-                fades.CopyTo(offset, uploadFades, 0, count);
-                mpb.Clear();
-                mpb.SetVectorArray(InstanceParamsId, uploadParams);
-                mpb.SetFloatArray(LodFadeId, uploadFades);
+                var dstM = PrepareUpload(mats, prms, fades, offset, count);
 
                 var rp0 = new RenderParams(mat0) { shadowCastingMode = shadows, receiveShadows = true, matProps = mpb };
-                Graphics.RenderMeshInstanced(rp0, mesh, 0, uploadMatrices, count);
+                Graphics.RenderMeshInstanced(rp0, mesh, 0, dstM, count);
                 if (subCount > 1 && mat1 != null)
                 {
                     var rp1 = new RenderParams(mat1) { shadowCastingMode = shadows, receiveShadows = true, matProps = mpb };
-                    Graphics.RenderMeshInstanced(rp1, mesh, 1, uploadMatrices, count);
+                    Graphics.RenderMeshInstanced(rp1, mesh, 1, dstM, count);
                 }
             }
         }
@@ -1166,24 +1513,19 @@ namespace Backcountry
             for (int offset = 0; offset < total; offset += BatchLimit)
             {
                 int count = Mathf.Min(BatchLimit, total - offset);
-                mats.CopyTo(offset, uploadMatrices, 0, count);
-                prms.CopyTo(offset, uploadParams, 0, count);
-                fades.CopyTo(offset, uploadFades, 0, count);
-                mpb.Clear();
-                mpb.SetVectorArray(InstanceParamsId, uploadParams);
-                mpb.SetFloatArray(LodFadeId, uploadFades);
+                var dstM = PrepareUpload(mats, prms, fades, offset, count);
 
                 var rp0 = new RenderParams(barkMat) { shadowCastingMode = shadows, receiveShadows = true, matProps = mpb };
-                Graphics.RenderMeshInstanced(rp0, mesh, 0, uploadMatrices, count);
+                Graphics.RenderMeshInstanced(rp0, mesh, 0, dstM, count);
                 if (subCount > 1)
                 {
                     var rp1 = new RenderParams(foliageMat) { shadowCastingMode = shadows, receiveShadows = true, matProps = mpb };
-                    Graphics.RenderMeshInstanced(rp1, mesh, 1, uploadMatrices, count);
+                    Graphics.RenderMeshInstanced(rp1, mesh, 1, dstM, count);
                 }
                 if (subCount > 2)
                 {
                     var rp2 = new RenderParams(snowMat) { shadowCastingMode = shadows, receiveShadows = true, matProps = mpb };
-                    Graphics.RenderMeshInstanced(rp2, mesh, 2, uploadMatrices, count);
+                    Graphics.RenderMeshInstanced(rp2, mesh, 2, dstM, count);
                 }
             }
         }
@@ -1195,15 +1537,10 @@ namespace Backcountry
             for (int offset = 0; offset < total; offset += BatchLimit)
             {
                 int count = Mathf.Min(BatchLimit, total - offset);
-                mats.CopyTo(offset, uploadMatrices, 0, count);
-                prms.CopyTo(offset, uploadParams, 0, count);
-                fades.CopyTo(offset, uploadFades, 0, count);
-                mpb.Clear();
-                mpb.SetVectorArray(InstanceParamsId, uploadParams);
-                mpb.SetFloatArray(LodFadeId, uploadFades);
+                var dstM = PrepareUpload(mats, prms, fades, offset, count);
 
                 var rp = new RenderParams(mat) { shadowCastingMode = shadows, receiveShadows = true, matProps = mpb };
-                Graphics.RenderMeshInstanced(rp, mesh, 0, uploadMatrices, count);
+                Graphics.RenderMeshInstanced(rp, mesh, 0, dstM, count);
             }
         }
     }

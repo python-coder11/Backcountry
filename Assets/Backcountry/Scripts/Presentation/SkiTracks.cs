@@ -94,10 +94,11 @@ namespace Backcountry
             connected = true;
             lastPosition = p;
             cursor = (cursor + 1) % Capacity;
-            mesh.vertices = vertices;
-            mesh.normals = normals;
-            mesh.colors32 = colors;
-            mesh.RecalculateBounds();
+            mesh.SetVertices(vertices);
+            mesh.SetNormals(normals);
+            mesh.SetColors(colors);
+            // Update AABB centered on active ski trail instead of scanning all 2,080 vertices on every 0.28 m step!
+            mesh.bounds = new Bounds(p, new Vector3(180f, 120f, 180f));
         }
     }
 }

@@ -72,10 +72,14 @@ Shader "Backcountry/ConiferFoliage"
                 UNITY_SETUP_INSTANCE_ID(v);
                 UNITY_TRANSFER_INSTANCE_ID(v, o);
                 float3 world = TransformObjectToWorld(v.pos.xyz);
-                float phase = _Time.y * 1.15 + world.x * 0.17 + world.z * 0.13;
-                float gust = sin(phase) + 0.42 * sin(phase * 2.3 + world.y * 0.35);
-                world.x += gust * _WindStrength * v.color.r;
-                world.z += cos(phase * 0.85) * _WindStrength * 0.6 * v.color.r;
+                float3 toCamV = _WorldSpaceCameraPos - world;
+                if (dot(toCamV, toCamV) < 21025.0) // Skip vertex wind sway beyond 145 m!
+                {
+                    float phase = _Time.y * 1.15 + world.x * 0.17 + world.z * 0.13;
+                    float gust = sin(phase) + 0.42 * sin(phase * 2.3 + world.y * 0.35);
+                    world.x += gust * _WindStrength * v.color.r;
+                    world.z += cos(phase * 0.85) * _WindStrength * 0.6 * v.color.r;
+                }
                 o.world = world;
                 o.pos = TransformWorldToHClip(world);
                 o.normal = TransformObjectToWorldNormal(v.normal);
@@ -98,29 +102,38 @@ Shader "Backcountry/ConiferFoliage"
                 half coverage = AlphaClip(tex.a, _Cutoff);
                 half4 mask = SAMPLE_TEXTURE2D(_SnowMask, sampler_SnowMask, p.uv);
                 half3 baseN = normalize(p.normal);
-                half3 T = normalize(p.tangent.xyz);
-                half3 B = cross(baseN, T) * p.tangent.w;
-                half2 needleSlope = SAMPLE_TEXTURE2D(_NormalMap, sampler_NormalMap, p.uv).xy * 2 - 1;
-                half3 needleN = normalize(baseN + (T * needleSlope.x - B * needleSlope.y) * 0.32);
-                if (!isFrontFace) needleN = -needleN;
 
                 float3 toCam = _WorldSpaceCameraPos - p.world;
                 float dist = length(toCam);
                 half3 V = half3(toCam / max(dist, 1e-4));
                 half nearFade = saturate(1.0 - dist / 80.0);
 
+                // Distance-gate high-frequency tangent normal & grain fetches (>80 m LOD1/LOD2 skip 2 texture fetches!)
+                half3 needleN = isFrontFace ? baseN : -baseN;
+                half3 snowN = normalize(baseN + half3(0.0, 0.14, 0.0));
+                half pocket = 0.54;
+                if (nearFade > 0.01)
+                {
+                    half3 T = normalize(p.tangent.xyz);
+                    half3 B = cross(baseN, T) * p.tangent.w;
+                    half2 needleSlope = SAMPLE_TEXTURE2D(_NormalMap, sampler_NormalMap, p.uv).xy * 2 - 1;
+                    needleN = normalize(baseN + (T * needleSlope.x - B * needleSlope.y) * (0.32 * nearFade));
+                    if (!isFrontFace) needleN = -needleN;
+
+                    pocket = BackcountryNoise(p.world.xz * 6.2 + p.world.y * 3.4);
+                    half2 slope = mask.gb * 2 - 1;
+                    half2 grain = SAMPLE_TEXTURE2D(_SnowNormal, sampler_SnowNormal, p.world.xz * 0.72).xy * 2 - 1;
+                    snowN = normalize(baseN + half3(0, 0.14, 0) + (T * slope.x + B * slope.y) * (0.95 * nearFade)
+                                    + half3(grain.x, 0, grain.y) * (0.12 * nearFade));
+                }
+
                 // Shelter and slope determine snow coverage even when the camera moves under a limb.
                 half drift = BackcountryNoise(p.world.xz * 1.65 + p.world.y * 0.83);
                 half exposure = p.color.b * instSnow * _SnowStrength * (0.75 + 0.5 * drift);
                 half top = isFrontFace ? smoothstep(0.04, 0.80, baseN.y) : 0;
-                half pocket = BackcountryNoise(p.world.xz * 6.2 + p.world.y * 3.4);
                 half load = mask.r * exposure * top * (0.26 + 0.92 * pocket);
                 half snowW = smoothstep(0.27, 0.92, load);
                 half frost = smoothstep(0.04, 0.47, load) * (1.0 - snowW);
-                half2 slope = mask.gb * 2 - 1;
-                half2 grain = SAMPLE_TEXTURE2D(_SnowNormal, sampler_SnowNormal, p.world.xz * 0.72).xy * 2 - 1;
-                half3 snowN = normalize(baseN + half3(0, 0.14, 0) + (T * slope.x + B * slope.y) * 0.95
-                                        + half3(grain.x, 0, grain.y) * 0.12 * nearFade);
                 half3 pineCol = (tex.rgb * half3(1.36, 1.22, 1.32) + half3(0.029, 0.045, 0.041))
                               * treeTint * (0.64 + 0.42 * p.color.a);
                 pineCol += half3(0.19, 0.23, 0.26) * frost;
@@ -177,11 +190,11 @@ Shader "Backcountry/ConiferFoliage"
                 UNITY_SETUP_INSTANCE_ID(v);
                 UNITY_TRANSFER_INSTANCE_ID(v, o);
                 float3 world = TransformObjectToWorld(v.pos.xyz);
-                // Damp high-frequency wind sway in shadow pass so fine needles don't shimmer across shadow texels.
-                float phase = _Time.y * 0.85 + world.x * 0.17 + world.z * 0.13;
+                // Align shadow-pass phase cleanly with forward wind sway (damped amplitude prevents shadow shimmer)
+                float phase = _Time.y * 1.15 + world.x * 0.17 + world.z * 0.13;
                 float gust = sin(phase);
-                world.x += gust * (_WindStrength * 0.28) * v.color.r;
-                world.z += cos(phase * 0.85) * (_WindStrength * 0.16) * v.color.r;
+                world.x += gust * (_WindStrength * 0.35) * v.color.r;
+                world.z += cos(phase * 0.85) * (_WindStrength * 0.21) * v.color.r;
                 o.pos = TransformWorldToHClip(ApplyShadowBias(world, TransformObjectToWorldNormal(v.normal), _LightDirection));
                 o.uv = v.uv;
                 return o;

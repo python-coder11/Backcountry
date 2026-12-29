@@ -95,6 +95,33 @@ bench_run() {
     grep -q '^BENCH COMPLETE' Logs/bench.log
 }
 
+perfbench_run() {
+    local width="${2:-1920}"
+    local height="${3:-1080}"
+    local preset="${4:-0}"
+    shift 4 2>/dev/null || shift $# 2>/dev/null || true
+    mkdir -p Captures/PerfBench
+    Builds/Backcountry.app/Contents/MacOS/Backcountry -screen-fullscreen 0 -screen-width "$width" -screen-height "$height" \
+        -logFile "$PWD/Logs/perfbench_${preset}.log" -backcountryCapture "$PWD/Captures/PerfBench" \
+        -backcountryPerfBench -backcountryPreset "$preset" "$@" > Logs/perfbench-startup.log
+    grep -E '^PERFBENCH' "Logs/perfbench_${preset}.log"
+    grep -q '^PERFBENCH COMPLETE' "Logs/perfbench_${preset}.log"
+}
+
+endurance_run() {
+    local minutes="${2:-30}"
+    local width="${3:-1920}"
+    local height="${4:-1080}"
+    local preset="${5:-4}"
+    shift 5 2>/dev/null || shift $# 2>/dev/null || true
+    mkdir -p Captures/Endurance
+    Builds/Backcountry.app/Contents/MacOS/Backcountry -screen-fullscreen 0 -screen-width "$width" -screen-height "$height" \
+        -logFile "$PWD/Logs/endurance_${preset}.log" -backcountryCapture "$PWD/Captures/Endurance" \
+        -backcountryEndurance "$minutes" -backcountryPreset "$preset" "$@" > Logs/endurance-startup.log
+    grep -E '^PERFBENCH INIT|^ENDURANCE' "Logs/endurance_${preset}.log"
+    grep -q '^ENDURANCE COMPLETE' "Logs/endurance_${preset}.log"
+}
+
 case "${1:-}" in
     import) editor import -nographics -quit ;;
     test) test_skiing ;;
@@ -106,8 +133,10 @@ case "${1:-}" in
     lodqa) lodqa_run "$@" ;;
     worldqa) worldqa_run "$@" ;;
     bench) bench_run "$@" ;;
+    perfbench) perfbench_run "$@" ;;
+    endurance) endurance_run "$@" ;;
     profile) profile_run ;;
     review) python3 Tools/review.py ;;
     verify) test_skiing; test_play; build_mac; capture_run; python3 Tools/review.py ;;
-    *) echo 'Usage: Tools/unity.sh import|test|play|build|capture|scenic|envqa|lodqa|worldqa|bench|profile|review|verify' >&2; exit 2 ;;
+    *) echo 'Usage: Tools/unity.sh import|test|play|build|capture|scenic|envqa|lodqa|worldqa|bench|perfbench|endurance|profile|review|verify' >&2; exit 2 ;;
 esac

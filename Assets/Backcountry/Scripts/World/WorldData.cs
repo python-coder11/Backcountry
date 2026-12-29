@@ -268,7 +268,7 @@ namespace Backcountry
             float mogulW = EvaluateMogulMask(x, z);
             if (mogulW > 0.001f)
             {
-                float warp = (Mathf.PerlinNoise(x * 0.055f + 12f, z * 0.055f + 7f) - 0.5f) * 2.4f;
+                float warp = (TerrainBlueprint.Perlin2D(x * 0.055f + 12f, z * 0.055f + 7f) - 0.5f) * 2.4f;
                 float m1 = Mathf.Sin((x + warp) * 0.62f) * Mathf.Cos((z + warp * 0.8f) * 0.52f);
                 float m2 = Mathf.Sin((x - warp * 0.6f) * 0.34f + 1.1f) * Mathf.Sin(z * 0.28f);
                 float roll = 1.65f * Mathf.Sin((z - 720f) * 0.048f);

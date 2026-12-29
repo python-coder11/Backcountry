@@ -4,6 +4,77 @@ using UnityEngine.Rendering;
 
 namespace Backcountry
 {
+    /// <summary>
+    /// Value-type snapshot of continuous skier simulation state captured before/after each 120 Hz
+    /// SkiMotor.Step so SkierView and ChaseCamera interpolate ALL pose/camera scalars on the exact
+    /// same clock as root position/rotation (eliminating fixed-step quantization micro-jitter!).
+    /// </summary>
+    readonly struct SkierPoseState
+    {
+        public readonly Vector3 Position;
+        public readonly Quaternion Rotation;
+        public readonly Vector3 Velocity;
+        public readonly float Speed;
+        public readonly float Heading;
+        public readonly float Travel;
+        public readonly float Edge;
+        public readonly float HockeyStop;
+        public readonly float Load;
+        public readonly float Compression;
+        public readonly float LeftPressure;
+        public readonly float Tuck;
+        public readonly float Brake;
+        public readonly float Preload;
+        public readonly float Grab;
+        public readonly float PolePush;
+        public readonly float StridePhase;
+        public readonly float AirTime;
+        public readonly bool Grounded;
+        public readonly bool FreeExplore;
+        public readonly bool Switch;
+        public readonly TraversalMode Mode;
+        public readonly Surface Surface;
+
+        public SkierPoseState(
+            Vector3 pos, Quaternion rot, Vector3 vel, float speed, float heading, float travel,
+            float edge, float hockeyStop, float load, float compression, float leftPressure,
+            float tuck, float brake, float preload, float grab, float polePush, float stridePhase,
+            float airTime, bool grounded, bool freeExplore, bool sw, TraversalMode mode, Surface surf)
+        {
+            Position = pos; Rotation = rot; Velocity = vel; Speed = speed; Heading = heading; Travel = travel;
+            Edge = edge; HockeyStop = hockeyStop; Load = load; Compression = compression; LeftPressure = leftPressure;
+            Tuck = tuck; Brake = brake; Preload = preload; Grab = grab; PolePush = polePush; StridePhase = stridePhase;
+            AirTime = airTime; Grounded = grounded; FreeExplore = freeExplore; Switch = sw; Mode = mode; Surface = surf;
+        }
+
+        public static SkierPoseState Capture(SkiMotor m) => new(
+            m.Position, m.Rotation, m.Velocity, m.Speed, m.Heading, m.Travel,
+            m.Edge, m.HockeyStop, m.Load, m.Compression, m.LeftPressure,
+            m.Tuck, m.Brake, m.Preload, m.Grab, m.PolePush, m.StridePhase,
+            m.AirTime, m.Grounded, m.FreeExplore, m.Switch, m.Mode, m.Surface);
+
+        public static SkierPoseState Lerp(in SkierPoseState a, in SkierPoseState b, float t) => new(
+            Vector3.Lerp(a.Position, b.Position, t),
+            Quaternion.Slerp(a.Rotation, b.Rotation, t),
+            Vector3.Lerp(a.Velocity, b.Velocity, t),
+            Mathf.Lerp(a.Speed, b.Speed, t),
+            Mathf.LerpAngle(a.Heading, b.Heading, t),
+            Mathf.LerpAngle(a.Travel, b.Travel, t),
+            Mathf.Lerp(a.Edge, b.Edge, t),
+            Mathf.Lerp(a.HockeyStop, b.HockeyStop, t),
+            Mathf.Lerp(a.Load, b.Load, t),
+            Mathf.Lerp(a.Compression, b.Compression, t),
+            Mathf.Lerp(a.LeftPressure, b.LeftPressure, t),
+            Mathf.Lerp(a.Tuck, b.Tuck, t),
+            Mathf.Lerp(a.Brake, b.Brake, t),
+            Mathf.Lerp(a.Preload, b.Preload, t),
+            Mathf.Lerp(a.Grab, b.Grab, t),
+            Mathf.Lerp(a.PolePush, b.PolePush, t),
+            Mathf.Lerp(a.StridePhase, b.StridePhase, t),
+            Mathf.Lerp(a.AirTime, b.AirTime, t),
+            b.Grounded, b.FreeExplore, b.Switch, b.Mode, b.Surface);
+    }
+
     // Both cameras see the same pose. Hide the head, torso and pack from the goggle camera.
     sealed class SkierView
     {
@@ -228,57 +299,60 @@ namespace Backcountry
             }
         }
 
-        public void Pose(Vector3 position, Quaternion rotation, SkiMotor motor, ISnow snow, float dt)
+        public void Pose(in SkierPoseState pose, ISnow snow, float dt)
         {
+            Vector3 position = pose.Position;
+            Quaternion rotation = pose.Rotation;
             root.SetPositionAndRotation(position, rotation);
             bool snap = dt >= 0.99f || !skiFilterInit;
             float clampedDt = snap ? 1f : Mathf.Min(dt, 0.05f);
             float exp = snap ? 1f : 1f - Mathf.Exp(-14f * clampedDt);
             float softExp = snap ? 1f : 1f - Mathf.Exp(-9.5f * clampedDt);
-            float skiExp = snap ? 1f : 1f - Mathf.Exp((motor.Grounded ? -26f : -10f) * clampedDt);
+            float skiExp = snap ? 1f : 1f - Mathf.Exp((pose.Grounded ? -26f : -10f) * clampedDt);
 
-            bool onFoot = motor.Mode == TraversalMode.OnFoot;
-            bool touring = motor.Mode == TraversalMode.SkiTouring;
+            bool onFoot = pose.Mode == TraversalMode.OnFoot;
+            bool touring = pose.Mode == TraversalMode.SkiTouring;
             SetSkisCarried(onFoot);
 
-            float speedFactor = Mathf.Clamp01(motor.Speed / 7f);
-            lean = Mathf.Lerp(lean, onFoot || touring ? 0f : motor.Edge * speedFactor, exp);
-            hockeyBlend = Mathf.Lerp(hockeyBlend, onFoot || touring || !motor.Grounded ? 0f : motor.HockeyStop, exp);
-            airBlend = Mathf.Lerp(airBlend, motor.Grounded || onFoot || touring ? 0f : 1f,
-                snap ? 1f : 1f - Mathf.Exp((motor.Grounded ? -16f : -10.5f) * clampedDt));
-            smoothLeftPressure = Mathf.Lerp(smoothLeftPressure, motor.LeftPressure, exp);
+            float speedFactor = Mathf.Clamp01(pose.Speed / 7f);
+            lean = Mathf.Lerp(lean, onFoot || touring ? 0f : pose.Edge * speedFactor, exp);
+            hockeyBlend = Mathf.Lerp(hockeyBlend, onFoot || touring || !pose.Grounded ? 0f : pose.HockeyStop, exp);
+            airBlend = Mathf.Lerp(airBlend, pose.Grounded || onFoot || touring ? 0f : 1f,
+                snap ? 1f : 1f - Mathf.Exp((pose.Grounded ? -16f : -10.5f) * clampedDt));
+            smoothLeftPressure = Mathf.Lerp(smoothLeftPressure, pose.LeftPressure, exp);
 
             // Multi-phase athletic jump dynamics: takeoff pop -> deep apex knee tuck -> landing extension.
+            // Properly normalized with InverseLerp before SmoothStep(0, 1, t) so launch, apex & descent reach full range!
             float targetAirLift = 0f;
             float targetAirPitch = 0f;
             float targetAirCrouch = 0f;
-            if (!motor.Grounded && !onFoot && !touring)
+            if (!pose.Grounded && !onFoot && !touring)
             {
-                float vy = motor.Velocity.y;
-                float takeoffPop = 1f - Mathf.SmoothStep(0.02f, 0.17f, motor.AirTime);
-                float landingReach = Mathf.SmoothStep(-1.6f, -6.5f, vy);
+                float vy = pose.Velocity.y;
+                float takeoffPop = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.02f, 0.17f, pose.AirTime));
+                float landingReach = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-1.6f, -6.5f, vy));
                 float apexTuck = Mathf.Clamp01((1f - takeoffPop * 0.72f) * (1f - landingReach * 0.68f));
-                targetAirLift = 0.06f + 0.20f * apexTuck + motor.Grab * 0.24f;
-                targetAirCrouch = 0.34f + 0.44f * apexTuck + motor.Grab * 0.22f;
+                targetAirLift = 0.06f + 0.20f * apexTuck + pose.Grab * 0.24f;
+                targetAirCrouch = 0.34f + 0.44f * apexTuck + pose.Grab * 0.22f;
                 // Natural tip-up on launch & apex, smoothly pitching down toward the landing slope as descent builds.
-                targetAirPitch = Mathf.Lerp(-13f, 8f, landingReach) - motor.Grab * 14f;
+                targetAirPitch = Mathf.Lerp(-13f, 8f, landingReach) - pose.Grab * 14f;
             }
             airKneeLift = Mathf.Lerp(airKneeLift, targetAirLift, softExp);
             airSkiPitch = Mathf.Lerp(airSkiPitch, targetAirPitch, softExp);
 
             float hockeyMag = Mathf.Abs(hockeyBlend);
-            float groundCrouch = Mathf.Max(motor.Preload, Mathf.Max(motor.Tuck * speedFactor, hockeyMag * 0.58f));
+            float groundCrouch = Mathf.Max(pose.Preload, Mathf.Max(pose.Tuck * speedFactor, hockeyMag * 0.58f));
             // Flex through the edge change and extend on the loaded outside ski.
-            groundCrouch = Mathf.Max(groundCrouch, speedFactor * (0.10f + 0.23f * Mathf.Abs(motor.Edge - lean)));
+            groundCrouch = Mathf.Max(groundCrouch, speedFactor * (0.10f + 0.23f * Mathf.Abs(pose.Edge - lean)));
             float targetCrouch = onFoot ? 0.05f : touring ? 0.16f : Mathf.Lerp(groundCrouch, targetAirCrouch, airBlend);
             crouch = Mathf.Lerp(crouch, targetCrouch, snap ? 1f : 1f - Mathf.Exp(-11f * clampedDt));
-            brakeBlend = Mathf.Lerp(brakeBlend, motor.Brake, exp);
-            tuckBlend = Mathf.Lerp(tuckBlend, motor.Grounded && !onFoot && !touring ? motor.Tuck * speedFactor : 0f, exp);
-            float targetLoadComp = Mathf.Clamp((motor.Load - 1f) * 0.14f, -0.04f, 0.24f) + motor.Compression * 0.32f;
+            brakeBlend = Mathf.Lerp(brakeBlend, pose.Brake, exp);
+            tuckBlend = Mathf.Lerp(tuckBlend, pose.Grounded && !onFoot && !touring ? pose.Tuck * speedFactor : 0f, exp);
+            float targetLoadComp = Mathf.Clamp((pose.Load - 1f) * 0.14f, -0.04f, 0.24f) + pose.Compression * 0.32f;
             loadCompression = Mathf.Lerp(loadCompression, targetLoadComp, exp);
-            float targetArmSpread = motor.Grounded
+            float targetArmSpread = pose.Grounded
                 ? Mathf.Abs(lean) * 0.45f + brakeBlend * 0.28f + hockeyMag * 0.48f
-                : 0.74f + 0.18f * (1f - motor.Grab);
+                : 0.74f + 0.18f * (1f - pose.Grab);
             armSpread = Mathf.Lerp(armSpread, targetArmSpread, softExp);
 
             Vector3 up = rotation * Vector3.up;
@@ -296,31 +370,31 @@ namespace Backcountry
                 float foreOff = 0f, liftOff = 0f, footPitch = 0f;
                 if (onFoot)
                 {
-                    float phase = motor.StridePhase + (i == 0 ? 0f : Mathf.PI);
-                    float amp = Mathf.Clamp01(motor.Speed / 3.2f);
+                    float phase = pose.StridePhase + (i == 0 ? 0f : Mathf.PI);
+                    float amp = Mathf.Clamp01(pose.Speed / 3.2f);
                     foreOff = Mathf.Sin(phase) * 0.26f * amp;
                     liftOff = Mathf.Max(0f, Mathf.Cos(phase)) * 0.14f * amp;
                     footPitch = -Mathf.Cos(phase) * 16f * amp;
                 }
                 else if (touring)
                 {
-                    float phase = motor.StridePhase + (i == 0 ? 0f : Mathf.PI);
-                    float amp = Mathf.Clamp01(motor.Speed / 2.6f);
+                    float phase = pose.StridePhase + (i == 0 ? 0f : Mathf.PI);
+                    float amp = Mathf.Clamp01(pose.Speed / 2.6f);
                     foreOff = Mathf.Sin(phase) * 0.24f * amp;
                     liftOff = Mathf.Max(0f, Mathf.Cos(phase)) * 0.03f * amp;
                 }
                 else
                 {
-                    float airStagger = side * 0.065f * airBlend * (1f - motor.Grab * 0.65f);
-                    float airFootLead = (i == 0 ? 0.045f : -0.025f) * airBlend * (1f - motor.Grab * 0.5f);
-                    foreOff = 0.22f * (0.5f - share) + side * combinedLean * 0.045f + airStagger + motor.Grab * 0.16f;
+                    float airStagger = side * 0.065f * airBlend * (1f - pose.Grab * 0.65f);
+                    float airFootLead = (i == 0 ? 0.045f : -0.025f) * airBlend * (1f - pose.Grab * 0.5f);
+                    foreOff = 0.22f * (0.5f - share) + side * combinedLean * 0.045f + airStagger + pose.Grab * 0.16f;
                     liftOff = 0.032f * Mathf.Abs(combinedLean) * (1f - airBlend) + airKneeLift + airFootLead;
                 }
 
                 Vector3 skiCenter = position + right * (side * stanceHalf) + fwd * foreOff + up * liftOff;
                 Quaternion targetLocalSkiRot = Quaternion.identity;
                 float targetYOff = 0f;
-                if (motor.Grounded && snow != null)
+                if (pose.Grounded && snow != null)
                 {
                     float rawGroundY = snow.Height(skiCenter.x, skiCenter.z) + liftOff + (onFoot ? 0.01f : 0.012f);
                     targetYOff = rawGroundY - skiCenter.y;
@@ -346,8 +420,8 @@ namespace Backcountry
 
                 // Parallel uphill edge bite during hockey stop (no pizza-wedge snowplow at speed!).
                 float edgeRoll = onFoot || touring ? 0f : -combinedLean * 42f * (1f - airBlend * 0.72f);
-                float slowPlow = (!onFoot && !touring && motor.Grounded)
-                    ? brakeBlend * (1f - Mathf.Clamp01((motor.Speed - 1.5f) / 2.2f)) * (1f - hockeyMag)
+                float slowPlow = (!onFoot && !touring && pose.Grounded)
+                    ? brakeBlend * (1f - Mathf.Clamp01((pose.Speed - 1.5f) / 2.2f)) * (1f - hockeyMag)
                     : 0f;
                 float plowYaw = -slowPlow * side * 6.5f;
                 float skiPitch = Mathf.Lerp(footPitch, airSkiPitch, airBlend);
@@ -356,7 +430,7 @@ namespace Backcountry
                 if (!onFoot) skis[i].SetPositionAndRotation(skiCenter, finalSkiRot);
 
                 float heelLift = touring
-                    ? Mathf.Max(0f, -Mathf.Sin(motor.StridePhase + (i == 0 ? 0f : Mathf.PI))) * 18f * Mathf.Clamp01(motor.Speed / 2f)
+                    ? Mathf.Max(0f, -Mathf.Sin(pose.StridePhase + (i == 0 ? 0f : Mathf.PI))) * 18f * Mathf.Clamp01(pose.Speed / 2f)
                     : 0f;
                 footRots[i] = finalSkiRot * Quaternion.Euler(heelLift, 0f, 0f);
                 ankleTargets[i] = skiCenter + (finalSkiRot * Vector3.up) * (onFoot ? 0.11f : 0.132f) - (finalSkiRot * Vector3.forward) * 0.01f;
@@ -385,7 +459,7 @@ namespace Backcountry
 
             // Flex across the slope normal. Draw knees up dynamically in flight and angulate uphill during hockey stops.
             float flex = Mathf.Clamp01(crouch * 0.78f + Mathf.Abs(combinedLean) * 0.30f + loadCompression);
-            float hipLift = onFoot ? 0.73f : Mathf.Lerp(0.73f, 0.50f, flex) - airKneeLift * 0.55f - motor.Grab * 0.16f;
+            float hipLift = onFoot ? 0.73f : Mathf.Lerp(0.73f, 0.50f, flex) - airKneeLift * 0.55f - pose.Grab * 0.16f;
             hipLift = Mathf.Max(0.36f, hipLift);
             float hipBack = onFoot ? 0.03f : Mathf.Lerp(0.135f, 0.26f, flex) + brakeBlend * 0.03f + hockeyMag * 0.045f - airBlend * 0.04f;
             hips.position = (ankleTargets[0] + ankleTargets[1]) * 0.5f
@@ -417,16 +491,16 @@ namespace Backcountry
 
             // Reach for the plant on edge change, carry outside hand forward through carve/hockey stop,
             // and keep arms dynamically balanced (never frozen stiff!) during jumps.
-            float stride = onFoot || touring ? Mathf.Clamp01(motor.Speed / 2.4f) : motor.PolePush;
+            float stride = onFoot || touring ? Mathf.Clamp01(pose.Speed / 2.4f) : pose.PolePush;
             float tuck = tuckBlend * (1f - Mathf.Abs(combinedLean) * 0.74f);
-            float glide = motor.Grounded && !touring && !onFoot ? speedFactor : 0f;
-            float transition = Mathf.Clamp((motor.Edge * glide - lean) * 2f, -1f, 1f);
-            float terrain = Mathf.Clamp((motor.Load - 1f) * 0.024f, -0.018f, 0.018f);
-            float airWave = airBlend * Mathf.Sin(motor.AirTime * 5.2f) * 0.032f * (1f - motor.Grab);
+            float glide = pose.Grounded && !touring && !onFoot ? speedFactor : 0f;
+            float transition = Mathf.Clamp((pose.Edge * glide - lean) * 2f, -1f, 1f);
+            float terrain = Mathf.Clamp((pose.Load - 1f) * 0.024f, -0.018f, 0.018f);
+            float airWave = airBlend * Mathf.Sin(pose.AirTime * 5.2f) * 0.032f * (1f - pose.Grab);
             for (int i = 0; i < 2; i++)
             {
                 float side = i == 0 ? -1f : 1f;
-                float swing = side * Mathf.Sin(motor.StridePhase) * stride;
+                float swing = side * Mathf.Sin(pose.StridePhase) * stride;
                 float give = glide * (terrain + 0.008f * Mathf.Sin(position.z * 0.65f + side * 1.2f));
                 float reach = side * combinedLean;
                 float plant = Mathf.Max(0f, side * transition) * glide;
@@ -434,8 +508,8 @@ namespace Backcountry
                     side * (0.16f + armSpread * 0.14f - tuck * 0.11f - reach * 0.015f + airBlend * 0.05f),
                     -0.295f + 0.08f * tuck + 0.005f * reach + 0.045f * swing + give + loadCompression * 0.14f + airBlend * 0.11f + side * airWave,
                     0.36f + 0.012f * reach + 0.14f * swing + 0.065f * tuck + 0.075f * plant + airBlend * 0.04f - (onFoot ? 0.14f : 0f));
-                if (motor.Grab > 0)
-                    wrist = Vector3.Lerp(wrist, skis[i].position + fwd * .24f + up * .11f, motor.Grab);
+                if (pose.Grab > 0)
+                    wrist = Vector3.Lerp(wrist, skis[i].position + fwd * .24f + up * .11f, pose.Grab);
                 SolveBoneTwoBoneIK(upperArms[i], forearms[i], hands[i], wrist,
                     right * (side * 0.63f) - up - fwd * 0.65f, armLenA[i], armLenB[i]);
 
@@ -443,7 +517,7 @@ namespace Backcountry
                 float sweep = onFoot || touring ? 22f - 28f * swing
                     : 33f + 14f * speedFactor + 24f * tuck - reach * 15f - 22f * swing + give * 180f - airBlend * 12f;
                 // Sweep back just enough to keep the basket above the local snow plane.
-                if (motor.Grounded && !onFoot && !touring)
+                if (pose.Grounded && !onFoot && !touring)
                 {
                     float clearance = Vector3.Dot(hands[i].position - position, up);
                     // The basket is 0.985 m below the wrist and 4 degrees forward in grip space.

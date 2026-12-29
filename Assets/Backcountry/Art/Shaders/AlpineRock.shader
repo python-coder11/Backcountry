@@ -119,7 +119,7 @@ Shader "Backcountry/AlpineRock"
                 half3 blend = pow(abs(geoN), 4.0);
                 blend /= max(0.0001, blend.x + blend.y + blend.z);
 
-                // Dual-scale triplanar granite albedo (fine close-range mineral grain + macro alpine strata!)
+                // Dual-scale triplanar granite albedo (distance-gated past 220 m to cut 6 far texture fetches!)
                 float nearScale = _TriScale;
                 float macroScale = _TriScale * 0.24;
                 half3 colX = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, p.world.zy * nearScale).rgb;
@@ -127,14 +127,16 @@ Shader "Backcountry/AlpineRock"
                 half3 colZ = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, p.world.xy * nearScale).rgb;
                 half3 rockCol = (colX * blend.x + colY * blend.y + colZ * blend.z);
 
-                half3 mColX = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, p.world.zy * macroScale + 0.31).rgb;
-                half3 mColZ = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, p.world.xy * macroScale + 0.17).rgb;
-                half3 macroCol = lerp(mColX, mColZ, blend.z / max(0.001, blend.x + blend.z));
-
                 float strata = BackcountryFbm2(float2((p.world.x + p.world.z) * 0.22, p.world.y * 0.68));
-                float fissure = smoothstep(0.24, 0.72, BackcountryFbm2(p.world.xz * 0.45 + p.world.y * 0.35));
-
-                rockCol = lerp(rockCol, rockCol * macroCol * 2.05, 0.36);
+                float fissure = 0.58;
+                if (dist < 220.0)
+                {
+                    half3 mColX = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, p.world.zy * macroScale + 0.31).rgb;
+                    half3 mColZ = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, p.world.xy * macroScale + 0.17).rgb;
+                    half3 macroCol = lerp(mColX, mColZ, blend.z / max(0.001, blend.x + blend.z));
+                    fissure = smoothstep(0.24, 0.72, BackcountryFbm2(p.world.xz * 0.45 + p.world.y * 0.35));
+                    rockCol = lerp(rockCol, rockCol * macroCol * 2.05, 0.36);
+                }
                 rockCol *= (0.48 + 0.56 * strata) * (0.72 + 0.38 * fissure) * tint;
 
                 // Crisp photographic alpine charcoal-slate granite contrast (rich rock tone, never washed out or crushed black!)
@@ -145,20 +147,24 @@ Shader "Backcountry/AlpineRock"
                     rockCol = lerp(half3(lum * 0.86, lum * 0.91, lum * 1.02), rockCol * 1.16 + 0.03, 0.34);
                 }
 
-                // Proper Whiteout triplanar rock normal at dual scales (close detail + macro facets)
+                // Proper Whiteout triplanar rock normal at dual scales (skipped past 220 m where sub-pixel!)
                 half nearFade = saturate(1.0 - dist / 95.0);
-                half3 rockN = SampleTriplanarNormalWhiteout(TEXTURE2D_ARGS(_NormalMap, sampler_NormalMap),
-                    p.world, geoN, blend, nearScale, lerp(0.85, 1.35, nearFade));
-                if (nearFade > 0.05)
+                half3 rockN = geoN;
+                if (dist < 220.0)
                 {
-                    half3 fineN = SampleTriplanarNormalWhiteout(TEXTURE2D_ARGS(_NormalMap, sampler_NormalMap),
-                        p.world + 1.37, rockN, blend, nearScale * 3.1, 0.42 * nearFade);
-                    rockN = normalize(lerp(rockN, fineN, 0.45));
+                    rockN = SampleTriplanarNormalWhiteout(TEXTURE2D_ARGS(_NormalMap, sampler_NormalMap),
+                        p.world, geoN, blend, nearScale, lerp(0.85, 1.35, nearFade));
+                    if (nearFade > 0.05 && _BackcountryShaderTier >= 0.5)
+                    {
+                        half3 fineN = SampleTriplanarNormalWhiteout(TEXTURE2D_ARGS(_NormalMap, sampler_NormalMap),
+                            p.world + 1.37, rockN, blend, nearScale * 3.1, 0.42 * nearFade);
+                        rockN = normalize(lerp(rockN, fineN, 0.45));
+                    }
                 }
 
                 // 1. Natural snow accumulation on upper ledges & sheltered rock crevices
                 float snowNoise = BackcountryFbm2(p.world.xz * 0.48 + p.world.y * 0.22);
-                float fineBreak = BackcountryNoise(p.world.xz * 1.9 + p.world.y * 1.1);
+                float fineBreak = nearFade > 0.01 ? BackcountryNoise(p.world.xz * 1.9 + p.world.y * 1.1) : 0.5;
                 half ledgeBias = p.color.g > 0.01 ? p.color.g : 0.75;
                 half upScore = rockN.y * 0.68 + geoN.y * 0.32;
                 half capSnow = smoothstep(0.46, 0.76, upScore + (snowNoise - 0.46) * 0.28 + (fineBreak - 0.5) * 0.12 + (ledgeBias - 0.65) * 0.14)
@@ -174,8 +180,12 @@ Shader "Backcountry/AlpineRock"
                 snowMask = smoothstep(0.18, 0.78, snowMask);
 
                 // Match SnowTerrain snow normal & sunlit alpine snow look seamlessly!
-                half3 sTex = UnpackTS(SAMPLE_TEXTURE2D(_SnowNormal, sampler_SnowNormal, p.world.xz * 0.32), 0.72 * nearFade);
-                half3 snowN = normalize(half3(geoN.x + sTex.x * 0.65, max(0.35, geoN.y), geoN.z + sTex.y * 0.65));
+                half3 snowN = geoN;
+                if (nearFade > 0.01)
+                {
+                    half3 sTex = UnpackTS(SAMPLE_TEXTURE2D(_SnowNormal, sampler_SnowNormal, p.world.xz * 0.32), 0.72 * nearFade);
+                    snowN = normalize(half3(geoN.x + sTex.x * 0.65, max(0.35, geoN.y), geoN.z + sTex.y * 0.65));
+                }
 
                 half3 snowAlbedo = half3(0.81, 0.84, 0.89) * (0.93 + 0.10 * fineBreak);
                 half3 albedo = lerp(rockCol, snowAlbedo, snowMask);

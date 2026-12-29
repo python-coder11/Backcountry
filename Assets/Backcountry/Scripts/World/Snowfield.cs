@@ -128,6 +128,8 @@ namespace Backcountry
             int j = Mathf.Min((int)v, maxJ - 1);
             u -= i;
             v -= j;
+            // Fast path exact grid vertices (eliminates 2 redundant height evaluations during tile/grid sampling!)
+            if (u <= 1e-6f && v <= 1e-6f) return GridVertexHeight(i, j);
             float b = GridVertexHeight(i + 1, j);
             float c = GridVertexHeight(i, j + 1);
             if (u + v <= 1f)

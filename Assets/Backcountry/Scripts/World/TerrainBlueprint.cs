@@ -95,6 +95,47 @@ namespace Backcountry
             return t * t * (3f - 2f * t);
         }
 
+        // Pure C# deterministic thread-safe 2D smooth value-gradient noise in [0, 1].
+        // Safe on background worker threads and matches identically between physics & terrain jobs.
+        public static float Perlin2D(float x, float z)
+        {
+            int xi = x >= 0f ? (int)x : (int)x - 1;
+            int zi = z >= 0f ? (int)z : (int)z - 1;
+            float xf = x - xi;
+            float zf = z - zi;
+            float u = xf * xf * (3f - 2f * xf);
+            float v = zf * zf * (3f - 2f * zf);
+
+            static float Grad(int ix, int iz, float dx, float dz)
+            {
+                unchecked
+                {
+                    int h = ix * 374761393 + iz * 668265263;
+                    h = (h ^ (h >> 13)) * 1274126177;
+                    h ^= h >> 16;
+                    return (h & 7) switch {
+                        0 =>  dx + dz,
+                        1 => -dx + dz,
+                        2 =>  dx - dz,
+                        3 => -dx - dz,
+                        4 =>  dx,
+                        5 => -dx,
+                        6 =>  dz,
+                        _ => -dz
+                    };
+                }
+            }
+
+            float n00 = Grad(xi,     zi,     xf,      zf);
+            float n10 = Grad(xi + 1, zi,     xf - 1f, zf);
+            float n01 = Grad(xi,     zi + 1, xf,      zf - 1f);
+            float n11 = Grad(xi + 1, zi + 1, xf - 1f, zf - 1f);
+            float nx0 = n00 + (n10 - n00) * u;
+            float nx1 = n01 + (n11 - n01) * u;
+            float n = nx0 + (nx1 - nx0) * v;
+            return Mathf.Clamp01(0.5f + 0.5f * n);
+        }
+
         public static float ForestTrailMask(float x, float z)
         {
             if (z < 200f || z > 1110f) return 0f;
@@ -206,7 +247,7 @@ namespace Backcountry
             bool isBowl = flags >= 128 && flags < 192;
             bool isWindIce = flags >= 64 && flags < 128;
 
-            float windNoise = Mathf.PerlinNoise(x * 0.025f + 77f, z * 0.021f + 33f);
+            float windNoise = Perlin2D(x * 0.025f + 77f, z * 0.021f + 33f);
             float iceW = isWindIce ? Mathf.Clamp01(0.45f + 0.45f * Smooth(0.55f, 0.85f, windNoise)) : 0f;
             if (!isBowl && !isVillage && groomedW < 0.2f)
                 iceW = Mathf.Max(iceW, (1f - groomedW) * Smooth(0.78f, 0.92f, windNoise) * (1f - classicBowl * 0.85f));
@@ -244,7 +285,7 @@ namespace Backcountry
                 iceWeight = iceW,
                 rockWeight = rockW,
                 terrainShadow = (flags & 31) / 31f,
-                snowVariation = Mathf.PerlinNoise(x * 0.052f + 31f, z * 0.088f + 17f),
+                snowVariation = Perlin2D(x * 0.052f + 31f, z * 0.088f + 17f),
                 forestDensity = forestD,
                 trailCross = tCross,
                 trailAlong = tAlong,

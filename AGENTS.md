@@ -2,25 +2,25 @@
 
 Start with [README.md](README.md), [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md), and [ROADMAP.md](ROADMAP.md). Check `git status --short` first and preserve local work. This repository root is the Unity project. Use Unity **6000.7.1f1**, URP 17.7.0, and the built-in Input System packages pinned in `Packages/manifest.json`. Keep paid services and third-party runtime dependencies out of the baseline.
 
-## Architecture map (v0.7)
+## Architecture map (v0.8)
 
 | Concern | Entry point in `Assets/Backcountry` |
 | --- | --- |
 | Playable scene, Reflection Probe & serialized references | `Scenes/JuniperRidge.unity` and `Settings/BackcountryVisuals.asset` |
-| Run lifecycle, menu flow, session resume, streaming warmup, input & forest rendering | `Scripts/SkiRun.cs` |
-| Persistent settings (Graphics, Camera, Audio, Controls), differentiated presets & Adaptive Performance | `Scripts/GameSettings.cs`, `Scripts/GraphicsQuality.cs`, `Scripts/PerformanceMonitor.cs`, `Scripts/AdaptivePerformanceController.cs` |
-| Live Main Menu, interactive zoom/pan 8.2 km Ski Trail Map (14 drop zones), Settings & Pause Menu | `Scripts/Presentation/MenuSystem.cs` |
-| Multi-state traversal physics (`AlpineSkiing`, `SkiTouring`, `OnFoot`, `FreeExplore`) & swept obstacle collisions (`TreeTrunk`, `Rock`, `FallenLog`, `SignPost`, `Building`, `LiftTower`) | `Scripts/Skiing/SkiMotor.cs` and `Scripts/Skiing/ObstacleField.cs` |
+| Run lifecycle, menu flow, unified `SkierPoseState` interpolation, async saves, subsystem profiling & `F7` CSV trace | `Scripts/SkiRun.cs` |
+| Persistent settings (6 presets incl. `Custom`, display-refresh VSync divisor solver), telemetry & reversible Adaptive controller | `Scripts/GameSettings.cs`, `Scripts/GraphicsQuality.cs`, `Scripts/PerformanceMonitor.cs`, `Scripts/AdaptivePerformanceController.cs` |
+| Live Main Menu, interactive zoom/pan 8.2 km Ski Trail Map (21 drop zones), Settings & Pause Menu | `Scripts/Presentation/MenuSystem.cs` |
+| Multi-state traversal physics (`AlpineSkiing`, `SkiTouring`, `OnFoot`, `FreeExplore`) & pooled cell-local obstacle collisions | `Scripts/Skiing/SkiMotor.cs` and `Scripts/Skiing/ObstacleField.cs` |
 | Default ski and surface settings | `Settings/SkiTuning.asset` and `Scripts/Skiing/SkiTuning.cs` |
-| 8.2 × 8.2 km binary world loader, micro-features (4 mogul fields, 2 terrain parks), quadtree terrain streamer, zones & 16-bit DEM import | `Scripts/World/WorldData.cs`, `Scripts/World/WorldTerrainStreamer.cs`, `Scripts/World/TerrainBlueprint.cs`, `Scripts/World/Snowfield.cs` |
-| Elevation-locked 42 × 42 km Grand Teton DEM distant alpine range | `Scripts/World/AlpineRange.cs` & `Art/Terrain/GrandTetonDEM_512.bytes` |
-| Tier-A persistent villages/lodges/cabins/6 lift corridors/park markers + Tier-B 128 m streamed conifers/rocks/shrubs/logs with cell-local `SpatialObstacleIndex` | `Scripts/World/InstancedForest.cs` and `Scripts/World/Mountain.cs` |
+| 8.2 × 8.2 km binary world loader, thread-safe `Perlin2D`, background-threaded & pooled quadtree terrain streamer (`67²` cache, 16-bit indices, atomic swaps) | `Scripts/World/WorldData.cs`, `Scripts/World/WorldTerrainStreamer.cs`, `Scripts/World/TerrainBlueprint.cs`, `Scripts/World/Snowfield.cs` |
+| Elevation-locked 42 × 42 km Grand Teton DEM distant alpine range (`4 × 4` frustum-culled quadrant chunks) | `Scripts/World/AlpineRange.cs` & `Art/Terrain/GrandTetonDEM_512.bytes` |
+| Tier-A persistent landmarks/8 scenic lift corridors + Tier-B background-threaded pooled `128 m` forest/rock cells with SoA `FrustumClassifyAABB` culling | `Scripts/World/InstancedForest.cs` and `Scripts/World/Mountain.cs` |
 | Split-mesh continuous skinned skier (`Skier_Rigged.fbx`), 2-bone IK & 1st-person hands/skis | `Scripts/Presentation/SkierView.cs` |
-| First-person-primary & chase/menu cameras, trail-difficulty/telemetry HUD, spindrift, stereo audio, tracks, spray | `Scripts/Presentation/` |
-| Automated smoke replay, 16-frame WorldQA tour, 18-frame scenic tour, 11-frame EnvQA showcase, 6-distance LodQA, 6-scenario Metal benchmark & FPS profiler | `Scripts/Presentation/RunCapture.cs` |
+| First-person-primary & chase/menu cameras, trail-difficulty/telemetry HUD (`F3`/`F7`), spindrift, sample-rate-compensated stereo audio, tracks, spray | `Scripts/Presentation/` |
+| Automated smoke replay, 20-frame WorldQA, 18-frame scenic, 11-frame EnvQA, 6-distance LodQA, permanent 6-route `perfbench`, `endurance`, legacy `bench` & FPS profiler | `Scripts/Presentation/RunCapture.cs` |
 | Editor asset/material/URP SSAO/MotionBlur/scene setup & arm64 Mac build | `Editor/VisualsSetup.cs` and `Editor/MacBuild.cs` |
-| Physics, 8.2 km descent, terrain-park kicker & open-world traversal Edit Mode tests (32) | `Tests/Editor/SkiTests.cs` |
-| Scene, virtual gamepad, boulder/trunk & village-lodge collision Play Mode tests (8) | `Tests/PlayMode/RunTests.cs` |
+| Physics, Adaptive/VSync pacing, cross-FPS determinism, thread-safe terrain parity & 8.2 km descent Edit Mode tests (38) | `Tests/Editor/SkiTests.cs` |
+| Scene, virtual gamepad, boulder/trunk & open-site Play Mode tests (8) | `Tests/PlayMode/RunTests.cs` |
 
 ## Conventions & invariants
 
@@ -39,7 +39,7 @@ Start with [README.md](README.md), [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md), and
 
 - Fetch CC0 Poly Haven textures/scans and Grand Teton DEM via `python3 Tools/fetch_cc0_assets.py`, regenerate procedural snow/branch textures via `python3 Tools/generate_textures.py`, regenerate the 8.2 × 8.2 km alpine world heightmap/masks/trailmap via `python3 Tools/build_alpine_world.py`, 3-layer snow-draped conifers & decimated CC0 rocks via `blender --background --python Tools/build_winter_environment.py`, alpine resort architecture via `blender --background --python Tools/build_alpine_architecture.py`, and the continuous rigged skier & freeride skis via `blender --background --python Tools/build_skinned_skier.py`. Re-wire materials/scene with `-executeMethod Backcountry.Editor.VisualsSetup.Run`.
 - Keep `metalUseMetalDisplayLink: 0` in `ProjectSettings/ProjectSettings.asset` (keep `enableFrameTimingStats: 1`): Unity 6 `CAMetalDisplayLink` stalls non-interactive / unfocused standalone capture windows on macOS Metal, whereas standard VSync + `enableFrameTimingStats` delivers both clean interactive pacing and reliable automated verification.
-- Close Unity before batch commands. Run `Tools/unity.sh test` during rapid iteration, `Tools/unity.sh verify` + `Tools/unity.sh worldqa` + `Tools/unity.sh scenic` on gameplay/visual changes, `Tools/unity.sh lodqa` after vegetation/LOD changes, and `Tools/unity.sh bench` / `Tools/unity.sh profile` on Apple Silicon to track frame pacing and GPU/CPU budgets. (If iCloud Drive creates `* 2.*` duplicate files under `Library/BuildPlayerData/` or `Library/BurstCache/`, delete them before building.)
+- Close Unity before batch commands. Run `Tools/unity.sh test` during rapid iteration, `Tools/unity.sh verify` + `Tools/unity.sh worldqa` + `Tools/unity.sh scenic` on gameplay/visual changes, `Tools/unity.sh lodqa` after vegetation/LOD changes, and `Tools/unity.sh perfbench` / `Tools/unity.sh endurance` / `Tools/unity.sh bench` / `Tools/unity.sh profile` on Apple Silicon to track frame pacing, streaming ceilings, and GPU/CPU budgets. (If iCloud Drive creates `* 2.*` duplicate files under `Library/BuildPlayerData/` or `Library/BurstCache/`, delete them before building.)
 - Commit `.meta` files with assets, keep generated `Builds/`, `Logs/`, `Library/`, and scratch captures untracked, and update `DEVELOPMENT_LOG.md` at verified milestones.
 
 ## Concurrent work on GitHub

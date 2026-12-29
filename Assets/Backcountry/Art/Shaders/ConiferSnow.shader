@@ -89,20 +89,23 @@ Shader "Backcountry/ConiferSnow"
                 half4 inst = UNITY_ACCESS_INSTANCED_PROP(Props, _InstanceParams);
                 half instSnow = inst.a > 0.01 ? inst.a : 0.90;
 
-                float nEdge = BackcountryFbm2(p.world.xz * 3.8 + p.world.y * 2.1);
-                float nFine = BackcountryNoise(p.world.xz * 29.5 - p.world.y * 18.2);
-                half rim = p.aoRim.y;
-                half clumpKeep = rim * (0.72 + 0.35 * instSnow) + (nEdge - 0.46) * 0.48 + (nFine - 0.5) * 0.22;
-                if (p.aoRim.z > 0.9) clip(clumpKeep - 0.30);
-
                 float3 toCam = _WorldSpaceCameraPos - p.world;
                 float dist = length(toCam);
                 half3 V = half3(toCam / max(dist, 1e-4));
 
+                float nEdge = BackcountryFbm2(p.world.xz * 3.8 + p.world.y * 2.1);
+                float nFine = dist < 90.0 ? BackcountryNoise(p.world.xz * 29.5 - p.world.y * 18.2) : 0.5;
+                half rim = p.aoRim.y;
+                half clumpKeep = rim * (0.72 + 0.35 * instSnow) + (nEdge - 0.46) * 0.48 + (nFine - 0.5) * 0.22;
+                if (p.aoRim.z > 0.9) clip(clumpKeep - 0.30);
+
                 half3 N = normalize(p.normal);
                 half nearFade = saturate(1.0 - dist / 85.0);
-                half3 nTex = SAMPLE_TEXTURE2D(_SnowNormal, sampler_SnowNormal, p.world.xz * 0.52 + p.world.y * 0.25).xyz * 2.0 - 1.0;
-                N = normalize(N + half3(nTex.x * 0.32, nTex.y * 0.16, nTex.y * 0.32) * nearFade);
+                if (nearFade > 0.01)
+                {
+                    half3 nTex = SAMPLE_TEXTURE2D(_SnowNormal, sampler_SnowNormal, p.world.xz * 0.52 + p.world.y * 0.25).xyz * 2.0 - 1.0;
+                    N = normalize(N + half3(nTex.x * 0.32, nTex.y * 0.16, nTex.y * 0.32) * nearFade);
+                }
 
                 Light sun = GetMainLight(TransformWorldToShadowCoord(p.world));
                 half3 L = normalize(sun.direction);
