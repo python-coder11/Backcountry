@@ -734,3 +734,8 @@ Following human playtesting focused on core skiing feel (reporting getting rando
 - First person now renders both skinned meshes, including the head and collar. The goggle camera follows the shoulders during spins and keeps its near plane clear of the helmet, including during free look.
 - All 56 Edit Mode and 14 Play Mode tests passed, including new checks for the landing curve and visible head renderer. Verified the signed arm64 build, smoke replay and three exports. Reviewed the 180 Indy switch landing frame by frame in the 4K chase and 60 fps goggle clips.
 - Park, mechanics, world and scenic capture suites passed on the final build.
+
+## 2026-12-30 · Ridgeline HUD
+
+- Combined speed, bearing, trail and elevation in the lower left. The mountain profile fills with speed up to 35 m/s. Bundled Barlow Condensed ExtraBold Italic under the SIL Open Font License.
+- Passed 56 Edit Mode and 14 Play Mode tests, signed Mac player smoke verification and 20 world captures. Reviewed summit and carve screenshots.

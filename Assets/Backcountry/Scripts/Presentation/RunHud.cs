@@ -16,6 +16,9 @@ namespace Backcountry
         static readonly Color Amber = new(.95f, .50f, .16f);
         static readonly Color Muted = new(.72f, .79f, .86f);
         static readonly Color Hairline = new(.64f, .92f, .96f, .22f);
+        static readonly Color Pine = new(.025f, .115f, .15f);
+        static readonly Color Blaze = new(1f, .28f, .06f);
+        GUIStyle display;
         GUIStyle label;
 
         static void Box(float x, float y, float w, float h, Color color)
@@ -40,10 +43,6 @@ namespace Backcountry
         readonly string[] pages = { "Turns", "Glide", "Air", "Packed", "Powder", "Ice" };
         readonly int trialCount = System.Enum.GetValues(typeof(Trial)).Length;
         readonly string[] metrics = { "6 s", "End", "Brake", "Slip", "Air", "Hit" };
-        static readonly (float deg, string tag)[] Cardinals = {
-            (0f, "N"), (45f, "NE"), (90f, "E"), (135f, "SE"),
-            (180f, "S"), (225f, "SW"), (270f, "W"), (315f, "NW")
-        };
         float frameTime;
         // Cached HUD strings minimize per-frame GC allocations when HUD is visible
         int lastSpeed = -1, lastElevation = int.MinValue, lastDistHundredths = -1, lastDrop = -1, lastModeId = -1, lastStartId = int.MinValue;
@@ -58,38 +57,41 @@ namespace Backcountry
             toastUntil = Time.unscaledTime + duration;
         }
 
-        void DrawCompass(float w, float headingDeg)
+        float gaugeSpeed;
+
+        void Print(float x, float y, float width, float height, string value, int size)
         {
-            const float cw = 320f, ch = 36f;
-            float cx = (w - cw) * 0.5f, cy = 22f;
-            Box(cx, cy, cw, ch, Ink);
-            Box(cx, cy + ch, cw, 1, Hairline);
-            // Center carrot marker
-            Box(cx + cw * 0.5f - 1f, cy, 2f, 8f, Amber);
+            display.fontSize = size;
+            display.normal.textColor = Color.white;
+            GUI.Label(new Rect(x + 1, y + 1, width, height), value, display);
+            display.normal.textColor = Pine;
+            GUI.Label(new Rect(x, y, width, height), value, display);
+        }
 
-            float pxPerDeg = 2.6f;
-            float centerX = cx + cw * 0.5f;
-            for (int d = -60; d <= 60; d += 15)
+        void DrawBearing(float x, float y, float heading)
+        {
+            var matrix = GUI.matrix;
+            GUIUtility.RotateAroundPivot(-heading, new Vector2(x, y));
+            Box(x - 2, y, 4, 16, Pine);
+            Box(x - 2, y - 16, 4, 16, Blaze);
+            Box(x - 5, y - 12, 10, 3, Blaze);
+            GUI.matrix = matrix;
+            float radians = heading * Mathf.Deg2Rad;
+            Print(x - 4 - 25 * Mathf.Sin(radians), y - 10 - 25 * Mathf.Cos(radians), 16, 20, "N", 15);
+        }
+
+        void DrawRange(float x, float y, float speed)
+        {
+            gaugeSpeed = Mathf.Lerp(gaugeSpeed, speed, 1 - Mathf.Exp(-14 * Time.unscaledDeltaTime));
+            float progress = Mathf.Clamp01(gaugeSpeed / 35);
+            for (int i = 0; i <= 40; i++)
             {
-                float tickDeg = Mathf.Round((headingDeg + d) / 15f) * 15f;
-                float delta = Mathf.DeltaAngle(headingDeg, tickDeg);
-                float tx = centerX + delta * pxPerDeg;
-                if (tx < cx + 10f || tx > cx + cw - 10f) continue;
-
-                float norm = Mathf.Repeat(tickDeg, 360f);
-                string card = null;
-                for (int i = 0; i < Cardinals.Length; i++)
-                    if (Mathf.Abs(Mathf.DeltaAngle(norm, Cardinals[i].deg)) < 1f) { card = Cardinals[i].tag; break; }
-
-                if (card != null)
-                {
-                    bool major = card.Length == 1;
-                    Text(tx - 16f, cy + 8f, 32f, 22f, card, major ? 13 : 11, major ? Color.white : Ice, TextAnchor.MiddleCenter, bold: major);
-                }
-                else
-                {
-                    Box(tx, cy + 20f, 1f, 7f, new Color(0.68f, 0.78f, 0.88f, 0.45f));
-                }
+                float ridge = Mathf.Max(Mathf.Max(23 - Mathf.Abs(i - 8) * 2, 40 - Mathf.Abs(i - 21) * 2.6f),
+                    26 - Mathf.Abs(i - 32) * 2.5f);
+                float height = 4 + ridge + Mathf.Sin(i * 2.3f) * 1.5f;
+                float px = x + i * 4;
+                Box(px, y - height, 3, height, Color.white);
+                Box(px, y - height, 2, height, i <= progress * 40 ? Blaze : Pine);
             }
         }
 
@@ -246,6 +248,7 @@ namespace Backcountry
             if (run.State == Phase.Menu) return;
 
             label ??= new GUIStyle(GUI.skin.label) { padding = new RectOffset(), wordWrap = false };
+            display ??= new GUIStyle(label) { font = Resources.Load<Font>("BarlowCondensed-ExtraBoldItalic") };
             float scale = Mathf.Min(Screen.width / 1280f, Screen.height / 720f);
             var saved = GUI.matrix;
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1));
@@ -257,12 +260,7 @@ namespace Backcountry
 
             if (!hudHidden && !menuOpen)
             {
-                // Top-center restrained alpine compass tape
-                DrawCompass(w, run.CompassHeading);
-
-                // Minimal alpine location + elevation + run telemetry badge (cached to avoid per-frame string churn!)
-                Box(28, 22, 288, 58, Ink);
-                Box(28, 22, 3, 58, Amber);
+                float x = 32, baseline = h - 32;
                 int elevation = units.Length(WorldData.ElevDatum + motor.Position.y);
                 int distHundredths = run.StartIndex < 0 && run.RunDistanceMeters > 25f ? Mathf.RoundToInt(units.Distance(run.RunDistanceMeters) * 100f) : -1;
                 int drop = distHundredths >= 0 ? units.Length(run.RunVerticalDropMeters) : -1;
@@ -280,28 +278,20 @@ namespace Backcountry
                         ? $"{modeTag}  •  {elevation:N0} {units.ElevationUnit}{distTag}"
                         : $"PHYSICS LAB  /  {run.StartIndex + 1:00}";
                 }
-                Text(42, 27, 266, 18, cachedSubStr, 11, Ice);
-                Text(42, 46, 266, 26, run.CourseName, 18, Color.white);
-
-                // Clean minimal speed readout
                 int displaySpeed = units.Speed(motor.Speed);
                 if (displaySpeed != lastSpeed) { lastSpeed = displaySpeed; cachedSpeedStr = displaySpeed.ToString(); }
-                float sx = run.Lab.Open ? 28 : w - 186, sy = h - 108;
-                Box(sx, sy, 158, 82, Ink);
-                Text(sx + 6, sy + 1, 88, 58, cachedSpeedStr, 46, Color.white, TextAnchor.MiddleRight);
-                Text(sx + 102, sy + 22, 50, 26, units.SpeedUnit, 12, Ice);
-                for (int i = 0; i < 25; i++)
-                    Box(sx + 16 + i * 5, sy + 64, 3, 6, i < motor.Speed ? (i < 21 ? Ice : Amber) : new Color(.22f, .31f, .38f, .65f));
+                Print(x, baseline - 124, 148, 96, cachedSpeedStr, 84);
+                Print(x + 108, baseline - 66, 65, 30, units.SpeedUnit, 21);
+                DrawRange(x + 3, baseline, motor.Speed);
+                DrawBearing(x + 211, baseline - 33, run.CompassHeading);
+                Print(x + 253, baseline - 62, 390, 36, run.CourseName, 26);
+                Print(x + 253, baseline - 28, 390, 24, cachedSubStr, 16);
 
-                // Ultra-clean 2-line start hint showing only the 6 core controls (disappears once moving!)
                 if (run.State == Phase.Ready && !run.Lab.Open)
                 {
-                    const float left = 28;
-                    Box(left, h - 88, 708, 62, Ink);
-                    Box(left, h - 88, 3, 62, Ice);
-                    string trick = run.Settings.swapTrickButtons ? "Q" : "Shift";
-                    Text(left + 16, h - 82, 678, 24, $"W A S D  Ski     Space  Jump (hold for more height)     Click  Grab     {trick} + Direction  Air trick", 13, Color.white);
-                    Text(left + 16, h - 55, 678, 20, "M  Trail Map & Park     C  Camera     Tab  Skis / Skins / Walk     R  Restart     Esc  Controls", 12, Ice, TextAnchor.MiddleLeft, bold: false);
+                    string trick = units.swapTrickButtons ? "Q" : "Shift";
+                    Print(x, 26, 780, 24, $"WASD  Ski       Space  Hold to jump higher       Click  Grab       {trick} + Direction  Air trick", 17);
+                    Print(x, 50, 780, 24, "M  Trail Map & Park       C  Camera       Tab  Skis / Skins / Walk       R  Restart       Esc  Controls", 16);
                 }
 
                 // Subtle jump-charge meter when holding Space / A on snow so jump preload feels unmistakable!
