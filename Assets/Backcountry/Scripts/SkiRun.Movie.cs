@@ -211,8 +211,7 @@ namespace Backcountry
         void DrawFilm()
         {
             GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), film, ScaleMode.ScaleToFit);
-            GUI.Box(new Rect((Screen.width - 380) / 2, Screen.height - 68, 380, 38),
-                $"ULTRA   •   {Mathf.Max(frame, 0) * 100 / frames}%   •   {Rates[movieRate]} FPS   •   ESC TO CANCEL");
+            hud?.DrawExport($"ULTRA   •   {Mathf.Max(frame, 0) * 100 / frames}%   •   {Rates[movieRate]} FPS   •   ESC TO CANCEL");
         }
     }
 }

@@ -745,3 +745,9 @@ Following human playtesting focused on core skiing feel (reporting getting rando
 The shared 65 × 65 terrain grid now emits 8 × 8 blocks. An exhaustive comparison matched all 8,192 oriented core triangles. Skirts and snow sampling retain their original order.
 
 One installed-player baseline and one rebuilt candidate ran six routes at High, 1920 × 1080, scale 1.00, SSAO on, 60 Hz. Mean route FPS rose from 57.19 to 58.84. Frames over 25 ms fell from 118/6,786 to 48/6,767. Ridge first-person p99 rose from 26.29 to 28.43 ms and summit frames over 33 ms rose from zero to ten. The builds include other source differences. Repeat runs stalled, so the isolated effect and thermal impact remain unverified.
+
+### 2026-12-30 · Alpine menus and gameplay HUD
+
+- Shared Barlow SemiBold labels, condensed display type, soft edge shading and three-color selection marks across the menus, trail map, HUD, Physics Lab and Run Film. The map shows the selected route description below seven larger drop rows.
+- Split heading and trail data from speed. Checked readability on snow and in Spruce Glades at 720p and 1080p. Fixed compass rotation at scaled resolutions and verified the virtual keyboard can switch settings tabs.
+- In an isolated Unity 6000.7.1f1 project, 56 Edit Mode and 14 Play Mode tests passed along with the Mac smoke replay. Rebuilt with the terrain locality update and passed scenic and 20 world checks on the signed arm64 player.

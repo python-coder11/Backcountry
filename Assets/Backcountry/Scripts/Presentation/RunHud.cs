@@ -4,40 +4,12 @@ using static Backcountry.SkiRun;
 namespace Backcountry
 {
     /// <summary>
-    /// Minimal alpine gameplay HUD (compass tape, elevation, location, traversal mode, speed,
+    /// Alpine gameplay HUD (bearing, elevation, location, traversal mode, speed,
     /// contextual prompts & Hide-HUD toggle) cleanly separated from Developer Diagnostics (F3)
     /// and Physics Lab (F2, preserving exact automated test layout coordinates).
     /// </summary>
-    sealed class RunHud
+    sealed class RunHud : AlpineUI
     {
-        static readonly Color Ink = new(.024f, .048f, .078f, .72f);
-        static readonly Color InkDeep = new(.018f, .040f, .066f, .92f);
-        static readonly Color Ice = new(.64f, .92f, .96f);
-        static readonly Color Amber = new(.95f, .50f, .16f);
-        static readonly Color Muted = new(.72f, .79f, .86f);
-        static readonly Color Hairline = new(.64f, .92f, .96f, .22f);
-        static readonly Color Pine = new(.025f, .115f, .15f);
-        static readonly Color Blaze = new(1f, .28f, .06f);
-        GUIStyle display;
-        GUIStyle label;
-
-        static void Box(float x, float y, float w, float h, Color color)
-        {
-            GUI.color = color;
-            GUI.DrawTexture(new Rect(x, y, w, h), Texture2D.whiteTexture);
-            GUI.color = Color.white;
-        }
-
-        void Text(float x, float y, float w, float h, string value, int size, Color color,
-            TextAnchor align = TextAnchor.MiddleLeft, bool bold = true)
-        {
-            label.normal.textColor = color;
-            label.alignment = align;
-            label.fontSize = size;
-            label.fontStyle = bold ? FontStyle.Bold : FontStyle.Normal;
-            GUI.Label(new Rect(x, y, w, h), value, label);
-        }
-
         int page, focus = -1, dragging = -1, count;
         Trial trial;
         readonly string[] pages = { "Turns", "Glide", "Air", "Packed", "Powder", "Ice" };
@@ -59,40 +31,49 @@ namespace Backcountry
 
         float gaugeSpeed;
 
-        void Print(float x, float y, float width, float height, string value, int size)
-        {
-            display.fontSize = size;
-            display.normal.textColor = Color.white;
-            GUI.Label(new Rect(x + 1, y + 1, width, height), value, display);
-            display.normal.textColor = Pine;
-            GUI.Label(new Rect(x, y, width, height), value, display);
-        }
+        static readonly string[] Directions = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
 
         void DrawBearing(float x, float y, float heading)
         {
             var matrix = GUI.matrix;
-            GUIUtility.RotateAroundPivot(-heading, new Vector2(x, y));
-            Box(x - 2, y, 4, 16, Pine);
-            Box(x - 2, y - 16, 4, 16, Blaze);
-            Box(x - 5, y - 12, 10, 3, Blaze);
+            GUI.matrix *= Matrix4x4.TRS(new Vector3(x, y, 0), Quaternion.Euler(0, 0, -heading), Vector3.one);
+            Box(-2, 0, 4, 16, Ice);
+            Box(-2, -17, 4, 17, Amber);
+            GUI.matrix *= Matrix4x4.TRS(new Vector3(0, -17, 0), Quaternion.Euler(0, 0, 45), Vector3.one);
+            Box(0, -2, 11, 4, Amber);
+            Box(-2, 0, 4, 11, Amber);
             GUI.matrix = matrix;
-            float radians = heading * Mathf.Deg2Rad;
-            Print(x - 4 - 25 * Mathf.Sin(radians), y - 10 - 25 * Mathf.Cos(radians), 16, 20, "N", 15);
+            int sector = Mathf.RoundToInt(Mathf.Repeat(heading, 360) / 45) % 8;
+            Text(x - 25, y + 19, 50, 23, Directions[sector], 18, Color.white, TextAnchor.MiddleCenter);
         }
 
-        void DrawRange(float x, float y, float speed)
+        void DrawSpeed(float right, float bottom, float speed, string unit)
         {
             gaugeSpeed = Mathf.Lerp(gaugeSpeed, speed, 1 - Mathf.Exp(-14 * Time.unscaledDeltaTime));
             float progress = Mathf.Clamp01(gaugeSpeed / 35);
-            for (int i = 0; i <= 40; i++)
-            {
-                float ridge = Mathf.Max(Mathf.Max(23 - Mathf.Abs(i - 8) * 2, 40 - Mathf.Abs(i - 21) * 2.6f),
-                    26 - Mathf.Abs(i - 32) * 2.5f);
-                float height = 4 + ridge + Mathf.Sin(i * 2.3f) * 1.5f;
-                float px = x + i * 4;
-                Box(px, y - height, 3, height, Color.white);
-                Box(px, y - height, 2, height, i <= progress * 40 ? Blaze : Pine);
-            }
+            Title(right - 204, bottom - 103, 147, 96, cachedSpeedStr, 84, Color.white, TextAnchor.MiddleRight);
+            Text(right - 49, bottom - 56, 60, 32, unit, 19, Amber);
+            Box(right - 164, bottom - 6, 164, 4, Hairline);
+            Box(right - 164, bottom - 6, progress * 164, 4, Amber);
+            Stripes(right - 187, bottom - 10, 11);
+        }
+
+        void Callout(float w, float y, string title, string detail, Color accent, float alpha = 1)
+        {
+            Shade(w / 2 - 435, y - 89, 870, 178, centered: true, opacity: alpha);
+            Title(w / 2 - 340, y - 41, 680, 48, title, 34, new Color(1, 1, 1, alpha), TextAnchor.MiddleCenter);
+            accent.a = alpha;
+            Text(w / 2 - 340, y + 8, 680, 27, detail, 19, accent, TextAnchor.MiddleCenter);
+        }
+
+        public void DrawExport(string status)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            float scale = Mathf.Min(Screen.width / 1280f, Screen.height / 720f);
+            var matrix = GUI.matrix;
+            GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1));
+            Callout(Screen.width / scale, Screen.height / scale - 72, "EXPORTING RUN FILM", status, Amber);
+            GUI.matrix = matrix;
         }
 
         void Panel(SkiRun run, float x, float scale)
@@ -112,17 +93,17 @@ namespace Backcountry
 
             GUI.BeginGroup(new Rect(x, 28, 384, 664));
             Box(0, 0, 384, 664, InkDeep);
-            Box(0, 0, 384, 4, Ice);
-            Text(18, 13, 285, 32, "Physics Lab", 24, Color.white);
+            Stripes(18, 22, 15);
+            Title(57, 9, 226, 39, "PHYSICS LAB", 28, Color.white);
 
             bool Button(int left, int y, int width, string title, bool active = false, bool enabled = true)
             {
                 int id = count++;
                 bool hover = new Rect(left, y, width, 30).Contains(pointer);
-                var fill = active ? Ice : hover && enabled ? new Color(.2f, .39f, .49f) : new Color(.09f, .19f, .25f);
+                var fill = active ? Amber : hover && enabled ? Hairline : Hover;
                 Box(left, y, width, 30, fill);
                 if (focus == id) Box(left, y + 28, width, 2, Amber);
-                Text(left, y, width, 30, title, 13, enabled ? active ? InkDeep : Color.white : Color.gray, TextAnchor.MiddleCenter);
+                Text(left, y, width, 30, title, 15, enabled ? active ? InkDeep : Color.white : Color.gray, TextAnchor.MiddleCenter);
                 if (enabled && hover && click) focus = id;
                 return enabled && (hover && click || focus == id && key != null && key.enterKey.wasPressedThisFrame);
             }
@@ -247,8 +228,6 @@ namespace Backcountry
             if (Event.current.type != EventType.Repaint) return;
             if (run.State == Phase.Menu) return;
 
-            label ??= new GUIStyle(GUI.skin.label) { padding = new RectOffset(), wordWrap = false };
-            display ??= new GUIStyle(label) { font = Resources.Load<Font>("BarlowCondensed-ExtraBoldItalic") };
             float scale = Mathf.Min(Screen.width / 1280f, Screen.height / 720f);
             var saved = GUI.matrix;
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1));
@@ -260,7 +239,7 @@ namespace Backcountry
 
             if (!hudHidden && !menuOpen)
             {
-                float x = 32, baseline = h - 32;
+                float baseline = h - 34;
                 int elevation = units.Length(WorldData.ElevDatum + motor.Position.y);
                 int distHundredths = run.StartIndex < 0 && run.RunDistanceMeters > 25f ? Mathf.RoundToInt(units.Distance(run.RunDistanceMeters) * 100f) : -1;
                 int drop = distHundredths >= 0 ? units.Length(run.RunVerticalDropMeters) : -1;
@@ -272,7 +251,7 @@ namespace Backcountry
                     lastModeId = modeId; lastStartId = run.StartIndex; lastFp = run.FirstPerson; lastMetric = units.metricUnits;
                     string modeTag = motor.Mode == TraversalMode.OnFoot ? "FOOT" : motor.Mode == TraversalMode.SkiTouring ? "TOUR" : "SKI";
                     string distTag = distHundredths >= 0
-                        ? $"  •  {distHundredths * .01f:F2} {units.DistanceUnit}  (-{drop:N0} {units.ElevationUnit})"
+                        ? $"  •  {distHundredths * .01f:F2} {units.DistanceUnit}   •  {drop:N0} {units.ElevationUnit} DROP"
                         : $"  •  {(run.FirstPerson ? "1ST" : "3RD")}";
                     cachedSubStr = run.StartIndex < 0
                         ? $"{modeTag}  •  {elevation:N0} {units.ElevationUnit}{distTag}"
@@ -280,71 +259,59 @@ namespace Backcountry
                 }
                 int displaySpeed = units.Speed(motor.Speed);
                 if (displaySpeed != lastSpeed) { lastSpeed = displaySpeed; cachedSpeedStr = displaySpeed.ToString(); }
-                Print(x, baseline - 124, 148, 96, cachedSpeedStr, 84);
-                Print(x + 108, baseline - 66, 65, 30, units.SpeedUnit, 21);
-                DrawRange(x + 3, baseline, motor.Speed);
-                DrawBearing(x + 211, baseline - 33, run.CompassHeading);
-                Print(x + 253, baseline - 62, 390, 36, run.CourseName, 26);
-                Print(x + 253, baseline - 28, 390, 24, cachedSubStr, 16);
+                Shade(0, h - 235, 920, 235);
+                DrawBearing(56, baseline - 43, run.CompassHeading);
+                Box(93, baseline - 68, 1, 64, Hairline);
+                Text(114, baseline - 79, 490, 46, run.CourseName, 32, Color.white);
+                Text(115, baseline - 33, 508, 30, cachedSubStr, 17, Ice);
+                float right = run.Lab.Open ? w - 454 : w - 42;
+                if (run.Lab.Open) Shade(right - 320, h - 222, 470, 310, centered: true);
+                else Shade(right - 432, h - 245, 474, 245, mirror: true);
+                DrawSpeed(right, baseline, motor.Speed, units.SpeedUnit);
 
-                if (run.State == Phase.Ready && !run.Lab.Open)
+                if (run.State == Phase.Ready && !run.Lab.Open && !run.Diagnostics)
                 {
-                    string trick = units.swapTrickButtons ? "Q" : "Shift";
-                    Print(x, 26, 780, 24, $"WASD  Ski       Space  Hold to jump higher       Click  Grab       {trick} + Direction  Air trick", 17);
-                    Print(x, 50, 780, 24, "M  Trail Map & Park       C  Camera       Tab  Skis / Skins / Walk       R  Restart       Esc  Controls", 16);
+                    Shade(0, 0, 1160, 146, vertical: -1);
+                    Stripes(36, 32, 14);
+                    Text(78, 22, 690, 34, "WASD   Ski       Space   Jump       M   Trail map       Esc   Controls", 18, Color.white);
                 }
 
-                // Subtle jump-charge meter when holding Space / A on snow so jump preload feels unmistakable!
-                if (run.State == Phase.Skiing && motor.FreeExplore && motor.Grounded && !motor.Grinding && motor.Preload > 0.06f && !run.Lab.Open)
+                if (run.State == Phase.Skiing && motor.FreeExplore && motor.Grounded && !motor.Grinding && motor.Preload > .06f && !run.Lab.Open)
                 {
-                    const float pw = 148f, ph = 6f;
-                    float pxBar = (w - pw) * 0.5f, pyBar = h - 42f;
-                    Box(pxBar - 2, pyBar - 2, pw + 4, ph + 4, InkDeep);
-                    Box(pxBar, pyBar, pw * Mathf.Clamp01(motor.Preload), ph, motor.Preload > 0.85f ? Amber : Ice);
-                    Text(pxBar - 30, pyBar - 20, pw + 60, 16, "POP CHARGE", 10, Ice, TextAnchor.MiddleCenter);
+                    Shade(w / 2 - 220, h - 124, 440, 150, centered: true);
+                    Text(w / 2 - 106, h - 80, 212, 30, "RELEASE TO JUMP", 17, Color.white, TextAnchor.MiddleCenter);
+                    Box(w / 2 - 90, h - 42, 180, 5, Hairline);
+                    Box(w / 2 - 90, h - 42, 180 * Mathf.Clamp01(motor.Preload), 5, motor.Preload > .85f ? Amber : Ice);
                 }
 
-                // Live Freestyle Trick & Combo Callout (only shown while throwing or landing tricks!)
                 var tr = run.Tricks;
                 if (tr != null && !run.Lab.Open && run.State == Phase.Skiing)
                 {
                     if (tr.IsActive && !string.IsNullOrEmpty(tr.LiveTitle))
                     {
-                        const float bw = 420f, bh = 54f;
-                        float bx = (w - bw) * 0.5f, by = h - 126f;
-                        Box(bx, by, bw, bh, InkDeep);
-                        Box(bx, by, bw, 2f, Ice);
-                        Text(bx + 14, by + 6, bw - 28, 22, tr.LiveTitle, 14, Color.white, TextAnchor.MiddleCenter);
                         string sub = tr.ComboCount > 0
                             ? $"+{tr.LivePoints:N0} PTS   •   LINE COMBO ×{tr.ComboCount + 1}"
                             : $"+{tr.LivePoints:N0} PTS";
-                        Text(bx + 14, by + 29, bw - 28, 18, sub, 11, Amber, TextAnchor.MiddleCenter);
+                        Callout(w, h - 152, tr.LiveTitle, sub, Amber);
                     }
                     else if (tr.BannerTimer > 0f && !string.IsNullOrEmpty(tr.BannerTitle))
                     {
-                        float alpha = Mathf.Clamp01(tr.BannerTimer * 1.8f);
-                        const float bw = 430f, bh = 58f;
-                        float bx = (w - bw) * 0.5f, by = h - 128f;
-                        Color accent = tr.BannerStomped ? Ice : Amber;
-                        Box(bx, by, bw, bh, new Color(InkDeep.r, InkDeep.g, InkDeep.b, 0.88f * alpha));
-                        Box(bx, by, bw, 3f, new Color(accent.r, accent.g, accent.b, alpha));
                         string badge = tr.BannerStomped ? $"{tr.BannerBadge}   +{tr.BannerPoints:N0}" : tr.BannerBadge;
-                        Text(bx + 14, by + 7, bw - 28, 22, tr.BannerTitle, 14, new Color(1f, 1f, 1f, alpha), TextAnchor.MiddleCenter);
-                        Text(bx + 14, by + 31, bw - 28, 19, badge, 12, new Color(accent.r, accent.g, accent.b, alpha), TextAnchor.MiddleCenter);
+                        Callout(w, h - 152, tr.BannerTitle, badge, tr.BannerStomped ? Amber : Ice, Mathf.Clamp01(tr.BannerTimer * 1.8f));
                     }
                 }
+            }
 
-                // End of !hudHidden block: still show toast notifications briefly even if player just pressed H to hide HUD!
+            if (!menuOpen && run.RecordingMovie)
+            {
+                Shade(w - 440, 0, 440, 128, mirror: true, vertical: -1);
+                Text(w - 300, 20, 264, 34, $"REC   {run.MovieSeconds:0.0}s     F8   Stop", 19, Amber, TextAnchor.MiddleRight);
             }
             if (!menuOpen && !string.IsNullOrEmpty(toastText) && Time.unscaledTime < toastUntil)
             {
-                float remain = toastUntil - Time.unscaledTime;
-                float alpha = Mathf.Clamp01(remain * 2.5f);
-                const float tw = 310f, th = 32f;
-                float tx = (w - tw) * 0.5f, ty = 68f;
-                Box(tx, ty, tw, th, new Color(InkDeep.r, InkDeep.g, InkDeep.b, 0.86f * alpha));
-                Box(tx, ty + th - 2f, tw, 2f, new Color(Amber.r, Amber.g, Amber.b, alpha));
-                Text(tx, ty, tw, th, toastText, 12, new Color(1f, 1f, 1f, alpha), TextAnchor.MiddleCenter);
+                float alpha = Mathf.Clamp01((toastUntil - Time.unscaledTime) * 2.5f);
+                Shade(w / 2 - 395, 54, 790, 102, centered: true, opacity: alpha);
+                Text(w / 2 - 300, 85, 600, 40, toastText, 19, new Color(1, 1, 1, alpha), TextAnchor.MiddleCenter);
             }
 
             // Permanent Developer Performance Diagnostics (F3) & CSV Benchmark Recorder (F7)
@@ -424,11 +391,8 @@ namespace Backcountry
             {
                 string title = run.State == Phase.Paused ? "Paused" :
                     run.State == Phase.Finish ? "Run complete" : "Off the run";
-                Box(w / 2 - 165, h / 2 - 116, 330, 108, InkDeep);
-                Box(w / 2 - 165, h / 2 - 116, 330, 3, Amber);
-                Text(w / 2 - 165, h / 2 - 104, 330, 48, title, 30, Color.white, TextAnchor.MiddleCenter);
-                Text(w / 2 - 165, h / 2 - 54, 330, 30, run.State == Phase.Paused ?
-                    "Esc / Start   Resume    R / Y   Reset" : "Space / R / Y   Restart this line", 15, Ice, TextAnchor.MiddleCenter);
+                Callout(w, h / 2 - 60, title.ToUpperInvariant(), run.State == Phase.Paused ?
+                    "Esc / Start   Resume     R / Y   Reset" : "Space / R / Y   Restart this line", Amber);
             }
             GUI.matrix = saved;
         }

@@ -7,28 +7,21 @@ namespace Backcountry
     public enum MenuScreen { None, Main, MountainSelect, Settings, Pause, Movie }
 
     /// <summary>
-    /// Full player-facing UI presentation for Backcountry v0.4:
+    /// Player-facing menus for Backcountry:
     ///  - Live cinematic Main Menu (Continue, Free Ski, Mountain Selection, Settings, Quit)
     ///  - Interactive Mountain Selection with procedurally rendered topographic contour mini-map
     ///  - Tabbed persistent Settings (Graphics, Camera, Audio, Controls)
     ///  - Functional Pause Menu (Resume, Respawn, Mountain Selection, Settings, Main Menu, Quit)
     /// Supports keyboard, mouse, and Xbox-style gamepad navigation cleanly.
     /// </summary>
-    sealed class MenuSystem
+    sealed class MenuSystem : AlpineUI
     {
-        static readonly Color RailBg = new(0.025f, 0.048f, 0.078f, 0.80f);
-        static readonly Color PanelBg = new(0.022f, 0.042f, 0.070f, 0.88f);
-        static readonly Color CardBg = new(0.055f, 0.095f, 0.145f, 0.82f);
-        static readonly Color CardHover = new(0.11f, 0.21f, 0.30f, 0.92f);
-        static readonly Color CardActive = new(0.08f, 0.20f, 0.31f, 0.96f);
-        static readonly Color Ice = new(0.64f, 0.92f, 0.97f);
-        static readonly Color Amber = new(0.95f, 0.50f, 0.16f);
-        static readonly Color Muted = new(0.68f, 0.76f, 0.84f);
-        static readonly Color Hairline = new(0.64f, 0.92f, 0.97f, 0.22f);
-
         public MenuScreen ScreenState { get; private set; } = MenuScreen.None;
         MenuScreen returnScreen = MenuScreen.Main;
         int selectedIndex;
+        Vector2 previousPointer;
+        bool pointerMoved;
+        float openedAt;
         bool confirmDiscard;
         int settingsTab; // 0=Graphics, 1=Camera, 2=Audio, 3=Controls
         int settingsRow;
@@ -41,10 +34,10 @@ namespace Backcountry
         int draggingSlider = -1;
         float navCooldown;
         Texture2D fallbackTopoMap;
-        GUIStyle label;
 
         public void Open(MenuScreen screen, MenuScreen backTo = MenuScreen.Main, int currentSpawn = 0)
         {
+            openedAt = Time.unscaledTime;
             confirmDiscard = false;
             ScreenState = screen;
             returnScreen = backTo;
@@ -111,8 +104,9 @@ namespace Backcountry
             fallbackTopoMap.Apply(false, true);
         }
 
-        public void Dispose()
+        public override void Dispose()
         {
+            base.Dispose();
             if (fallbackTopoMap != null) Object.Destroy(fallbackTopoMap);
             fallbackTopoMap = null;
         }
@@ -121,7 +115,6 @@ namespace Backcountry
         {
             if (ScreenState == MenuScreen.None) return;
             if (Event.current.type != EventType.Repaint) return;
-            label ??= new GUIStyle(GUI.skin.label) { padding = new RectOffset(), wordWrap = true };
 
             float scale = Mathf.Min(Screen.width / 1280f, Screen.height / 720f);
             var saved = GUI.matrix;
@@ -170,6 +163,8 @@ namespace Backcountry
                   || (pad != null && pad.rightShoulder.wasPressedThisFrame))
                 tabDir = 1;
 
+            pointerMoved = pointer != previousPointer && navDir == 0;
+            previousPointer = pointer;
             switch (ScreenState)
             {
                 case MenuScreen.Main:
@@ -192,107 +187,97 @@ namespace Backcountry
             GUI.matrix = saved;
         }
 
-        void Box(float x, float y, float w, float h, Color color)
+        void Backdrop(float w, float h, bool full)
         {
-            GUI.color = color;
-            GUI.DrawTexture(new Rect(x, y, w, h), Texture2D.whiteTexture);
-            GUI.color = Color.white;
+            if (full) Box(0, 0, w, h, new Color(.035f, .09f, .16f, .987f));
+            else Shade(0, 0, 940, h, vertical: .1f, opacity: 1);
         }
 
-        void Text(float x, float y, float w, float h, string value, int size, Color color,
-            TextAnchor align = TextAnchor.MiddleLeft, bool bold = true)
+        void Header(float x, float y, string name)
         {
-            label.normal.textColor = color;
-            label.alignment = align;
-            label.fontSize = size;
-            label.fontStyle = bold ? FontStyle.Bold : FontStyle.Normal;
-            GUI.Label(new Rect(x, y, w, h), value, label);
+            Stripes(x, y + 19, 22);
+            Title(x + 55, y, 440, 56, name, 46, Color.white);
+        }
+
+        void Tab(Rect rect, string title, bool active, bool hover)
+        {
+            Text(rect.x, rect.y, rect.width, rect.height, title, 16, active ? Amber : hover ? Color.white : Muted, TextAnchor.MiddleCenter);
+            if (active || hover) Box(rect.x, rect.yMax + 2, rect.width, active ? 3 : 1, active ? Amber : Ice);
         }
 
         bool NavButton(float x, float y, float w, float h, string title, string subtitle, int index,
-            Vector2 pointer, bool click, bool confirm, bool accent = false)
+            Vector2 pointer, bool click, bool confirm)
         {
-            var r = new Rect(x, y, w, h);
-            bool hover = r.Contains(pointer);
-            if (hover) selectedIndex = index;
+            bool hover = new Rect(x, y, w, h).Contains(pointer);
+            if (hover && (pointerMoved || click)) selectedIndex = index;
             bool sel = selectedIndex == index;
-
-            Box(x, y, w, h, sel ? (accent ? new Color(0.18f, 0.36f, 0.46f, 0.96f) : CardActive) : CardBg);
-            Box(x, y, sel ? 4 : 2, h, sel ? Amber : (accent ? Ice : Hairline));
-
+            float shift = Mathf.SmoothStep(12, 0, (Time.unscaledTime - openedAt) * 6);
+            float left = x + 42 + shift;
+            if (sel) Stripes(x + shift, y + (h - 15) / 2, 15);
             if (string.IsNullOrEmpty(subtitle))
-            {
-                Text(x + 20, y, w - 32, h, title, 18, sel ? Color.white : new Color(0.88f, 0.93f, 0.97f));
-            }
+                Title(left, y, w - 42, h, title, h >= 60 ? 40 : 32, sel ? Amber : Color.white);
             else
             {
-                Text(x + 20, y + 6, w - 32, 24, title, 17, Color.white);
-                Text(x + 20, y + 29, w - 32, 18, subtitle, 12, sel ? Ice : Muted, TextAnchor.MiddleLeft, bold: false);
+                Title(left, y, w - 42, h - 19, title, h >= 60 ? 40 : 31, sel ? Amber : Color.white);
+                Text(left + 2, y + h - 21, w - 44, 21, subtitle, 16, Ice);
             }
             return (hover && click) || (sel && confirm);
         }
 
         void DrawMainMenu(SkiRun run, float w, float h, Vector2 pointer, bool click, int navDir, bool confirm)
         {
-            // Restrained frosted obsidian left navigation rail letting 72% of the live alpine vista shine!
-            const float railW = 360f;
-            Box(0, 0, railW, h, RailBg);
-            Box(railW, 0, 1, h, Hairline);
-
-            // Title lockup
-            Box(38, 66, 36, 3, Amber);
-            Text(38, 78, 300, 44, "BACKCOUNTRY", 32, Color.white);
-            Text(38, 122, 300, 22, $"JUNIPER–CASCADE RANGE  •  {run.Settings.MapSize}", 11, Ice);
+            Backdrop(w, h, false);
+            float top = (h - 720) * .5f;
+            Stripes(67, top + 72, 19);
+            Text(119, top + 68, 410, 26, "JUNIPER–CASCADE RANGE", 18, Ice);
+            Title(56, top + 85, 680, 122, "BACKCOUNTRY", 108, Color.white);
 
             bool hasContinue = run.Settings != null && run.Settings.hasContinueSession;
             int itemCount = hasContinue ? 5 : 4;
             if (navDir != 0) selectedIndex = (selectedIndex + navDir + itemCount) % itemCount;
             selectedIndex = Mathf.Clamp(selectedIndex, 0, itemCount - 1);
 
-            float y = 212f;
+            float y = top + 245;
             int idx = 0;
             if (hasContinue)
             {
                 var sp = TerrainBlueprint.Spawns[Mathf.Clamp(run.Settings.lastSpawnIndex, 0, TerrainBlueprint.Spawns.Length - 1)];
-                if (NavButton(38, y, 284, 54, "CONTINUE", $"Resume near {sp.name}", idx++, pointer, click, confirm, accent: true))
+                if (NavButton(65, y, 470, 64, "CONTINUE", $"Resume near {sp.name}", idx++, pointer, click, confirm))
                 {
                     run.ResumeSavedSession();
                     return;
                 }
-                y += 66f;
+                y += 64f;
             }
 
-            if (NavButton(38, y, 284, 54, "FREE SKI", "Drop into Juniper Massif", idx++, pointer, click, confirm, accent: !hasContinue))
+            if (NavButton(65, y, 470, 64, "FREE SKI", null, idx++, pointer, click, confirm))
             {
                 run.EnterFreeSki(run.MountainSpawnIndex);
                 return;
             }
-            y += 66f;
+            y += 64f;
 
-            if (NavButton(38, y, 284, 54, "MOUNTAIN SELECTION", "Choose starting ridge, bowl or glades", idx++, pointer, click, confirm))
+            if (NavButton(65, y, 470, 64, "TRAIL MAP", null, idx++, pointer, click, confirm))
             {
                 Open(MenuScreen.MountainSelect, MenuScreen.Main, run.MountainSpawnIndex);
                 return;
             }
-            y += 66f;
+            y += 64f;
 
-            if (NavButton(38, y, 284, 54, "SETTINGS", "Graphics, camera, audio & controls", idx++, pointer, click, confirm))
+            if (NavButton(65, y, 470, 64, "SETTINGS", null, idx++, pointer, click, confirm))
             {
                 Open(MenuScreen.Settings, MenuScreen.Main);
                 return;
             }
-            y += 66f;
+            y += 64f;
 
-            if (NavButton(38, y, 284, 48, "QUIT GAME", null, idx++, pointer, click, confirm))
+            if (NavButton(65, y, 470, 64, "QUIT GAME", null, idx++, pointer, click, confirm))
             {
                 run.QuitGame();
                 return;
             }
 
-            // Subtle alpine footer metadata
-            Box(38, h - 86, 284, 1, Hairline);
-            Text(38, h - 76, 284, 20, "6 Peaks  •  60 Runs  •  21 Drop Points", 12, Muted, TextAnchor.MiddleLeft, bold: false);
-            Text(38, h - 52, 284, 22, "↑ ↓ / Stick  Navigate    Enter / A  Select", 11, Ice, TextAnchor.MiddleLeft, bold: false);
+            Text(68, h - 74, 540, 32, "W / S  or  Stick     Navigate          Enter  or  A     Select", 16, Ice);
         }
 
         void DrawMountainSelect(SkiRun run, float w, float h, Vector2 pointer, bool click, int navDir, int pageDir, bool confirm, bool cancel)
@@ -318,17 +303,14 @@ namespace Backcountry
             }
             var mapTex = GetTopoMap(run);
 
-            float px = 48f, py = 32f, pw = w - 96f, ph = h - 64f;
-            Box(px, py, pw, ph, PanelBg);
-            Box(px, py, pw, 3, Ice);
+            float px = (w - 1180) / 2, py = (h - 660) / 2, pw = 1180, ph = 660;
+            Backdrop(w, h, true);
+            Header(px, py, "TRAIL MAP");
+            Text(px + 277, py + 5, 480, 48, $"Juniper–Cascade   /   {units.MapSize}   /   60 runs", 17, Ice);
 
-            Text(px + 28, py + 18, 460, 32, "MOUNTAIN SELECTION & TRAIL MAP", 22, Color.white);
-            Text(px + 28, py + 50, 740, 20, $"JUNIPER–CASCADE ALPINE RANGE  •  {units.MapSize}  •  6 PEAKS  •  60 RUNS  •  21 DROP POINTS", 11, Ice);
-
-            var backRect = new Rect(px + pw - 126, py + 20, 98, 32);
+            var backRect = new Rect(px + pw - 118, py + 7, 118, 42);
             bool backHover = backRect.Contains(pointer);
-            Box(backRect.x, backRect.y, backRect.width, backRect.height, backHover ? CardHover : CardBg);
-            Text(backRect.x, backRect.y, backRect.width, backRect.height, "BACK", 13, Color.white, TextAnchor.MiddleCenter);
+            Text(backRect.x, backRect.y, 118, 42, "Esc   Back", 18, backHover ? Amber : Ice, TextAnchor.MiddleRight);
             if (backHover && click)
             {
                 if (returnScreen == MenuScreen.None) run.ResumePlay();
@@ -336,15 +318,14 @@ namespace Backcountry
                 return;
             }
 
-            float listX = px + 28f, listY = py + 80f, listW = 520f;
+            float listX = px, listY = py + 72, listW = 548;
             string[] pageTitles = { "JUNIPER", "PEAKS & PARKS", "BACK VALLEYS" };
             for (int p = 0; p < pageTitles.Length; p++)
             {
-                var tr = new Rect(listX + p * 175f, listY, 170f, 28f);
+                var tr = new Rect(listX + p * 184, listY, 180, 34);
                 bool hv = tr.Contains(pointer);
                 bool active = spawnPage == p;
-                Box(tr.x, tr.y, tr.width, tr.height, active ? Ice : (hv ? CardHover : CardBg));
-                Text(tr.x, tr.y, tr.width, tr.height, pageTitles[p], 11, active ? PanelBg : Color.white, TextAnchor.MiddleCenter);
+                Tab(tr, pageTitles[p], active, hv);
                 if (hv && click)
                 {
                     spawnPage = p;
@@ -352,55 +333,43 @@ namespace Backcountry
                 }
             }
 
-            float cardsY = listY + 36f;
+            float cardsY = listY + 48;
             int startIdx = spawnPage * 7;
             int endIdx = Mathf.Min(spawns.Length, startIdx + 7);
             for (int i = startIdx; i < endIdx; i++)
             {
                 var sp = spawns[i];
-                float ry = cardsY + (i - startIdx) * 63f;
-                var r = new Rect(listX, ry, listW, 57f);
+                float ry = cardsY + (i - startIdx) * 56;
+                var r = new Rect(listX, ry, listW, 56);
                 bool hover = r.Contains(pointer);
-                bool sel = selectedSpawn == i;
                 if (hover && click) selectedSpawn = i;
-
-                Box(r.x, r.y, r.width, r.height, sel ? CardActive : (hover ? CardHover : CardBg));
-                Box(r.x, r.y, sel ? 4 : 2, r.height, sel ? Amber : Hairline);
-
+                bool sel = selectedSpawn == i;
+                if (hover || sel) Box(r.x, ry, listW, 56, sel ? Active : Hover);
+                Box(r.x, ry + 55, listW, 1, Hairline);
+                Text(r.x + 12, ry, 40, 56, (i + 1).ToString("00"), 18, sel ? Amber : Muted);
+                Text(r.x + 56, ry + 3, 350, 27, sp.name, 21, sel ? Amber : Color.white);
                 float elev = run.MainSnow != null ? WorldData.ElevDatum + run.MainSnow.Height(sp.x, sp.z) : 3000f;
-                Text(r.x + 16, r.y + 4, 330, 22, $"{i + 1}.  {sp.name}", 15, Color.white);
-                Text(r.x + r.width - 108, r.y + 4, 94, 22, $"{units.Length(elev):N0} {units.ElevationUnit}", 12, Ice, TextAnchor.MiddleRight);
+                Text(r.xMax - 135, ry, 121, 56, $"{units.Length(elev):N0} {units.ElevationUnit}", 17, Ice, TextAnchor.MiddleRight);
                 string tag = sp.descentMeters > 0
                     ? $"{sp.tag}  •  {units.Distance(sp.descentMeters):F1} {units.DistanceUnit} DESCENT"
                     : sp.tag;
-                Text(r.x + 16, r.y + 24, 488, 14, tag, 10, Amber);
-                Text(r.x + 16, r.y + 39, 488, 15, sp.description, 11, Muted, TextAnchor.MiddleLeft, bold: false);
+                Text(r.x + 56, ry + 29, 420, 21, tag, 14, Muted);
             }
 
-            // Right column: Interactive Zoomable/Pannable 8.2 km Topographic Ski Trail Map!
-            float mapBoxX = listX + listW + 24f, mapBoxY = listY, mapBoxW = pw - listW - 80f, mapBoxH = 478f;
-            Box(mapBoxX, mapBoxY, mapBoxW, mapBoxH, new Color(0.03f, 0.06f, 0.10f, 0.94f));
-            Box(mapBoxX, mapBoxY, mapBoxW, 2, Hairline);
-
-            Text(mapBoxX + 14, mapBoxY + 6, mapBoxW - 140, 20, $"{units.Distance(WorldData.WorldSpan):F1} {units.DistanceUnit} SKI TRAIL MAP  •  ZOOM {mapZoom:F1}×  (DRAG TO PAN)", 11, Ice);
-
-            // Zoom +/- & Reset controls
-            var zOutR = new Rect(mapBoxX + mapBoxW - 116, mapBoxY + 4, 28, 22);
-            var zInR  = new Rect(mapBoxX + mapBoxW - 84,  mapBoxY + 4, 28, 22);
-            var zRstR = new Rect(mapBoxX + mapBoxW - 52,  mapBoxY + 4, 44, 22);
-            Box(zOutR.x, zOutR.y, zOutR.width, zOutR.height, zOutR.Contains(pointer) ? CardActive : CardBg);
-            Box(zInR.x,  zInR.y,  zInR.width,  zInR.height,  zInR.Contains(pointer)  ? CardActive : CardBg);
-            Box(zRstR.x, zRstR.y, zRstR.width, zRstR.height, zRstR.Contains(pointer) ? CardActive : CardBg);
-            Text(zOutR.x, zOutR.y, zOutR.width, zOutR.height, "−", 14, Ice, TextAnchor.MiddleCenter);
-            Text(zInR.x,  zInR.y,  zInR.width,  zInR.height,  "+", 14, Ice, TextAnchor.MiddleCenter);
-            Text(zRstR.x, zRstR.y, zRstR.width, zRstR.height, "1×", 11, Ice, TextAnchor.MiddleCenter);
+            float mapBoxX = px + 600, mapBoxY = listY, mapBoxW = 580;
+            Text(mapBoxX, mapBoxY, 390, 34, $"{mapZoom:F1}×    Scroll to zoom    /    Drag to pan", 16, Ice);
+            var zOutR = new Rect(mapBoxX + 420, mapBoxY, 48, 34);
+            var zInR = new Rect(mapBoxX + 474, mapBoxY, 48, 34);
+            var zRstR = new Rect(mapBoxX + 528, mapBoxY, 52, 34);
+            Tab(zOutR, "−", false, zOutR.Contains(pointer));
+            Tab(zInR, "+", false, zInR.Contains(pointer));
+            Tab(zRstR, "1×", false, zRstR.Contains(pointer));
             if (zOutR.Contains(pointer) && click) mapZoom = Mathf.Clamp(mapZoom - 0.5f, 1f, 3.5f);
-            if (zInR.Contains(pointer)  && click) mapZoom = Mathf.Clamp(mapZoom + 0.5f, 1f, 3.5f);
+            if (zInR.Contains(pointer) && click) mapZoom = Mathf.Clamp(mapZoom + 0.5f, 1f, 3.5f);
             if (zRstR.Contains(pointer) && click) { mapZoom = 1f; mapPan = Vector2.zero; }
 
-            float mapSide = Mathf.Min(mapBoxW - 24f, mapBoxH - 54f);
-            float mapX = mapBoxX + (mapBoxW - mapSide) * 0.5f;
-            float mapY = mapBoxY + 30f;
+            const float mapSide = 516;
+            float mapX = mapBoxX + (mapBoxW - mapSide) * .5f, mapY = mapBoxY + 44;
             var mapRect = new Rect(mapX, mapY, mapSide, mapSide);
 
             // Mouse wheel zoom & drag pan inside map viewport
@@ -449,11 +418,11 @@ namespace Backcountry
                 // Gentle zoom-attenuated de-overlapping offset for the 5 tightly clustered classic Juniper Ridge pins at 1x zoom
                 float clusterSpread = Mathf.Clamp01((2.0f - mapZoom) / 1.0f);
                 Vector2[] pinNudge = {
-                    new(0f, -10f),  // 1 Juniper Ridge
-                    new(-12f, -2f), // 2 West Cirque Bowl
-                    new(12f, 8f),   // 3 Timberline Cut
-                    new(13f, -6f),  // 4 Spruce Glades
-                    new(-10f, 12f), // 5 Bumps Alley
+                    new(0f, -16f),  // 1 Juniper Ridge
+                    new(-17f, -4f), // 2 West Cirque Bowl
+                    new(15f, 8f),   // 3 Timberline Cut
+                    new(19f, -9f),  // 4 Spruce Glades
+                    new(-10f, 15f), // 5 Bumps Alley
                 };
 
                 for (int i = 0; i < spawns.Length; i++)
@@ -470,7 +439,7 @@ namespace Backcountry
                     if (i == 16) pinX -= 16 * clusterSpread;
                     if (i == 18) pinY -= 15 * clusterSpread;
                     bool sel = selectedSpawn == i;
-                    float sz = sel ? 22f : 16f;
+                    float sz = sel ? 26f : 18f;
                     var pinR = new Rect(pinX - sz * 0.5f, pinY - sz * 0.5f, sz, sz);
                     if (pinR.Contains(pointer) && click)
                     {
@@ -479,9 +448,9 @@ namespace Backcountry
                         draggingMap = false;
                     }
 
-                    Box(pinR.x - 1.5f, pinR.y - 1.5f, pinR.width + 3f, pinR.height + 3f, sel ? Color.white : PanelBg);
+                    Box(pinR.x - 1.5f, pinR.y - 1.5f, pinR.width + 3f, pinR.height + 3f, sel ? Color.white : InkDeep);
                     Box(pinR.x, pinR.y, pinR.width, pinR.height, sel ? Amber : Ice);
-                    Text(pinR.x, pinR.y, pinR.width, pinR.height, (i + 1).ToString(), sel ? 11 : 9, PanelBg, TextAnchor.MiddleCenter);
+                    Text(pinR.x, pinR.y, pinR.width, pinR.height, (i + 1).ToString(), sel ? 16 : 12, InkDeep, TextAnchor.MiddleCenter);
                 }
 
                 // Live player position marker when opened mid-run!
@@ -493,20 +462,21 @@ namespace Backcountry
                 }
             }
 
-            Text(mapBoxX + 14, mapBoxY + mapBoxH - 22, mapBoxW - 28, 18,
-                "● Green Easy   ■ Blue Interm.   ◆ Black Adv/Exp   ★ Park   Amber Lift Lines",
-                10, Muted, TextAnchor.MiddleCenter, bold: false);
+            float legendY = mapY + mapSide + 6;
+            Text(mapX, legendY, 90, 22, "●  Easy", 16, new Color(.5f, .96f, .66f));
+            Text(mapX + 86, legendY, 145, 22, "■  Intermediate", 16, new Color(.48f, .8f, 1));
+            Text(mapX + 236, legendY, 100, 22, "◆  Expert", 16, Color.white);
+            Text(mapX + 348, legendY, 82, 22, "★  Park", 16, Ice);
+            Text(mapX + 437, legendY, 79, 22, "—  Lift", 16, Amber, TextAnchor.MiddleRight);
 
-            // Bottom action bar
-            float footY = py + ph - 58f;
-            Text(listX, footY + 6, 620, 32,
-                "↑ ↓  Pick Drop    ← → / Tab / LB RB  Switch Page    Enter / A  Drop In    M / Esc  Close",
-                11, Muted, TextAnchor.MiddleLeft, bold: false);
-
-            var dropRect = new Rect(px + pw - 290, footY + 2, 262, 42);
+            float footY = py + ph - 84;
+            Text(listX, footY - 58, listW, 52, spawns[selectedSpawn].description, 17, Ice, wrap: true);
+            var dropRect = new Rect(listX, footY, listW, 48);
             bool dropHover = dropRect.Contains(pointer);
-            Box(dropRect.x, dropRect.y, dropRect.width, dropRect.height, dropHover ? Amber : new Color(0.86f, 0.43f, 0.14f, 0.96f));
-            Text(dropRect.x, dropRect.y, dropRect.width, dropRect.height, $"DROP IN  —  {spawns[selectedSpawn].name.ToUpper()}", 12, Color.white, TextAnchor.MiddleCenter);
+            Box(listX, footY, listW, 48, dropHover ? Color.white : Amber);
+            Title(listX + 14, footY, listW - 112, 48, $"DROP IN   /   {spawns[selectedSpawn].name.ToUpper()}", 25, InkDeep);
+            Text(listX + listW - 104, footY, 88, 48, "Enter / A", 16, InkDeep, TextAnchor.MiddleRight);
+            Text(listX, footY + 57, listW, 25, "W / S   Select drop       Tab / LB / RB   Change region", 16, Muted);
             if ((dropHover && click) || confirm)
                 run.EnterFreeSki(selectedSpawn);
         }
@@ -516,11 +486,9 @@ namespace Backcountry
             if (cancel) { Open(returnScreen); return; }
 
             var s = run.Settings;
-            float px = 110f, py = 44f, pw = w - 220f, ph = h - 88f;
-            Box(px, py, pw, ph, PanelBg);
-            Box(px, py, pw, 3, Ice);
-
-            Text(px + 32, py + 20, 340, 34, "SETTINGS", 24, Color.white);
+            float px = (w - 1140) / 2, py = (h - 660) / 2, pw = 1140, ph = 660;
+            Backdrop(w, h, true);
+            Header(px, py, "SETTINGS");
 
             // Tabs (click OR press Tab / Q E / LB RB)
             string[] tabs = { "GRAPHICS", "CAMERA & HUD", "AUDIO", "CONTROLS" };
@@ -532,11 +500,10 @@ namespace Backcountry
             }
             for (int t = 0; t < tabs.Length; t++)
             {
-                var tr = new Rect(px + 220 + t * 140, py + 22, 130, 32);
+                var tr = new Rect(px + 300 + t * 160, py + 12, 150, 40);
                 bool hover = tr.Contains(pointer);
                 bool active = settingsTab == t;
-                Box(tr.x, tr.y, tr.width, tr.height, active ? Ice : (hover ? CardHover : CardBg));
-                Text(tr.x, tr.y, tr.width, tr.height, tabs[t], 12, active ? PanelBg : Color.white, TextAnchor.MiddleCenter);
+                Tab(tr, tabs[t], active, hover);
                 if (hover && click) { settingsTab = t; settingsRow = 0; }
             }
 
@@ -546,38 +513,40 @@ namespace Backcountry
             settingsRow = Mathf.Clamp(settingsRow, 0, Mathf.Max(0, maxRows - 1));
 
             // Done button
-            var doneR = new Rect(px + pw - 134, py + 22, 102, 32);
+            var doneR = new Rect(px + pw - 112, py + 8, 112, 42);
             bool doneH = doneR.Contains(pointer);
-            Box(doneR.x, doneR.y, doneR.width, doneR.height, doneH ? Amber : CardBg);
-            Text(doneR.x, doneR.y, doneR.width, doneR.height, "DONE", 13, Color.white, TextAnchor.MiddleCenter);
+            Text(doneR.x, doneR.y, 112, 42, "Esc   Done", 18, doneH ? Amber : Ice, TextAnchor.MiddleRight);
             if (doneH && click) { Open(returnScreen); return; }
 
-            Box(px + 32, py + 68, pw - 64, 1, Hairline);
-
-            float rx = px + 44f, ry = py + 78f, rw = pw - 88f;
-            float rowPitch = settingsTab == 0 ? 35.5f : 44f;
-            float rowH = settingsTab == 0 ? 31.5f : 38f;
+            float rx = px, ry = py + 80, rw = pw;
+            float rowPitch = settingsTab == 0 ? 38 : 46;
+            float rowH = rowPitch - 1;
             int row = 0;
             bool graphicsChanged = false, resChanged = false, otherChanged = false, customTweak = false;
+
+            bool DrawRow(int idx, float y, string name)
+            {
+                bool hover = new Rect(rx, y, rw, rowH).Contains(pointer);
+                if (hover && click) settingsRow = idx;
+                bool sel = settingsRow == idx;
+                if (sel || hover) Box(rx, y, rw, rowH, sel ? Active : Hover);
+                if (sel) Stripes(rx + 12, y + rowH / 2 - 6, 12);
+                Box(rx, y + rowH, rw, 1, Hairline);
+                Text(rx + 52, y, rw - 410, rowH, name, 18, sel ? Amber : Color.white);
+                return sel;
+            }
 
             void CycleRow(string name, string valueText, System.Action<int> step, bool isGraphics = false, bool marksCustom = false)
             {
                 int idx = row++;
                 float y = ry + idx * rowPitch;
-                var fullR = new Rect(rx, y, rw, rowH);
-                if (fullR.Contains(pointer) && click) settingsRow = idx;
-                bool sel = settingsRow == idx;
-                Box(rx, y, rw, rowH, sel ? CardActive : new Color(0.05f, 0.09f, 0.14f, 0.62f));
-                if (sel) Box(rx, y, 3, rowH, Amber);
-                Text(rx + 18, y, 390, rowH, name, 14, Color.white);
-                var prevR = new Rect(rx + rw - 246, y + (rowH - 26f) * 0.5f, 36, 26);
-                var nextR = new Rect(rx + rw - 46, y + (rowH - 26f) * 0.5f, 36, 26);
+                bool sel = DrawRow(idx, y, name);
+                var prevR = new Rect(rx + rw - 340, y, 52, rowH);
+                var nextR = new Rect(rx + rw - 52, y, 52, rowH);
                 bool phv = prevR.Contains(pointer), nhv = nextR.Contains(pointer);
-                Box(prevR.x, prevR.y, prevR.width, prevR.height, phv ? CardHover : CardBg);
-                Box(nextR.x, nextR.y, nextR.width, nextR.height, nhv ? CardHover : CardBg);
-                Text(prevR.x, prevR.y, prevR.width, prevR.height, "<", 14, Ice, TextAnchor.MiddleCenter);
-                Text(nextR.x, nextR.y, nextR.width, nextR.height, ">", 14, Ice, TextAnchor.MiddleCenter);
-                Text(rx + rw - 208, y, 160, rowH, valueText, 13, sel ? Color.white : Ice, TextAnchor.MiddleCenter);
+                Text(prevR.x, y, 52, rowH, "‹", 28, phv ? Amber : Muted, TextAnchor.MiddleCenter);
+                Text(nextR.x, y, 52, rowH, "›", 28, nhv ? Amber : Muted, TextAnchor.MiddleCenter);
+                Text(rx + rw - 288, y, 236, rowH, valueText, 18, sel ? Amber : Ice, TextAnchor.MiddleCenter);
                 int delta = 0;
                 if (phv && click) delta = -1;
                 else if (nhv && click) delta = 1;
@@ -595,12 +564,7 @@ namespace Backcountry
             {
                 int idx = row++;
                 float y = ry + idx * rowPitch;
-                var fullR = new Rect(rx, y, rw, rowH);
-                if (fullR.Contains(pointer) && click) settingsRow = idx;
-                bool sel = settingsRow == idx;
-                Box(rx, y, rw, rowH, sel ? CardActive : new Color(0.05f, 0.09f, 0.14f, 0.62f));
-                if (sel) Box(rx, y, 3, rowH, Amber);
-                Text(rx + 18, y, 320, rowH, name, 14, Color.white);
+                bool sel = DrawRow(idx, y, name);
                 float trackX = rx + rw - 320f, trackW = 210f;
                 var hit = new Rect(trackX - 6, y, trackW + 12, rowH);
                 if (click && hit.Contains(pointer)) draggingSlider = id;
@@ -629,7 +593,7 @@ namespace Backcountry
                 Box(trackX, y + rowH * 0.5f - 2f, trackW, 4, new Color(0.20f, 0.30f, 0.40f));
                 Box(trackX, y + rowH * 0.5f - 2f, fill, 4, Ice);
                 Box(trackX + fill - 5, y + rowH * 0.5f - 8f, 10, 16, (draggingSlider == id || sel) ? Amber : Ice);
-                Text(rx + rw - 96, y, 82, rowH, (val * mult).ToString(fmt) + suffix, 13, sel ? Color.white : Ice, TextAnchor.MiddleRight);
+                Text(rx + rw - 96, y, 82, rowH, (val * mult).ToString(fmt) + suffix, 17, sel ? Amber : Ice, TextAnchor.MiddleRight);
             }
 
             if (settingsTab == 0) // GRAPHICS
@@ -690,34 +654,33 @@ namespace Backcountry
                 string trickKey = s.swapTrickButtons ? "Q / RB" : "Shift / LB";
                 float refY = ry + row * rowPitch + 12f;
                 float cardW = (rw - 24f) / 3f;
-                float cardH = 224f;
+
                 void DrawGuideCard(int col, string title, (string key, string desc)[] items)
                 {
                     float cx = rx + col * (cardW + 12f);
-                    Box(cx, refY, cardW, cardH, new Color(0.04f, 0.075f, 0.12f, 0.78f));
-                    Box(cx, refY, cardW, 2, col == 0 ? Amber : Ice);
-                    Text(cx + 14, refY + 10, cardW - 28, 22, title, 12, col == 0 ? Amber : Ice);
+                    Box(cx, refY, cardW, 2, Amber);
+                    Text(cx + 14, refY + 10, cardW - 28, 22, title, 16, Amber);
                     for (int i = 0; i < items.Length; i++)
                     {
-                        float iy = refY + 40 + i * 35f;
-                        Text(cx + 14, iy, cardW - 28, 16, items[i].key, 12, Color.white);
-                        Text(cx + 14, iy + 15, cardW - 28, 16, items[i].desc, 11, Muted, TextAnchor.MiddleLeft, bold: false);
+                        float iy = refY + 40 + i * 39f;
+                        Text(cx + 14, iy, cardW - 28, 18, items[i].key, 15, Color.white);
+                        Text(cx + 14, iy + 17, cardW - 28, 18, items[i].desc, 14, Muted, TextAnchor.MiddleLeft);
                     }
                 }
-                DrawGuideCard(0, "1. SKI, AIR & RAILS", new[] {
+                DrawGuideCard(0, "SKI, AIR & RAILS", new[] {
                     ("W A S D  /  Left Stick + Triggers", "Carve, tuck and brake. Steer lightly in air."),
                     ("Space  /  Controller A", "Tap to jump. Hold and release for more height."),
                     (grabKey, "Direction selects grab. Add Trick to spread."),
                     (trickKey, "Air + left/right to spin, up/down to flip."),
                     ("Trick + Grab on snow", "Press forward or back for a butter.")
                 });
-                DrawGuideCard(1, "2. CAMERA & GEAR", new[] {
+                DrawGuideCard(1, "CAMERA & GEAR", new[] {
                     ("C  /  Right Stick Click", "Switch First-Person & Third-Person Camera"),
                     ("Right-Click Drag  /  Right Stick", "Look around freely (Scroll wheel zooms chase cam)"),
                     ("Tab  (or B / E)", "Switch Alpine Skis ↔ Uphill Skins ↔ Walk on Foot"),
                     ("R  /  Controller Y", "Restart run cleanly from the top")
                 });
-                DrawGuideCard(2, "3. WORLD & MENUS", new[] {
+                DrawGuideCard(2, "WORLD & MENUS", new[] {
                     ("M", "Open or close the Trail Map & Terrain Parks"),
                     ("Esc  /  Start", "Pause, Settings & Run Film"),
                     ("G  /  Y  /  H", "Cycle Color Grade • Weather • Show/Hide HUD"),
@@ -727,8 +690,8 @@ namespace Backcountry
 
             // Universal Settings keyboard/controller navigation footer
             Text(px + 44, py + ph - 30, pw - 88, 22,
-                "↑ ↓  Select Row    ← →  Adjust Value    Tab / Q E / LB RB  Switch Tab    Esc / B  Done",
-                11, Muted, TextAnchor.MiddleCenter, bold: false);
+                "W / S   Select        A / D   Adjust        Tab / Q / E / LB / RB   Change tab        Esc / B   Done",
+                16, Muted, TextAnchor.MiddleCenter);
 
             // Decoupled settings apply: editing Camera/Audio/Controls NEVER resets GraphicsQuality or Adaptive state!
             if (graphicsChanged)
@@ -750,21 +713,19 @@ namespace Backcountry
             bool reveal = !string.IsNullOrEmpty(run.MoviePath);
             int count = (clip ? 6 : 2) + (reveal ? 1 : 0);
             selectedIndex = (selectedIndex + nav + count) % count;
-            float height = 154 + 60 * count;
-            float x = (w - 444) / 2, y = (h - height) / 2;
-            Box(x, y, 444, height, PanelBg);
-            Box(x, y, 444, 3, Amber);
-            Text(x, y + 18, 444, 34, "RUN FILM", 24, Color.white, TextAnchor.MiddleCenter);
-            Text(x, y + 55, 444, 20, $"ULTRA   •   {run.MovieSeconds:0.0} s   •   STEREO", 12, Ice, TextAnchor.MiddleCenter);
+            Backdrop(w, h, false);
+            float x = 70, y = (h - 580) / 2;
+            Header(x, y, "RUN FILM");
+            Text(x, y + 60, 444, 26, $"ULTRA   •   {run.MovieSeconds:0.0} s   •   STEREO", 17, Ice);
             int i = 0;
-            bool Row(string title, string detail = null, bool accent = false)
+            bool Row(string title, string detail = null)
             {
                 int row = i++;
-                return NavButton(x + 24, y + 90 + row * 60, 396, 54, title, detail, row, pointer, click, confirm, accent);
+                return NavButton(x, y + 104 + row * 61, 490, 56, title, detail, row, pointer, click, confirm);
             }
             if (!clip)
             {
-                if (Row(run.RecordingMovie ? "STOP RECORDING" : "START RECORDING", "F8 while skiing   •   Up to 10 minutes", true))
+                if (Row(run.RecordingMovie ? "STOP RECORDING" : "START RECORDING", "F8 while skiing   •   Up to 10 minutes"))
                 { run.ToggleMovie(); return; }
             }
             else
@@ -772,7 +733,7 @@ namespace Backcountry
                 if (Row("CAMERA", SkiRun.Shots[run.movieShot])) run.movieShot = (run.movieShot + 1) % SkiRun.Shots.Length;
                 if (Row("RESOLUTION", run.fullHD ? "1080p   •   1920 × 1080" : "4K   •   3840 × 2160")) run.fullHD = !run.fullHD;
                 if (Row("FRAME RATE", $"{SkiRun.Rates[run.movieRate]} fps")) run.movieRate = (run.movieRate + 1) % SkiRun.Rates.Length;
-                if (Row("EXPORT MOVIE", "Render offline to Movies / Backcountry", true)) { run.ExportMovie(); return; }
+                if (Row("EXPORT MOVIE", "Render offline to Movies / Backcountry")) { run.ExportMovie(); return; }
                 if (selectedIndex != 4) confirmDiscard = false;
                 if (Row(confirmDiscard ? "CONFIRM DISCARD" : "DISCARD TAKE", "Clear this recording. Exported files stay safe."))
                 {
@@ -784,61 +745,55 @@ namespace Backcountry
             if (reveal && Row("OPEN MOVIES FOLDER"))
                 Application.OpenURL(new System.Uri(System.IO.Path.GetDirectoryName(run.MoviePath)).AbsoluteUri);
             if (Row("BACK")) Open(MenuScreen.Pause);
-            Text(x + 16, y + height - 58, 412, 44, string.IsNullOrEmpty(run.MovieStatus)
+            Text(x, y + 114 + count * 61, 480, 58, string.IsNullOrEmpty(run.MovieStatus)
                 ? "Your take stays in memory until you discard it or quit." : run.MovieStatus,
-                13, Ice, TextAnchor.MiddleCenter);
+                16, Ice, wrap: true);
         }
 
         void DrawPauseMenu(SkiRun run, float w, float h, Vector2 pointer, bool click, int navDir, bool confirm, bool cancel)
         {
             if (cancel) { run.ResumePlay(); return; }
 
-            const float bw = 340f, bh = 490f, guideW = 330f, gap = 18f;
-            float totalW = bw + gap + guideW;
-            float bx = (w - totalW) * 0.5f, by = (h - bh) * 0.5f;
-            Box(bx, by, bw, bh, PanelBg);
-            Box(bx, by, bw, 3, Amber);
-
-            Text(bx, by + 18, bw, 34, "PAUSED", 24, Color.white, TextAnchor.MiddleCenter);
-            Text(bx, by + 50, bw, 20, $"{run.CourseName.ToUpper()}  •  {run.Settings.Length(WorldData.ElevDatum + run.Motor.Position.y):N0} {run.Settings.ElevationUnit}", 11, Ice, TextAnchor.MiddleCenter);
+            Backdrop(w, h, false);
+            Shade(w - 980, 0, 980, h, mirror: true, vertical: .1f, opacity: 1);
+            float bx = 70, by = (h - 546) / 2;
+            const float bw = 510;
+            Header(bx, by, "PAUSED");
+            Text(bx, by + 64, bw, 30, $"{run.CourseName}   /   {run.Settings.Length(WorldData.ElevDatum + run.Motor.Position.y):N0} {run.Settings.ElevationUnit}", 21, Ice);
 
             bool inPractice = run.StartIndex >= 0;
             int count = inPractice ? 6 : 7;
             if (navDir != 0) selectedIndex = (selectedIndex + navDir + count) % count;
             selectedIndex = Mathf.Clamp(selectedIndex, 0, count - 1);
 
-            float y = by + 84f;
+            float y = by + 130;
             int idx = 0;
-            if (NavButton(bx + 28, y, bw - 56, 46, "RESUME", null, idx++, pointer, click, confirm, accent: true)) { run.ResumePlay(); return; }
+            if (NavButton(bx, y, bw, 46, "RESUME", null, idx++, pointer, click, confirm)) { run.ResumePlay(); return; }
             y += 54f;
-            if (NavButton(bx + 28, y, bw - 56, 46, "RESPAWN / RESTART", null, idx++, pointer, click, confirm)) { run.Restart(); run.ResumePlay(); return; }
+            if (NavButton(bx, y, bw, 46, "RESTART RUN", null, idx++, pointer, click, confirm)) { run.Restart(); run.ResumePlay(); return; }
             y += 54f;
             if (inPractice)
             {
-                if (NavButton(bx + 28, y, bw - 56, 46, "RETURN TO OPEN MOUNTAIN", null, idx++, pointer, click, confirm)) { run.EnterFreeSki(run.MountainSpawnIndex); return; }
+                if (NavButton(bx, y, bw, 46, "RETURN TO OPEN MOUNTAIN", null, idx++, pointer, click, confirm)) { run.EnterFreeSki(run.MountainSpawnIndex); return; }
             }
             else
             {
-                if (NavButton(bx + 28, y, bw - 56, 46, "MOUNTAIN MAP & PARKS", null, idx++, pointer, click, confirm)) { Open(MenuScreen.MountainSelect, MenuScreen.Pause, run.MountainSpawnIndex); return; }
+                if (NavButton(bx, y, bw, 46, "TRAIL MAP & PARKS", null, idx++, pointer, click, confirm)) { Open(MenuScreen.MountainSelect, MenuScreen.Pause, run.MountainSpawnIndex); return; }
             }
             y += 54f;
-            if (NavButton(bx + 28, y, bw - 56, 46, "SETTINGS", null, idx++, pointer, click, confirm)) { Open(MenuScreen.Settings, MenuScreen.Pause); return; }
+            if (NavButton(bx, y, bw, 46, "SETTINGS", null, idx++, pointer, click, confirm)) { Open(MenuScreen.Settings, MenuScreen.Pause); return; }
             y += 54f;
-            if (NavButton(bx + 28, y, bw - 56, 46, "MAIN MENU", null, idx++, pointer, click, confirm)) { run.OpenMainMenu(); return; }
+            if (NavButton(bx, y, bw, 46, "MAIN MENU", null, idx++, pointer, click, confirm)) { run.OpenMainMenu(); return; }
             y += 54f;
             if (!inPractice)
             {
-                if (NavButton(bx + 28, y, bw - 56, 46, run.RecordingMovie ? "RUN FILM   •   REC" : "RUN FILM   /   F8", null, idx++, pointer, click, confirm)) { Open(MenuScreen.Movie); return; }
+                if (NavButton(bx, y, bw, 46, run.RecordingMovie ? "RUN FILM   •   REC" : "RUN FILM   /   F8", null, idx++, pointer, click, confirm)) { Open(MenuScreen.Movie); return; }
                 y += 54f;
             }
-            if (NavButton(bx + 28, y, bw - 56, 44, "QUIT GAME", null, idx++, pointer, click, confirm)) { run.QuitGame(); return; }
+            if (NavButton(bx, y, bw, 44, "QUIT GAME", null, idx++, pointer, click, confirm)) { run.QuitGame(); return; }
 
-            // Clean glanceable Quick Controls card right beside Pause so players never have to guess keys!
-            float gx = bx + bw + gap;
-            Box(gx, by, guideW, bh, PanelBg);
-            Box(gx, by, guideW, 3, Ice);
-            Text(gx + 22, by + 20, guideW - 44, 24, "QUICK CONTROLS", 16, Ice);
-            Box(gx + 22, by + 50, guideW - 44, 1, Hairline);
+            float gx = w - 498;
+            Title(gx, by + 2, 420, 52, "QUICK CONTROLS", 34, Color.white);
             (string k, string d)[] quick = {
                 ("W A S D  /  Stick",       "Ski, Carve, Brake"),
                 (run.Settings.swapTrickButtons ? "Q / RB in air" : "Shift / LB in air", "Left/right spin, up/down flip"),
@@ -853,9 +808,9 @@ namespace Backcountry
             };
             for (int i = 0; i < quick.Length; i++)
             {
-                float qy = by + 64f + i * 40f;
-                Text(gx + 22, qy, guideW - 44, 18, quick[i].k, 12, Color.white);
-                Text(gx + 22, qy + 17, guideW - 44, 18, quick[i].d, 11, Muted, TextAnchor.MiddleLeft, bold: false);
+                float qy = by + 68 + i * 48;
+                Text(gx, qy, 426, 22, quick[i].k, 18, Amber);
+                Text(gx, qy + 21, 426, 22, quick[i].d, 17, Ice);
             }
         }
     }

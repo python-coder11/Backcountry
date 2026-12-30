@@ -940,8 +940,6 @@ namespace Backcountry
         {
             if (RenderingMovie) { DrawFilm(); return; }
             hud?.Draw(this);
-            if (RecordingMovie && !MenuOpen)
-                GUI.Box(new Rect((Screen.width - 176) / 2, 12, 176, 28), $"● REC   {MovieSeconds:0.0}s   •   F8 STOP");
             menu?.Draw(this);
         }
 
@@ -951,6 +949,7 @@ namespace Backcountry
             Perf?.Dispose();
             spray?.Dispose();
             skier?.Dispose();
+            hud?.Dispose();
             menu?.Dispose();
             Lab?.Dispose();
             actions?.Dispose();
