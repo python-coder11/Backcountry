@@ -591,19 +591,10 @@ namespace Backcountry
             }
         }
 
-        [NonSerialized] bool paused;
-
-        public void SetPaused(bool value)
-        {
-            if (paused == value) return;
-            paused = value;
-            ApplyFramePacing(false);
-        }
-
         public DisplayPacingInfo ApplyFramePacing(bool automated)
         {
             double refreshHz = QueryDisplayRefreshHz();
-            ActivePacing = ResolveDisplayPacing(paused ? 30 : targetFrameRate, refreshHz);
+            ActivePacing = ResolveDisplayPacing(targetFrameRate, refreshHz);
             if (!automated)
             {
                 QualitySettings.vSyncCount = ActivePacing.VSyncCount;
@@ -736,7 +727,7 @@ namespace Backcountry
 
         public string TargetFpsLabel()
         {
-            if (paused || targetFrameRate == 0) return targetFrameRate == 0 ? "Uncapped" : $"{targetFrameRate} FPS";
+            if (targetFrameRate == 0) return "Uncapped";
             if (ActivePacing.DisplayRefreshHz > 0 && ActivePacing.AttainableFps > 0
                 && Math.Abs(ActivePacing.AttainableFps - targetFrameRate) > 4.0)
                 return $"{targetFrameRate} ({ActivePacing.AttainableFps:F0} Hz cap)";

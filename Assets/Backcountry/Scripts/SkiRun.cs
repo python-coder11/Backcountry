@@ -824,7 +824,6 @@ namespace Backcountry
 
         void LateUpdate()
         {
-            if (!IsAutomated && !RenderingMovie && !RecordingMovie) Settings?.SetPaused(State == Phase.Paused);
             float lodBias = Quality != null ? Quality.LodBias : 1f;
             float shadowDist = Quality != null ? Quality.EffectiveShadowDistance : 225f;
             bool lod1Shadows = Quality == null || Quality.EffectiveLod1Shadows;
