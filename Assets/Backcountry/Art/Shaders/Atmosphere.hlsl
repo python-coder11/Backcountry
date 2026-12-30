@@ -69,6 +69,17 @@ half BackcountryShadowFadeMask(float dist)
     return t * t * (3.0 - 2.0 * t);
 }
 
+#if defined(UNIVERSAL_LIGHTING_INCLUDED)
+half AlpineShadow(float3 world, float dist, half distantShade)
+{
+    half fade = BackcountryShadowFadeMask(dist);
+    // Skip cascade selection and filtering only after the dynamic contribution is zero.
+    UNITY_BRANCH
+    if (fade == 1.0) return distantShade;
+    return lerp(GetMainLight(TransformWorldToShadowCoord(world)).shadowAttenuation, distantShade, fade);
+}
+#endif
+
 float BackcountryHash21(float2 p)
 {
     p = frac(p * float2(123.34, 456.21));

@@ -78,11 +78,11 @@ Shader "Backcountry/SnowSpray"
                 half crest = smoothstep(0.12, 0.88, cellV);
 
                 float3 viewDir = normalize(p.world - _WorldSpaceCameraPos);
-                Light sun = GetMainLight(TransformWorldToShadowCoord(p.world));
+                Light sun = GetMainLight();
                 half3 L = normalize(sun.direction);
 
                 half3 N = normalize(half3(0.0, lerp(0.45, 0.96, crest), 0.0) + L * 0.30);
-                half shadow = lerp(sun.shadowAttenuation, 1.0, BackcountryShadowFadeMask(dist));
+                half shadow = AlpineShadow(p.world, dist, 1.0);
 
                 // Shaded underside receives clean cool sky bounce; sunlit crest catches blazing morning sun + Mie rim!
                 half direct = lerp(0.18, 1.38, crest) * lerp(0.15, 1.0, shadow);

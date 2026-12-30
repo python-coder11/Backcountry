@@ -84,10 +84,10 @@ Shader "Backcountry/ConiferBark"
                 half limbSnow = smoothstep(0.74, 0.95, N.y + (frostNoise - 0.5) * 0.14) * 0.42;
                 albedo = lerp(albedo, half3(0.875, 0.900, 0.935), limbSnow);
 
-                Light sun = GetMainLight(TransformWorldToShadowCoord(p.world));
+                Light sun = GetMainLight();
                 half3 L = normalize(sun.direction);
                 float dist = distance(p.world, _WorldSpaceCameraPos);
-                half shadow = lerp(sun.shadowAttenuation, 0.76, BackcountryShadowFadeMask(dist));
+                half shadow = AlpineShadow(p.world, dist, 0.76);
 
                 half3 sunColor = AlpineSun;
                 half ndotl = saturate((dot(N, L) + 0.06) / 1.06) * lerp(0.14, 1.0, shadow);

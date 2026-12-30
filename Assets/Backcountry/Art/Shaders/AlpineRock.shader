@@ -245,9 +245,9 @@ Shader "Backcountry/AlpineRock"
                 half roughness = lerp(rockRough, 0.66, snowMask);
                 half f0 = lerp(0.042, 0.038, snowMask);
 
-                Light sun = GetMainLight(TransformWorldToShadowCoord(p.world));
+                Light sun = GetMainLight();
                 half3 L = normalize(sun.direction);
-                half shadow = lerp(sun.shadowAttenuation, 0.80, BackcountryShadowFadeMask(dist));
+                half shadow = AlpineShadow(p.world, dist, 0.80);
 
                 // 1-Tap Sun-Direction Micro-Relief Self-Shadowing: every photographic ledge & crack casts a real dark shadow!
                 if (isGranite && dist < 240.0 && shadow > 0.12 && snowMask < 0.75 && _BackcountryShaderTier >= 0.5)

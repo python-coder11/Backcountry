@@ -139,9 +139,9 @@ Shader "Backcountry/ConiferFoliage"
                 half3 N = normalize(lerp(needleN, snowN, snowW));
                 half ao = lerp(0.56, 1.0, p.color.g) * lerp(0.74, 1.0, mask.a);
 
-                Light sun = GetMainLight(TransformWorldToShadowCoord(p.world));
+                Light sun = GetMainLight();
                 half3 L = normalize(sun.direction);
-                half shadow = lerp(sun.shadowAttenuation, lerp(0.46, 0.78, snowW), BackcountryShadowFadeMask(dist));
+                half shadow = AlpineShadow(p.world, dist, lerp(0.46, 0.78, snowW));
 
                 half3 sunColor = AlpineSun;
                 half wrap = lerp(0.32, 0.28, snowW);

@@ -11,6 +11,7 @@ Shader "Backcountry/ConiferSnow"
         Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="TransparentCutout" "Queue"="AlphaTest" }
         HLSLINCLUDE
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Atmosphere.hlsl"
             CBUFFER_START(UnityPerMaterial)
                 float _WindStrength;
@@ -40,7 +41,6 @@ Shader "Backcountry/ConiferSnow"
             #pragma multi_compile_instancing
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
             TEXTURE2D(_SnowNormal);   SAMPLER(sampler_SnowNormal);
             TEXTURE2D(_SparkleNoise); SAMPLER(sampler_SparkleNoise);
@@ -103,9 +103,9 @@ Shader "Backcountry/ConiferSnow"
                     N = normalize(N + half3(nTex.x * 0.26, 0.0, nTex.y * 0.26) * nearFade);
                 }
 
-                Light sun = GetMainLight(TransformWorldToShadowCoord(p.world));
+                Light sun = GetMainLight();
                 half3 L = normalize(sun.direction);
-                half shadow = lerp(sun.shadowAttenuation, 0.72, BackcountryShadowFadeMask(dist));
+                half shadow = AlpineShadow(p.world, dist, 0.72);
 
                 // Clean luminous alpine powder snow matching SnowTerrain seamlessly
                 half3 albedo = half3(0.875, 0.900, 0.935) * (0.92 + 0.10 * nEdge + 0.05 * nFine);

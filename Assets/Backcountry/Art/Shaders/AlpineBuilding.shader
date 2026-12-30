@@ -92,9 +92,9 @@ Shader "Backcountry/AlpineBuilding"
                 half3 V = half3(toCam / max(dist, 1e-4));
                 half3 N = normalize(p.normal);
 
-                Light sun = GetMainLight(TransformWorldToShadowCoord(p.world));
+                Light sun = GetMainLight();
                 half3 L = normalize(sun.direction);
-                half shadow = lerp(sun.shadowAttenuation, 0.78, BackcountryShadowFadeMask(dist));
+                half shadow = AlpineShadow(p.world, dist, 0.78);
 
                 half matClass = p.color.a;
                 half3 baseCol = p.color.rgb * instTint;

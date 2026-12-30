@@ -98,9 +98,9 @@ Shader "Backcountry/EquipmentPBR"
                     N = normalize(N + (T * relief.x + B * relief.y) * strength);
                 }
 
-                Light sun = GetMainLight(TransformWorldToShadowCoord(p.world));
+                Light sun = GetMainLight();
                 half3 L = normalize(sun.direction);
-                half shadow = lerp(sun.shadowAttenuation, 1.0, BackcountryShadowFadeMask(dist));
+                half shadow = AlpineShadow(p.world, dist, 1.0);
 
                 half metallic = smoothstep(0.78, 0.91, smoothness) * 0.76 * (1.0 - snowFlecks);
                 half3 f0 = lerp(half3(0.04, 0.04, 0.04), albedo * 1.12, metallic);

@@ -71,10 +71,10 @@ Shader "Backcountry/Alpine"
                 float dist = length(toCam);
                 half3 V = half3(toCam / max(dist, 1e-4));
 
-                Light sun = GetMainLight(TransformWorldToShadowCoord(p.world));
+                Light sun = GetMainLight();
                 half3 L = normalize(sun.direction);
                 half3 N = normalize(isFrontFace ? p.normal : -p.normal);
-                half shadow = lerp(sun.shadowAttenuation, 1.0, BackcountryShadowFadeMask(dist));
+                half shadow = AlpineShadow(p.world, dist, 1.0);
 
                 half3 albedo = p.tint.rgb;
                 half ndotl = saturate(dot(N, L));

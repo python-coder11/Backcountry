@@ -237,13 +237,12 @@ Shader "Backcountry/SnowTerrain"
                 half3 V = half3(toCam / max(dist, 1e-4));
                 half3 geoN = normalize(p.normal);
 
-                Light sun = GetMainLight(TransformWorldToShadowCoord(p.world));
+                Light sun = GetMainLight();
                 half3 L = normalize(sun.direction);
 
                 // Silky cubic shadow fade into baked forest canopy shade (p.uv.z) & long-range mountain shadow (p.uv.w)
-                half shadowFade = BackcountryShadowFadeMask(dist);
                 half distantCanopyShadow = lerp(1.0, 0.34, saturate(p.uv.z * 1.35));
-                half shadow = lerp(sun.shadowAttenuation, distantCanopyShadow, shadowFade);
+                half shadow = AlpineShadow(p.world, dist, distantCanopyShadow);
                 half mountainShadow = 1.0 - 0.88 * saturate(p.uv.w);
                 shadow = min(shadow, mountainShadow);
 

@@ -68,10 +68,10 @@ Shader "Backcountry/SkiTracks"
                 half edgeSoft = 1.0 - smoothstep(.66, .99, abs(across));
                 half berm = smoothstep(0.46, 0.86, abs(across)) * edgeSoft;
 
-                Light sun = GetMainLight(TransformWorldToShadowCoord(p.world));
+                Light sun = GetMainLight();
                 half3 L = normalize(sun.direction);
                 float dist = distance(p.world, _WorldSpaceCameraPos);
-                half shadow = lerp(sun.shadowAttenuation, 1.0, BackcountryShadowFadeMask(dist));
+                half shadow = AlpineShadow(p.world, dist, 1.0);
 
                 float3 dx = ddx(p.world), dy = ddy(p.world);
                 float2 du = float2(ddx(p.uv.x), ddy(p.uv.x));

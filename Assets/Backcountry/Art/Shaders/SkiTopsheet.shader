@@ -45,9 +45,9 @@ Shader "Backcountry/SkiTopsheet"
                 float dist = length(toCam);
                 half3 V = half3(toCam / max(dist, 1e-4));
                 half3 N = normalize(p.normal);
-                Light sun = GetMainLight(TransformWorldToShadowCoord(p.world));
+                Light sun = GetMainLight();
                 half3 L = normalize(sun.direction);
-                half shadow = lerp(sun.shadowAttenuation, 1.0, BackcountryShadowFadeMask(dist));
+                half shadow = AlpineShadow(p.world, dist, 1.0);
 
                 half3 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, p.uv).rgb;
                 // Dynamic snow accumulation: clean vibrant orange tips on groomers, patchy fluffy snow draping shovels in deep powder!
