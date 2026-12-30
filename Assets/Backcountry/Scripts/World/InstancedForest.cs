@@ -77,15 +77,18 @@ namespace Backcountry
         const int MaxCellWorkers = 2;
         static readonly double TicksToMs = 1000.0 / Stopwatch.Frequency;
         // 0..11: 4 trees * 3 visual LODs
-        // 12..21: 5 rocks * 2 visual LODs
-        // 22..25: sign, shrub, log, CandA
-        // 26..33: 4 trees * 2 proxy shadow tiers (LOD1 near, LOD2 mid/far)
-        // 34..38: 5 rocks * 1 proxy shadow
-        // 39 lift towers, 40 park poles, 41 chairs
-        const int SlotCount = 42;
+        // 12..25: 7 rocks * 2 visual LODs (boulderA/B/C, crag, outcrop, cliffButtress, ridgeSpire)
+        // 26..29: sign, shrub, log, CandA
+        // 30..37: 4 trees * 2 proxy shadow tiers (LOD1 near, LOD2 mid/far)
+        // 38..44: 7 rocks * 1 proxy shadow
+        // 45 lift towers, 46 park poles, 47 chairs
+        const int SlotCount = 48;
         static readonly int InstanceParamsId = Shader.PropertyToID("_InstanceParams");
         static readonly int LodFadeId = Shader.PropertyToID("_LodFade");
         static readonly int TreeRangeId = Shader.PropertyToID("_BackcountryTreeRange");
+
+        static bool IsRockArchetype(byte arch) => (arch >= 4 && arch <= 8) || arch == 13 || arch == 14;
+        static int RockIndex(byte arch) => arch <= 8 ? arch - 4 : (arch == 13 ? 5 : 6);
 
         readonly Snowfield snow;
         readonly VisualsConfig visuals;
@@ -96,7 +99,7 @@ namespace Backcountry
 
         // Cached LOD mesh references (zero per-frame array allocations!)
         readonly Mesh[,] treeLodMeshes = new Mesh[4, 3];
-        readonly Mesh[,] rockLodMeshes = new Mesh[5, 2];
+        readonly Mesh[,] rockLodMeshes = new Mesh[7, 2];
 
         // Tier A: Persistent global landmarks across the whole 8.2 x 8.2 km range
         readonly List<CellBucket> landmarkBuckets = new(64);
@@ -184,6 +187,8 @@ namespace Backcountry
                     CacheRock(2, visuals.boulderC.lod0 != null ? visuals.boulderC : visuals.boulderA);
                     CacheRock(3, visuals.crag.lod0 != null ? visuals.crag : visuals.outcrop);
                     CacheRock(4, visuals.outcrop);
+                    CacheRock(5, visuals.cliffButtress.lod0 != null ? visuals.cliffButtress : visuals.outcrop);
+                    CacheRock(6, visuals.ridgeSpire.lod0 != null ? visuals.ridgeSpire : visuals.crag);
                 }
             }
 
@@ -266,6 +271,18 @@ namespace Backcountry
                         1.55f * avgScale, 1.50f * avgScale, ObstacleKind.Rock);
                     target.AddCapsule(Pt(0.15f, 1.45f, 0.15f), Pt(0.25f, 2.85f, 0.15f),
                         1.65f * avgScale, 1.15f * avgScale, ObstacleKind.Rock);
+                    break;
+                case 13: // Monumental AlpineCliffButtress (~27 m)
+                    target.AddCapsule(Pt(-6.8f, 1.2f, 0.0f), Pt(6.8f, 1.2f, 0.0f),
+                        4.2f * avgScale, 4.2f * avgScale, ObstacleKind.Rock);
+                    target.AddCapsule(Pt(0.0f, 1.0f, -0.8f), Pt(0.0f, 8.2f, 0.4f),
+                        4.8f * avgScale, 3.2f * avgScale, ObstacleKind.Rock);
+                    break;
+                case 14: // Jagged AlpineRidgeSpire (~24 m)
+                    target.AddCapsule(Pt(-6.2f, 1.0f, 0.0f), Pt(6.2f, 1.0f, 0.0f),
+                        3.4f * avgScale, 3.4f * avgScale, ObstacleKind.Rock);
+                    target.AddCapsule(Pt(0.0f, 1.2f, 0.0f), Pt(0.0f, 9.5f, 0.0f),
+                        3.6f * avgScale, 1.8f * avgScale, ObstacleKind.Rock);
                     break;
             }
         }
@@ -443,6 +460,115 @@ namespace Backcountry
                     if (sz > -20f && sz < 1310f && Mathf.Abs(sx) < 12f) continue;
                     AddLandmark(sx, sz, 9, syaw, 1.0f);
                 }
+            }
+
+            // 4. Persistent Monumental 3D Granite Cliff Buttresses & Jagged Ridge Spires across steep mountain walls!
+            //    Gives sheer mountain faces (Juniper East Wall, Glacier Horn, West Bowl headwall, Silverhorn) real
+            //    jutting 3D granite silhouettes & cast shadows visible out to 1.38 km (instead of flat painted ramps!).
+            if (hasRockAssets)
+            {
+                clearZoneSnapshot = clearZones.ToArray();
+                PopulateGlobalCliffFormations();
+            }
+        }
+
+        void PopulateGlobalCliffFormations()
+        {
+            var rng = new System.Random(90421);
+            float R(float a, float b) => Mathf.Lerp(a, b, (float)rng.NextDouble());
+
+            // Tight 26 m geological scan hits sheer 40 m cliff faces (like Juniper East Wall) and steep alpine horns
+            // cleanly, interlocking 30-52 m 3D granite buttresses & jagged ridge spires across walls and skylines!
+            const float step = 26f;
+            float minX = snow.MinX + 120f, maxX = snow.MaxX - 120f;
+            float minZ = snow.MinZ + 120f, maxZ = snow.MaxZ - 120f;
+
+            for (float gz = minZ; gz < maxZ; gz += step)
+            for (float gx = minX; gx < maxX; gx += step)
+            {
+                float x = gx + R(-9.5f, 9.5f);
+                float z = gz + R(-9.5f, 9.5f);
+
+                // Strictly keep all trails, classic Juniper corridor, EnvTestArea, villages, parks & spawns open!
+                if (z > -60f && z < 1360f && Mathf.Abs(x - TerrainBlueprint.MainTrailX(z)) < 38f) continue;
+                if (Mathf.Abs(x) < 75f && z > 1255f && z < 1410f) continue;
+                if (IsInClearZone(x, z)) continue;
+
+                var zone = snow.ZoneDataAt(x, z);
+                if (zone.trailId != 0 || zone.groomedWeight > 0.04f || zone.isVillagePlaza || zone.isTerrainPark) continue;
+
+                Vector3 n = snow.Normal(x, z);
+                float ny = n.y;
+                if (ny > 0.76f) continue;
+
+                // Catch both exposed rock walls AND sheer upper cliff rims (ny < 0.62 even where rock mask tapers!)
+                bool hasCliffFace = (zone.rockWeight > 0.24f && ny < 0.74f) || ny < 0.58f;
+                if (!hasCliffFace) continue;
+
+                // Measure local ridge convexity / skyline rim curvature (22 m ring)
+                float h0 = snow.Height(x, z);
+                float hAvg = 0.25f * (snow.Height(x + 22f, z) + snow.Height(x - 22f, z)
+                                    + snow.Height(x, z + 22f) + snow.Height(x, z - 22f));
+                float crest = h0 - hAvg;
+
+                float geoBand = TerrainBlueprint.Perlin2D(x * 0.011f + 23f, z * 0.011f - 41f);
+                Vector3 horizOut = new Vector3(n.x, 0f, n.z);
+                if (horizOut.sqrMagnitude < 1e-4f) horizOut = Vector3.forward;
+                else horizOut.Normalize();
+
+                bool isRidgeCrest = crest > 0.85f && (zone.rockWeight > 0.18f || ny < 0.68f);
+                bool isUltraSheer = ny < 0.48f;
+                bool isVerySteep = ny < 0.58f;
+                bool isSheerCliff = ny < 0.70f && (zone.rockWeight > 0.30f || ny < 0.58f);
+                if (!isRidgeCrest && !isSheerCliff) continue;
+
+                // Denser interlocking formations on ultra-sheer walls & skyline crests so cliffs read as solid jagged 3D rock!
+                float prob = isUltraSheer
+                    ? 0.84f
+                    : (isRidgeCrest
+                        ? (0.54f + 0.36f * geoBand)
+                        : (isVerySteep ? (0.48f + 0.38f * geoBand) : (0.18f + 0.34f * geoBand)));
+                if (rng.NextDouble() > prob) continue;
+
+                byte arch = isRidgeCrest ? (byte)14 : (byte)13;
+                float sc = isRidgeCrest
+                    ? R(1.12f, 1.88f)
+                    : (isUltraSheer ? R(1.38f, 2.25f) : (isVerySteep ? R(1.22f, 1.96f) : R(0.95f, 1.54f)));
+                Quaternion rot;
+                Vector3 pos;
+                Vector3 scaleVec;
+
+                // Tilt partially toward the cliff slope normal so the entire rock bottom & back buries 100% inside
+                // sheer 55-70 deg walls with ZERO overhanging flat undersides!
+                Quaternion slopeTilt = Quaternion.FromToRotation(Vector3.up, Vector3.Slerp(Vector3.up, n, isUltraSheer ? 0.48f : 0.36f));
+
+                if (arch == 14)
+                {
+                    // Jagged Teton AlpineRidgeSpire crowning cliff rims & sharp peaks!
+                    Vector3 strike = new Vector3(-horizOut.z, 0f, horizOut.x);
+                    if (rng.NextDouble() < 0.5) strike = -strike;
+                    rot = slopeTilt * Quaternion.LookRotation(strike, Vector3.up)
+                        * Quaternion.Euler(R(-6f, 6f), R(-20f, 20f), R(-8f, 8f));
+                    pos = new Vector3(x, h0 - 5.4f * sc, z) - horizOut * (3.2f * sc);
+                    scaleVec = new Vector3(sc * R(0.95f, 1.34f), sc * R(0.96f, 1.42f), sc * R(0.92f, 1.24f));
+                }
+                else
+                {
+                    // Monumental interlocking AlpineCliffButtress jutting out of sheer mountain walls!
+                    rot = slopeTilt * Quaternion.LookRotation(-horizOut, Vector3.up)
+                        * Quaternion.Euler(R(-4f, 8f), R(-18f, 18f), R(-6f, 6f));
+                    pos = new Vector3(x, h0 - 5.2f * sc, z) - horizOut * (6.8f * sc);
+                    scaleVec = new Vector3(sc * R(1.06f, 1.48f), sc * R(0.96f, 1.36f), sc * R(0.96f, 1.26f));
+                }
+
+                var mat = Matrix4x4.TRS(pos, rot, scaleVec);
+                // Negative W disables bottom ground-snow skirt on wall-embedded cliff buttresses (only top snow ledges!)
+                var param = new Vector4(R(0.90f, 1.10f), R(0.90f, 1.10f), R(0.92f, 1.12f), -R(0.50f, 0.96f));
+                float radius = 22f * sc;
+                var bucket = GetLandmarkBucket(pos, radius);
+                bucket.AddItem(mat, pos, param, arch, radius);
+                RegisterRockCollider(landmarkObstacles, mat, arch, scaleVec);
+                RockCount++;
             }
         }
 
@@ -689,21 +815,28 @@ namespace Backcountry
                 }
             }
 
-            // --- 2. Five Watertight Alpine Rock Archetypes & Talus Clusters ---
+            // --- 2. Geologically Grounded Alpine Outcrops, Crags & Gravity-Fed Talus Boulder Aprons ---
+            // NO random isolated boulders floating in open snow bowls or stuck like pimples on smooth mountain tops!
             var rockRng = new System.Random(HashCell(cx, cz, 17887));
             float RRange(float a, float b) => Mathf.Lerp(a, b, (float)rockRng.NextDouble());
 
-            void AddRock(float x, float z, byte rockType, float sc, Vector3 n)
+            void AddRock(float x, float z, byte rockType, float sc, Vector3 n, bool alignToSlope)
             {
                 float y = snow.Height(x, z);
-                float sink = (rockType >= 7 ? 0.44f : 0.17f) * sc;
-                var pos = new Vector3(x, y - sink, z);
-                var rot = Quaternion.FromToRotation(Vector3.up, Vector3.Slerp(Vector3.up, n, 0.28f))
-                        * Quaternion.Euler(RRange(-5f, 5f), RRange(0f, 360f), RRange(-5f, 5f));
-                var scaleVec = new Vector3(sc * RRange(0.84f, 1.24f), sc * RRange(0.82f, 1.18f), sc * RRange(0.84f, 1.24f));
+                float sink = (rockType >= 8 ? 1.15f : (rockType == 7 ? 0.62f : 0.24f)) * sc;
+                Vector3 horizOut = new Vector3(n.x, 0f, n.z);
+                bool hasSlope = horizOut.sqrMagnitude > 1e-4f;
+                if (hasSlope) horizOut.Normalize();
+                Vector3 pushIn = alignToSlope && hasSlope ? -horizOut * ((rockType >= 8 ? 1.6f : 0.65f) * sc) : Vector3.zero;
+                var pos = new Vector3(x, y - sink, z) + pushIn;
+                Quaternion rot = alignToSlope && hasSlope
+                    ? Quaternion.LookRotation(-horizOut, Vector3.up) * Quaternion.Euler(RRange(-6f, 8f), RRange(-24f, 24f), RRange(-6f, 6f))
+                    : Quaternion.FromToRotation(Vector3.up, Vector3.Slerp(Vector3.up, n, 0.34f))
+                      * Quaternion.Euler(RRange(-6f, 6f), RRange(0f, 360f), RRange(-6f, 6f));
+                var scaleVec = new Vector3(sc * RRange(0.84f, 1.24f), sc * RRange(0.84f, 1.20f), sc * RRange(0.84f, 1.24f));
                 var mat = Matrix4x4.TRS(pos, rot, scaleVec);
-                var param = new Vector4(RRange(0.84f, 1.12f), RRange(0.84f, 1.10f), RRange(0.88f, 1.14f), RRange(0.65f, 1.10f));
-                float boundPad = (rockType == 8 ? 10f : rockType == 7 ? 7f : 4.5f) * sc;
+                var param = new Vector4(RRange(0.84f, 1.12f), RRange(0.85f, 1.10f), RRange(0.88f, 1.14f), RRange(0.60f, 1.08f));
+                float boundPad = (rockType == 8 ? 11.5f : rockType == 7 ? 7.5f : 4.5f) * sc;
                 bucket.AddItem(mat, pos, param, rockType, boundPad * 0.65f);
                 bucket.bounds.Encapsulate(pos + Vector3.up * (boundPad * 0.7f));
                 RegisterRockCollider(bucket.cellObstacles, mat, rockType, scaleVec);
@@ -712,41 +845,86 @@ namespace Backcountry
 
             if (hasRockAssets)
             {
-                float rSpace = 22f;
-                for (float gz = z0 + 10f; gz < z1; gz += rSpace)
-                for (float gx = x0 + 10f; gx < x1; gx += rSpace)
+                float rSpace = 24f;
+                for (float gz = z0 + 12f; gz < z1; gz += rSpace)
+                for (float gx = x0 + 12f; gx < x1; gx += rSpace)
                 {
-                    float x = gx + RRange(-rSpace * 0.45f, rSpace * 0.45f);
-                    float z = gz + RRange(-rSpace * 0.45f, rSpace * 0.45f);
-                    if (Mathf.Abs(x - TerrainBlueprint.MainTrailX(z)) < 19f && z > -20f && z < 1300f) continue;
+                    float x = gx + RRange(-rSpace * 0.44f, rSpace * 0.44f);
+                    float z = gz + RRange(-rSpace * 0.44f, rSpace * 0.44f);
+                    if (Mathf.Abs(x - TerrainBlueprint.MainTrailX(z)) < 22f && z > -25f && z < 1320f) continue;
+                    if (Mathf.Abs(x) < 62f && z > 1270f && z < 1390f) continue;
                     if (IsInClearZone(x, z)) continue;
 
                     var zone = snow.ZoneDataAt(x, z);
-                    if (zone.trailId != 0 || zone.isVillagePlaza || zone.isTerrainPark || zone.groomedWeight > 0.12f) continue;
+                    if (zone.trailId != 0 || zone.isVillagePlaza || zone.isTerrainPark || zone.groomedWeight > 0.10f) continue;
 
-                    float ny = snow.NormalY(x, z);
-                    bool alpineOrSteep = zone.rockWeight > 0.16f || ny < 0.81f;
-                    float chance = alpineOrSteep ? 0.56f : 0.045f;
-                    if (rockRng.NextDouble() > chance) continue;
+                    Vector3 n = snow.Normal(x, z);
+                    float ny = n.y;
+                    Vector3 horizOut = new Vector3(n.x, 0f, n.z);
+                    float hLen = horizOut.magnitude;
+                    Vector3 uphillDir = hLen > 0.05f ? -horizOut / hLen : Vector3.back;
 
-                    double pick = rockRng.NextDouble();
-                    byte rockType;
-                    float sc;
-                    if (alpineOrSteep && pick < 0.28) { rockType = 8; sc = RRange(0.84f, 1.52f); }
-                    else if (alpineOrSteep && pick < 0.56) { rockType = 7; sc = RRange(0.78f, 1.38f); }
-                    else { rockType = pick < 0.72 ? (byte)4 : (pick < 0.86 ? (byte)5 : (byte)6); sc = RRange(0.68f, 1.36f); }
+                    // Sample 16 m uphill to detect real gravity-fed talus aprons beneath steep rocky cliffs!
+                    float ux = x + uphillDir.x * 16f;
+                    float uz = z + uphillDir.z * 16f;
+                    var upZone = snow.ZoneDataAt(ux, uz);
+                    float upNy = snow.NormalY(ux, uz);
 
-                    AddRock(x, z, rockType, sc, snow.Normal(x, z));
+                    float cluster = TerrainBlueprint.Perlin2D(x * 0.022f + 71f, z * 0.022f - 19f);
 
-                    if (rockType >= 7 && rockRng.NextDouble() < 0.58)
+                    // Zone A: Stepped Granite Outcrops & Jagged Crags along rocky ridges, rims & couloir shoulders
+                    if (zone.rockWeight > 0.24f && ny < 0.84f && cluster > 0.38f)
                     {
-                        float ang = RRange(0f, Mathf.PI * 2f);
-                        float dist = (rockType == 8 ? RRange(4.8f, 8.2f) : RRange(2.8f, 5.2f)) * sc;
-                        float cx2 = x + Mathf.Cos(ang) * dist;
-                        float cz2 = z + Mathf.Sin(ang) * dist;
-                        var z2 = snow.ZoneDataAt(cx2, cz2);
-                        if (z2.trailId == 0 && !z2.isVillagePlaza && !z2.isTerrainPark && z2.groomedWeight < 0.12f)
-                            AddRock(cx2, cz2, (byte)(4 + rockRng.Next(3)), RRange(0.55f, 1.05f), snow.Normal(cx2, cz2));
+                        if (rockRng.NextDouble() > 0.46f) continue;
+                        bool large = rockRng.NextDouble() < 0.48;
+                        byte rockType = large ? (byte)8 : (byte)7;
+                        float sc = large ? RRange(0.76f, 1.32f) : RRange(0.74f, 1.28f);
+                        AddRock(x, z, rockType, sc, n, alignToSlope: true);
+
+                        // Grounded talus scree blocks nestled directly at the downhill foot of the outcrop (NOT on top!)
+                        if (ny > 0.72f && rockRng.NextDouble() < 0.62)
+                        {
+                            int nTalus = rockRng.Next(2, 4);
+                            for (int t = 0; t < nTalus; t++)
+                            {
+                                float spread = RRange(-0.9f, 0.9f);
+                                Vector3 sideDir = new Vector3(-uphillDir.z, 0f, uphillDir.x);
+                                float distOut = (large ? RRange(5.2f, 9.0f) : RRange(3.2f, 5.8f)) * sc;
+                                float cx2 = x - uphillDir.x * distOut + sideDir.x * (spread * distOut * 0.65f);
+                                float cz2 = z - uphillDir.z * distOut + sideDir.z * (spread * distOut * 0.65f);
+                                var z2 = snow.ZoneDataAt(cx2, cz2);
+                                if (z2.trailId == 0 && !z2.isVillagePlaza && !z2.isTerrainPark && z2.groomedWeight < 0.10f && snow.NormalY(cx2, cz2) > 0.74f)
+                                    AddRock(cx2, cz2, (byte)(4 + rockRng.Next(3)), RRange(0.48f, 0.92f), snow.Normal(cx2, cz2), alignToSlope: false);
+                            }
+                        }
+                    }
+                    // Zone B: Real Gravity-Fed Talus / Scree Boulder Aprons at the base of steep granite cliffs!
+                    else if ((upZone.rockWeight > 0.28f || upNy < 0.76f) && ny >= 0.76f && ny <= 0.95f && cluster > 0.42f)
+                    {
+                        if (rockRng.NextDouble() > 0.36f) continue;
+                        byte leadType = rockRng.NextDouble() < 0.55 ? (byte)5 : (byte)4;
+                        float sc = RRange(0.66f, 1.18f);
+                        AddRock(x, z, leadType, sc, n, alignToSlope: false);
+
+                        // Natural angular scree cluster of 1-3 smaller companion fragments half-buried in drifted snow
+                        int comp = rockRng.Next(1, 4);
+                        for (int c = 0; c < comp; c++)
+                        {
+                            float ang = RRange(0f, Mathf.PI * 2f);
+                            float d = RRange(2.0f, 4.6f) * sc;
+                            float cx2 = x + Mathf.Cos(ang) * d;
+                            float cz2 = z + Mathf.Sin(ang) * d;
+                            var z2 = snow.ZoneDataAt(cx2, cz2);
+                            if (z2.trailId == 0 && !z2.isVillagePlaza && !z2.isTerrainPark && z2.groomedWeight < 0.10f)
+                                AddRock(cx2, cz2, (byte)(4 + rockRng.Next(3)), RRange(0.42f, 0.78f), snow.Normal(cx2, cz2), alignToSlope: false);
+                        }
+                    }
+                    // Zone C: Sparse mossy/snow-capped weathered erratic slabs strictly inside rocky forest margins
+                    // (ZERO lonely boulders in wide-open snow bowls!)
+                    else if (zone.forestDensity > 0.24f && zone.rockWeight > 0.10f && ny > 0.84f && cluster > 0.62f)
+                    {
+                        if (rockRng.NextDouble() > 0.14f) continue;
+                        AddRock(x, z, (byte)(4 + rockRng.Next(3)), RRange(0.58f, 0.98f), n, alignToSlope: false);
                     }
                 }
             }
@@ -1086,6 +1264,8 @@ namespace Backcountry
             PlaceRock( -2f, 1345f, 6, 1.10f, 15f);
             PlaceRock( 10f, 1345f, 7, 1.00f, 30f);
             PlaceRock( 24f, 1345f, 8, 0.95f, 25f);
+            PlaceRock( 46f, 1356f, 13, 0.82f, 15f);
+            PlaceRock(-44f, 1356f, 14, 0.82f, -20f);
 
             float ly = field.Height(-6f, 1330f);
             var lMat = Matrix4x4.TRS(new Vector3(-6f, ly - 0.08f, 1330f), Quaternion.Euler(0f, 90f, 0f), Vector3.one);
@@ -1213,11 +1393,17 @@ namespace Backcountry
             float shadowCastMaxSq = shadowCastMax * shadowCastMax;
             float nearOnlyShadowMax = Mathf.Min(tLod0 * 1.20f, shadowDistance * 0.52f);
 
-            float rLod0 = 92f * lodBias;
-            float rLod0Half = 6f * lodBias;
+            float rLod0 = 96f * lodBias;
+            float rLod0Half = 7f * lodBias;
             float rMax = 520f * lodBias;
             float rMaxFade = 46f * lodBias;
             float rMaxSq = rMax * rMax;
+
+            // Monumental 3D mountain cliff buttresses & jagged ridge spires remain visible out to 1.38 km!
+            float heroRockLod0 = 230f * lodBias;
+            float heroRockMax = 1380f * lodBias;
+            float heroRockFade = 140f * lodBias;
+            float heroRockMaxSq = heroRockMax * heroRockMax;
 
             float shrubMaxSq = (135f * lodBias) * (135f * lodBias);
             float logMaxSq = (240f * lodBias) * (240f * lodBias);
@@ -1288,9 +1474,9 @@ namespace Backcountry
                                 if (visible || fwdDot > -38f)
                                 {
                                     dist = Mathf.Sqrt(dSq);
-                                    if (dist < tLod0) PushSlot(26 + arch, matrices[i], itemParams[i], 1f);
-                                    else if (lod1Shadows) PushSlot(30 + arch, matrices[i], itemParams[i], 1f);
-                                    else if (dist < nearOnlyShadowMax) PushSlot(30 + arch, matrices[i], itemParams[i], 1f);
+                                    if (dist < tLod0) PushSlot(30 + arch, matrices[i], itemParams[i], 1f);
+                                    else if (lod1Shadows) PushSlot(34 + arch, matrices[i], itemParams[i], 1f);
+                                    else if (dist < nearOnlyShadowMax) PushSlot(34 + arch, matrices[i], itemParams[i], 1f);
                                 }
                             }
                             if (!visible) continue;
@@ -1334,50 +1520,55 @@ namespace Backcountry
                                 if (farFade > 0.02f) PushSlot(baseSlot + 2, matrices[i], itemParams[i], farFade);
                             }
                         }
-                        else if (arch < 9)
+                        else if (IsRockArchetype(arch))
                         {
-                            if (dSq > rMaxSq) continue;
+                            bool isHero = arch >= 13;
+                            float maxSq = isHero ? heroRockMaxSq : rMaxSq;
+                            if (dSq > maxSq) continue;
                             bool visible = bucketFullyInside || (bucketInFrustum && SphereInFrustum(
-                                new Vector3(itemPos.x, itemPos.y + 0.5f * radii[i], itemPos.z), radii[i] * 1.45f));
-                            int rockIdx = arch - 4;
+                                new Vector3(itemPos.x, itemPos.y + 0.5f * radii[i], itemPos.z), radii[i] * 1.55f));
+                            int rockIdx = RockIndex(arch);
                             if (bucketCanCastShadow && dSq <= shadowCastMaxSq)
                             {
                                 float fwdDot = dx * camFwd.x + dy * camFwd.y + dz * camFwd.z;
-                                if (visible || fwdDot > -28f) PushSlot(34 + rockIdx, matrices[i], itemParams[i], 1f);
+                                if (visible || fwdDot > (isHero ? -64f : -28f)) PushSlot(38 + rockIdx, matrices[i], itemParams[i], 1f);
                             }
                             if (!visible) continue;
                             VisibleRocks++;
                             float dist = Mathf.Sqrt(dSq);
+                            float curLod0 = isHero ? heroRockLod0 : rLod0;
+                            float curMax = isHero ? heroRockMax : rMax;
+                            float curFade = isHero ? heroRockFade : rMaxFade;
                             int baseSlot = 12 + rockIdx * 2;
-                            if (dist < rLod0 - rLod0Half) PushSlot(baseSlot, matrices[i], itemParams[i], 1f);
-                            else if (dist < rLod0 + rLod0Half)
+                            if (dist < curLod0 - rLod0Half) PushSlot(baseSlot, matrices[i], itemParams[i], 1f);
+                            else if (dist < curLod0 + rLod0Half)
                             {
-                                float t = Mathf.Clamp01((dist - (rLod0 - rLod0Half)) / (2f * rLod0Half));
+                                float t = Mathf.Clamp01((dist - (curLod0 - rLod0Half)) / (2f * rLod0Half));
                                 PushSlot(baseSlot,     matrices[i], itemParams[i], -Mathf.Clamp(t, 0.02f, 0.98f));
                                 PushSlot(baseSlot + 1, matrices[i], itemParams[i],  Mathf.Clamp(t, 0.02f, 0.98f));
                             }
                             else
                             {
-                                float farFade = dist > rMax - rMaxFade ? Mathf.Clamp01((rMax - dist) / Mathf.Max(1f, rMaxFade)) : 1f;
+                                float farFade = dist > curMax - curFade ? Mathf.Clamp01((curMax - dist) / Mathf.Max(1f, curFade)) : 1f;
                                 if (farFade > 0.02f) PushSlot(baseSlot + 1, matrices[i], itemParams[i], farFade);
                             }
                         }
                         else if (!bucketInFrustum) continue;
-                        else if (arch == 9) { if (dSq <= rMaxSq) PushSlot(22, matrices[i], itemParams[i], 1f); }
-                        else if (arch == 10) { if (dSq <= shrubMaxSq) PushSlot(23, matrices[i], itemParams[i], 1f); }
-                        else if (arch == 11) { if (dSq <= logMaxSq) PushSlot(24, matrices[i], itemParams[i], 1f); }
-                        else if (arch == 12) { if (dSq <= tMaxSq) PushSlot(25, matrices[i], itemParams[i], 1f); }
+                        else if (arch == 9) { if (dSq <= rMaxSq) PushSlot(26, matrices[i], itemParams[i], 1f); }
+                        else if (arch == 10) { if (dSq <= shrubMaxSq) PushSlot(27, matrices[i], itemParams[i], 1f); }
+                        else if (arch == 11) { if (dSq <= logMaxSq) PushSlot(28, matrices[i], itemParams[i], 1f); }
+                        else if (arch == 12) { if (dSq <= tMaxSq) PushSlot(29, matrices[i], itemParams[i], 1f); }
                         else if (arch == 17)
                         {
                             if (dSq > buildMaxSq) continue;
                             VisibleTowers++;
                             float dist = Mathf.Sqrt(dSq);
                             float fade = dist > buildMax - 240f ? Mathf.Clamp01((buildMax - dist) / 240f) : 1f;
-                            if (fade > 0.02f) PushSlot(39, matrices[i], itemParams[i], fade);
+                            if (fade > 0.02f) PushSlot(45, matrices[i], itemParams[i], fade);
                         }
                         else if (arch == 20)
                         {
-                            if (dSq <= rMaxSq) PushSlot(40, matrices[i], itemParams[i], 1f);
+                            if (dSq <= rMaxSq) PushSlot(46, matrices[i], itemParams[i], 1f);
                         }
                     }
                 }
@@ -1398,26 +1589,26 @@ namespace Backcountry
                         DrawInstancedSubmeshes(m, visuals.coniferBark, visuals.coniferFoliage, visuals.coniferSnow,
                             batchMatrices[slot], batchParams[slot], batchFades[slot], ShadowCastingMode.Off);
                     }
-                    int nearSh = 26 + a;
+                    int nearSh = 30 + a;
                     Mesh nearProxy = treeLodMeshes[a, 1] != null ? treeLodMeshes[a, 1] : treeLodMeshes[a, 0];
                     if (batchMatrices[nearSh].Count > 0 && nearProxy != null)
                         DrawInstancedTwo(nearProxy, visuals.coniferBark, visuals.coniferFoliage,
                             batchMatrices[nearSh], batchParams[nearSh], batchFades[nearSh], ShadowCastingMode.ShadowsOnly);
 
-                    int farSh = 30 + a;
+                    int farSh = 34 + a;
                     Mesh farProxy = treeLodMeshes[a, 2] != null ? treeLodMeshes[a, 2] : nearProxy;
                     if (batchMatrices[farSh].Count > 0 && farProxy != null)
                         DrawInstancedTwo(farProxy, visuals.coniferBark, visuals.coniferFoliage,
                             batchMatrices[farSh], batchParams[farSh], batchFades[farSh], ShadowCastingMode.ShadowsOnly);
                 }
-                if (visuals.spruceTallCandA && batchMatrices[25].Count > 0)
+                if (visuals.spruceTallCandA && batchMatrices[29].Count > 0)
                     DrawInstancedSubmeshes(visuals.spruceTallCandA, visuals.coniferBark, visuals.coniferFoliage, visuals.coniferSnow,
-                        batchMatrices[25], batchParams[25], batchFades[25], ShadowCastingMode.On);
+                        batchMatrices[29], batchParams[29], batchFades[29], ShadowCastingMode.On);
             }
 
             if (visuals.HasRockAssets)
             {
-                for (int a = 0; a < 5; a++)
+                for (int a = 0; a < 7; a++)
                 {
                     for (int l = 0; l < 2; l++)
                     {
@@ -1426,27 +1617,27 @@ namespace Backcountry
                         if (batchMatrices[slot].Count == 0 || m == null) continue;
                         DrawInstancedSingle(m, visuals.alpineRock, batchMatrices[slot], batchParams[slot], batchFades[slot], ShadowCastingMode.Off);
                     }
-                    int rockSh = 34 + a;
+                    int rockSh = 38 + a;
                     Mesh rockProxy = rockLodMeshes[a, 1] != null ? rockLodMeshes[a, 1] : rockLodMeshes[a, 0];
                     if (batchMatrices[rockSh].Count > 0 && rockProxy != null)
                         DrawInstancedSingle(rockProxy, visuals.alpineRock, batchMatrices[rockSh], batchParams[rockSh], batchFades[rockSh], ShadowCastingMode.ShadowsOnly);
                 }
             }
 
-            if (visuals.alpineSign && visuals.alpineWood && batchMatrices[22].Count > 0)
-                DrawInstancedSingle(visuals.alpineSign, visuals.alpineWood, batchMatrices[22], batchParams[22], batchFades[22], ShadowCastingMode.On);
+            if (visuals.alpineSign && visuals.alpineWood && batchMatrices[26].Count > 0)
+                DrawInstancedSingle(visuals.alpineSign, visuals.alpineWood, batchMatrices[26], batchParams[26], batchFades[26], ShadowCastingMode.On);
 
-            if (visuals.alpineShrub && visuals.coniferBark && batchMatrices[23].Count > 0)
+            if (visuals.alpineShrub && visuals.coniferBark && batchMatrices[27].Count > 0)
                 DrawInstancedTwo(visuals.alpineShrub, visuals.coniferBark, visuals.coniferSnow,
-                    batchMatrices[23], batchParams[23], batchFades[23], ShadowCastingMode.Off);
+                    batchMatrices[27], batchParams[27], batchFades[27], ShadowCastingMode.Off);
 
-            if (visuals.fallenLog && visuals.coniferBark && batchMatrices[24].Count > 0)
+            if (visuals.fallenLog && visuals.coniferBark && batchMatrices[28].Count > 0)
                 DrawInstancedTwo(visuals.fallenLog, visuals.coniferBark, visuals.coniferSnow,
-                    batchMatrices[24], batchParams[24], batchFades[24], ShadowCastingMode.On);
+                    batchMatrices[28], batchParams[28], batchFades[28], ShadowCastingMode.On);
 
-            if (batchMatrices[39].Count > 0)
+            if (batchMatrices[45].Count > 0)
                 DrawInstancedTwo(visuals.liftTower, visuals.alpineBuilding, visuals.coniferSnow,
-                    batchMatrices[39], batchParams[39], batchFades[39], ShadowCastingMode.On);
+                    batchMatrices[45], batchParams[45], batchFades[45], ShadowCastingMode.On);
 
             // Lift-level frustum + distance culling for moving chairs (skips distant lifts in O(1)!)
             float phase = Mathf.Repeat(Time.time * 4.2f, 62f);
@@ -1466,14 +1657,14 @@ namespace Backcountry
                     Vector3 pos = Vector3.Lerp(span.a, span.b, (d - span.start) / (span.end - span.start));
                     Vector3 heading = Vector3.ProjectOnPlane(span.b - span.a, Vector3.up);
                     if (heading.sqrMagnitude > 1e-4f)
-                        PushSlot(41, Matrix4x4.TRS(pos, Quaternion.LookRotation(heading), Vector3.one), Vector4.one, 1f);
+                        PushSlot(47, Matrix4x4.TRS(pos, Quaternion.LookRotation(heading), Vector3.one), Vector4.one, 1f);
                 }
             }
-            if (batchMatrices[41].Count > 0)
-                DrawInstancedSingle(chairMesh, visuals.alpineBuilding, batchMatrices[41], batchParams[41], batchFades[41], ShadowCastingMode.On);
+            if (batchMatrices[47].Count > 0)
+                DrawInstancedSingle(chairMesh, visuals.alpineBuilding, batchMatrices[47], batchParams[47], batchFades[47], ShadowCastingMode.On);
 
-            if (parkPoleMesh != null && visuals.alpineBuilding != null && batchMatrices[40].Count > 0)
-                DrawInstancedSingle(parkPoleMesh, visuals.alpineBuilding, batchMatrices[40], batchParams[40], batchFades[40], ShadowCastingMode.On);
+            if (parkPoleMesh != null && visuals.alpineBuilding != null && batchMatrices[46].Count > 0)
+                DrawInstancedSingle(parkPoleMesh, visuals.alpineBuilding, batchMatrices[46], batchParams[46], batchFades[46], ShadowCastingMode.On);
         }
 
         public void Dispose()

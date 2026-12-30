@@ -1138,6 +1138,23 @@ namespace Backcountry.Tests
             Assert.Greater(morning.skyZenith.z, morning.skyZenith.x, "Clear alpine sky zenith must be cool blue");
             Assert.Greater(morning.mistScaleHeight, 100f);
             Assert.Greater(morning.cloudCoverage, 0.1f);
+
+            // 4. Verify all 7 sculpted granite rock & mountain cliff archetypes and 2K granite PBR maps are wired cleanly
+            var visuals = UnityEditor.AssetDatabase.LoadAssetAtPath<VisualsConfig>(
+                "Assets/Backcountry/Settings/BackcountryVisuals.asset");
+            Assert.IsTrue(visuals.HasRockAssets);
+            foreach (var rock in new[] {
+                visuals.boulderA, visuals.boulderB, visuals.boulderC,
+                visuals.crag, visuals.outcrop, visuals.cliffButtress, visuals.ridgeSpire })
+            {
+                Assert.IsNotNull(rock.lod0, "Rock archetype missing LOD0 mesh");
+                Assert.IsNotNull(rock.lod1, "Rock archetype missing LOD1 mesh");
+                Assert.Greater(rock.lod0.vertexCount, 200, rock.lod0.name);
+                Assert.IsTrue(rock.lod0.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.Color), rock.lod0.name);
+                Assert.IsTrue(rock.lod0.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.Normal), rock.lod0.name);
+            }
+            Assert.IsNotNull(visuals.alpineRock.GetTexture("_DetailNormal"), "AlpineRock material must bind 2K detail normal");
+            Assert.IsNotNull(visuals.snowTerrain.GetTexture("_RockNormal"), "SnowTerrain material must bind 2K granite normal+height");
         }
     }
 }

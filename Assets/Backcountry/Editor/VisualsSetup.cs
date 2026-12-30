@@ -77,6 +77,7 @@ namespace Backcountry.Editor
                 $"{TexDir}/CorduroyNormal.png", $"{TexDir}/IceNormal.png",
                 $"{TexDir}/SnowSparkleNoise.png", $"{TexDir}/ConiferBranchNormal.png",
                 $"{TexDir}/ConiferBranchSnowMask.png",
+                $"{TexDir}/AlpineGraniteNormal.png", $"{TexDir}/AlpineGraniteDetailNormal.png",
                 $"{TexDir}/WoodSignNormal.png", $"{TexDir}/ShellDetail.png",
                 $"{Cc0Dir}/snow_02_Normal.jpg", $"{Cc0Dir}/snow_03_Normal.jpg",
                 $"{Cc0Dir}/cliff_side_Normal.jpg", $"{Cc0Dir}/rock_face_03_Normal.jpg",
@@ -87,6 +88,7 @@ namespace Backcountry.Editor
 
             string[] srgbPaths = {
                 $"{TexDir}/SkiTopsheetAlbedo.png", $"{TexDir}/WoodSignAlbedo.png",
+                $"{TexDir}/AlpineGraniteAlbedo.png",
                 $"{Cc0Dir}/snow_02_Albedo.jpg", $"{Cc0Dir}/snow_03_Albedo.jpg",
                 $"{Cc0Dir}/cliff_side_Albedo.jpg", $"{Cc0Dir}/rock_face_03_Albedo.jpg",
                 $"{Cc0Dir}/pine_bark_Albedo.jpg",
@@ -183,9 +185,9 @@ namespace Backcountry.Editor
             snowMat.SetTexture("_CorduroyNormal", LoadTex($"{TexDir}/CorduroyNormal.png"));
             snowMat.SetTexture("_IceNormal", LoadTex($"{TexDir}/IceNormal.png"));
             snowMat.SetTexture("_SparkleNoise", LoadTex($"{TexDir}/SnowSparkleNoise.png"));
-            snowMat.SetTexture("_RockAlbedo", LoadTex($"{Cc0Dir}/cliff_side_Albedo.jpg"));
-            snowMat.SetTexture("_Granite", LoadTex($"{Cc0Dir}/rock_face_03_Albedo.jpg"));
-            snowMat.SetTexture("_RockNormal", LoadTex($"{Cc0Dir}/cliff_side_Normal.jpg"));
+            snowMat.SetTexture("_RockAlbedo", LoadTex($"{TexDir}/AlpineGraniteAlbedo.png"));
+            snowMat.SetTexture("_Granite", LoadTex($"{TexDir}/AlpineGraniteDetailNormal.png"));
+            snowMat.SetTexture("_RockNormal", LoadTex($"{TexDir}/AlpineGraniteNormal.png"));
             snowMat.SetFloat("_SparkleStrength", 1.45f);
             snowMat.SetFloat("_ShadowFadeStart", 205f);
             snowMat.SetFloat("_ShadowFadeRange", 45f);
@@ -209,17 +211,19 @@ namespace Backcountry.Editor
             barkMat.SetTexture("_NormalMap", LoadTex($"{Cc0Dir}/pine_bark_Normal.jpg"));
 
             var rockMat = CreateOrUpdateMat("AlpineRock", "Backcountry/AlpineRock", instancing: true);
-            rockMat.SetTexture("_BaseMap", LoadTex($"{Cc0Dir}/rock_face_03_Albedo.jpg"));
-            rockMat.SetTexture("_NormalMap", LoadTex($"{Cc0Dir}/rock_face_03_Normal.jpg"));
+            rockMat.SetTexture("_BaseMap", LoadTex($"{TexDir}/AlpineGraniteAlbedo.png"));
+            rockMat.SetTexture("_NormalMap", LoadTex($"{TexDir}/AlpineGraniteNormal.png"));
+            rockMat.SetTexture("_DetailNormal", LoadTex($"{TexDir}/AlpineGraniteDetailNormal.png"));
             rockMat.SetTexture("_SnowNormal", LoadTex($"{TexDir}/SnowMicroNormal.png"));
             rockMat.SetTexture("_SparkleNoise", LoadTex($"{TexDir}/SnowSparkleNoise.png"));
-            rockMat.SetFloat("_SnowCap", 0.80f);
+            rockMat.SetFloat("_SnowCap", 0.84f);
             rockMat.SetFloat("_BaseDrift", 0.78f);
-            rockMat.SetFloat("_TriScale", 0.28f);
+            rockMat.SetFloat("_TriScale", 0.16f);
 
             var woodMat = CreateOrUpdateMat("AlpineWood", "Backcountry/AlpineRock", instancing: true);
             woodMat.SetTexture("_BaseMap", LoadTex($"{TexDir}/WoodSignAlbedo.png"));
             woodMat.SetTexture("_NormalMap", LoadTex($"{TexDir}/WoodSignNormal.png"));
+            woodMat.SetTexture("_DetailNormal", LoadTex($"{TexDir}/WoodSignNormal.png"));
             woodMat.SetTexture("_SnowNormal", LoadTex($"{TexDir}/SnowMicroNormal.png"));
             woodMat.SetTexture("_SparkleNoise", LoadTex($"{TexDir}/SnowSparkleNoise.png"));
             woodMat.SetFloat("_SnowCap", 0.36f);
@@ -309,6 +313,14 @@ namespace Backcountry.Editor
             cfg.outcrop = new LodMeshSet {
                 lod0 = LoadMesh("AlpineOutcrop_LOD0.fbx"),
                 lod1 = LoadMesh("AlpineOutcrop_LOD1.fbx")
+            };
+            cfg.cliffButtress = new LodMeshSet {
+                lod0 = LoadMesh("AlpineCliffButtress_LOD0.fbx"),
+                lod1 = LoadMesh("AlpineCliffButtress_LOD1.fbx")
+            };
+            cfg.ridgeSpire = new LodMeshSet {
+                lod0 = LoadMesh("AlpineRidgeSpire_LOD0.fbx"),
+                lod1 = LoadMesh("AlpineRidgeSpire_LOD1.fbx")
             };
             cfg.alpineSign = LoadMesh("AlpineSign.fbx");
             cfg.alpineShrub = LoadMesh("AlpineShrub.fbx");

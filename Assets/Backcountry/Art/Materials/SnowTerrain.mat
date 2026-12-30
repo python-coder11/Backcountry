@@ -28,7 +28,7 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _Granite:
-        m_Texture: {fileID: 2800000, guid: 3f2f25d56e768407a82ab342145b7aa3, type: 3}
+        m_Texture: {fileID: 2800000, guid: c7c82ce72c82547be8e420ef80179f09, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _IceNormal:
@@ -36,11 +36,11 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _RockAlbedo:
-        m_Texture: {fileID: 2800000, guid: 843f6dba9eb0a4f79b7492aaecee5f1a, type: 3}
+        m_Texture: {fileID: 2800000, guid: b1fb187511b98473f89fb4e5673cc2ce, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _RockNormal:
-        m_Texture: {fileID: 2800000, guid: 4b0edf290691f483eb8449d9a590dea3, type: 3}
+        m_Texture: {fileID: 2800000, guid: 17313d2bdc43648ad92ad4a215fb907f, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _SnowAlbedo:

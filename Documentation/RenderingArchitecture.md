@@ -54,10 +54,17 @@ Auditing the pre-Q5 baseline (`895e288`) against live Metal captures identified 
   - *Sheltered forest snow*: Softer roughness (`0.86`) and canopy-shaded indirect fill beneath dense spruce stands.
   - *Shadow-side directional relief*: Shaded snow retains readable sastrugi/mogul curvature via subtle sky-normal tilt modulation (`shadowSlopeRelief`).
 
-### Alpine Granite Cliffs, Boulders & Vegetation (`SnowTerrain.shader`, `AlpineRock.shader`, `Conifer*.shader`, `Alpine.shader`)
-- **Dual-scale cool alpine granite cliffs**: Ben Golus signed Whiteout triplanar mapping at macro (`~17 m` rock slabs) and detail (`~4.5 m` fractures) scales, cool Teton slate-granite albedo neutralizing warm morning sunlight, relative upward fracture tilt (`rockN.y - worldN.y`) trapping realistic white snow strips across `45°–72°` cliff faces, and directional sky-facet relief on shaded mountain walls.
+### Alpine Granite Cliffs, Sculpted 3D Buttresses, Boulders & Vegetation (`Tools/build_alpine_rocks.py`, `SnowTerrain.shader`, `AlpineRock.shader`, `InstancedForest.cs`, `Conifer*.shader`, `Alpine.shader`)
+- **2K Photographic Alpine Granite PBR Suite (`Tools/generate_textures.py --rocks-only`)**: Fused CC0 Poly Haven 2K photogrammetry cliff & rock scans (`cliff_side` + `rock_face_03`) with exact periodic **2D FFT Poisson height integration** into three linear/sRGB 2048 px maps (`AlpineGraniteAlbedo.png`, `AlpineGraniteNormal.png` with integrated photographic height in `A`, and `AlpineGraniteDetailNormal.png` with close-range chipped granite micro-detail + cavity in `A`), replacing warm brown sandstone and flat cliff paint.
+- **7 Sharp-Faceted Watertight 3D Granite Archetypes (`Tools/build_alpine_rocks.py`)**: Replaced smooth rounded boulders and melted voxel mounds with 7 planar-cleaved (`bmesh.ops.bisect_plane`), stratified, angle-split-normal (`34°–36°`) solid 360° watertight granite formations (0 boundary / 0 non-manifold edges, single connected component): `AlpineBoulderA` (4.0 m cleaved block), `AlpineBoulderB` (4.8 m stratified slab), `AlpineBoulderC` (3.8 m frost-shattered talus cluster), `AlpineCrag` (9.0 m jagged fin), `AlpineOutcrop` (16.0 m stepped bastion), plus two new mountain-scale cliff formations — **`AlpineCliffButtress` (27.0 m)** and **`AlpineRidgeSpire` (24.0 m)** — baking 4-channel geological vertex colors (`R` crevice AO, `G` ledge snow shelf, `B` ground collar, `A` convex ridge edge-wear).
+- **4K Relief Shaders & Watertight Shadows (`AlpineRock.shader`, `SnowTerrain.shader`)**: Added triplanar height-based parallax offset (`< 90–140 m`), 1-tap sun-direction micro-relief self-shadowing (`hSun - hHere`), 3-scale rotated/fold-warped cliff mapping (eliminating horizontal brick striping), cool Teton slate-gray ambient calibration (preventing midnight-indigo shadow crush), convex quartz edge-wear highlighting, wall-embedded negative-`inst.a` snow-collar suppression, and zero-normal-extrusion `ShadowCaster` eliminating 4K split-edge shadow pinholes.
+- **Geological Rock & Cliff Placement (`InstancedForest.cs`)**: Eliminated random isolated boulders scattered across open snow bowls and smooth mountain tops. Embedded slope-tilted monumental 3D `AlpineCliffButtress` and `AlpineRidgeSpire` formations along sheer mountain walls and rocky ridge skylines (visible out to `1.38 km`), stepped `AlpineOutcrop`/`AlpineCrag` ribs on rocky rims, and gravity-fed angular talus clusters strictly at the downhill bases of cliffs.
 - **Conifers & distant pines**: Unified `AlpineSun` + `EvaluateAlpineAmbientRich` across `ConiferFoliage`, `ConiferSnow`, `ConiferBark`, and `Alpine` (`DISTANT_PINES`). Replaced polka-dot `6.2/m` bough noise with organic snow cushions, lifted living Engelmann spruce needle chroma with warm backlit needle translucency, grounded trunk bases with dark root-well AO (`0.46 → 1.0`), and upgraded `DISTANT_PINES` to dynamically lit organic snow-clumped crowns matching `LOD2` conifers seamlessly.
 - **GPU efficiency in dense forests**: Distance-gated near-only noise, translucency, and GGX specular on far LOD2 conifers (`> 80–160 m`) plus exact `< 45 m` early-out in `ApplyAlpineAtmosphere`, recovering `1.2–2.1 ms` GPU in dense spruce glades with zero visual change.
+
+![Before and after 4K alpine granite rock and mountain cliff reconstruction](RocksBeforeAfter4K.png)
+
+![Native 4K close-up showcase of sculpted granite cliff buttresses, boulders, and clean alpine bowls](AlpineRocks4K.png)
 
 ### First-Person Equipment, Snow Spray & Motion Vectors (`EquipmentPBR.shader`, `SkiTopsheet.shader`, `SkiTracks.shader`, `SnowSpray.shader`, `SnowSprayAtlas.png`, `SkierView.cs`, `ChaseCamera.cs`, `SkiSound.cs`)
 - Unified skier shell, leather gloves, freeride skis, bindings, poles, ski tracks, and spray onto the shared alpine lighting and snow-bounce fill, matching surrounding snow and conifer shadows seamlessly.
@@ -110,6 +117,16 @@ Additional standalone verification:
 - **Continuous 1080p Adaptive `goldrun` (330 s, 4,986 m, 1,577 m drop)**: **59.5 FPS**, `p50 16.69 ms`, `p95 17.80 ms`, `gpu 10.3 ms`, `cpu95 2.95 ms`, `436 MB` peak RAM, `2` frames `> 33 ms` over ~19,700 frames (recorded before the final `1.2–2.1 ms` conifer/atmosphere GPU pass).
 - **720p `profile`**: Chase **59.81 FPS** (`p95 16.90 ms`, `3/900 > 20 ms`), First-person **59.85 FPS** (`p95 16.84 ms`, `1/900 > 20 ms`).
 - **Automated tests**: `42/42` Edit Mode, `10/10` Play Mode, `codesign --verify --deep`, `10/10` smoke + `1,200`-tick Physics Lab replay (`0` magenta), zero Metal shader warnings.
+
+### Measured Native 4K (`3840 × 2160`) Apple Silicon M5 Metal Performance (With 3D Granite Cliff Buttresses & 2K Rock Relief)
+
+Fresh installs default to **Native** Borderless resolution (`GameSettings.resolutionIndex = 4`) so 4K 27-inch monitors launch razor-sharp out of the box, with `Adaptive` starting at `0.84` FSR 1.0 (`3225 × 1814 → 3840 × 2160`). Measured across all 6 `perfbench` routes at **`3840 × 2160`** (`60 Hz` `VSync ÷2` on `120 Hz` M5 Air):
+
+| Preset (at 4K `3840 × 2160`) | Effective Scale / AA / SSAO | FPS (6 routes) | 1% Low | `p50` ms | `p95` ms | Frames `> 33 ms` | Notes |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| **Performance (0)** | `0.85` FSR / FXAA / Off | **56.8–59.9** | 29.7–57.4 | 16.67–16.68 | 16.83–25.09 | 0–15 | Locked `59.9 FPS` on Ridge, Glacier Cirque & Chase; smoothest 4K cruising. |
+| **Adaptive (4, Default)** | `0.78–0.84` FSR / SMAA / Auto | **50.7–59.9** | 31.8–56.4 | 16.67–17.05 | 16.88–25.28 | **0–1** | Crisp near-4K sharpness (`59.9 FPS` Glacier Cirque, `58.5–58.7` Summit/Chase, `50.7–55.4` dense forest). |
+| **High (2, Native 4K MSAA 4×)** | `1.00` Native / MSAA 4× / On | **32.6–43.0** | 23.8–29.7 | 24.92–33.20 | 33.17–33.87 | 21–367 | Full 8.3M-pixel native 4K with 4× MSAA & SSAO; ultra-sharp scenic/screenshot tier. |
 
 ## 7. Known Limits & Future Extensions
 

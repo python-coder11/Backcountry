@@ -52,7 +52,9 @@ profile_run() {
 }
 
 scenic_run() {
-    Builds/Backcountry.app/Contents/MacOS/Backcountry -screen-fullscreen 0 -screen-width 1280 -screen-height 720 \
+    local w="${2:-3840}"
+    local h="${3:-2160}"
+    Builds/Backcountry.app/Contents/MacOS/Backcountry -screen-fullscreen 0 -screen-width "$w" -screen-height "$h" \
         -logFile "$PWD/Logs/scenic.log" -backcountryCapture "$PWD/Captures" -backcountryScenic > Logs/scenic-startup.log
     grep -E '^Capture |^SCENIC' Logs/scenic.log
     grep -q '^SCENIC PASSED' Logs/scenic.log
@@ -60,21 +62,36 @@ scenic_run() {
 
 pov_run() {
     local out="${2:-$PWD/Captures/FirstPerson}"
+    local w="${3:-3840}"
+    local h="${4:-2160}"
     mkdir -p "$out"
-    Builds/Backcountry.app/Contents/MacOS/Backcountry -screen-fullscreen 0 -screen-width 1280 -screen-height 720 \
+    Builds/Backcountry.app/Contents/MacOS/Backcountry -screen-fullscreen 0 -screen-width "$w" -screen-height "$h" \
         -logFile "$PWD/Logs/pov.log" -backcountryCapture "$out" -firstPersonFilm > Logs/pov-startup.log
     grep -q '^POV 1080 ' Logs/pov.log
     ffmpeg -loglevel error -y -framerate 30 -start_number 1 -i "$out/pov-%04d.png" \
-        -f f32le -ar 48000 -ac 2 -i "$out/mix.f32" -t 36 -c:v libx264 -preset fast -crf 16 \
+        -f f32le -ar 48000 -ac 2 -i "$out/mix.f32" -t 36 -c:v libx264 -preset fast -crf 17 \
         -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart "$out.mp4"
 }
 
 envqa_run() {
+    local w="${2:-3840}"
+    local h="${3:-2160}"
     mkdir -p Captures/EnvQA
-    Builds/Backcountry.app/Contents/MacOS/Backcountry -screen-fullscreen 0 -screen-width 1280 -screen-height 720 \
+    Builds/Backcountry.app/Contents/MacOS/Backcountry -screen-fullscreen 0 -screen-width "$w" -screen-height "$h" \
         -logFile "$PWD/Logs/envqa.log" -backcountryCapture "$PWD/Captures/EnvQA" -backcountryEnvQA > Logs/envqa-startup.log
     grep -E '^Capture |^ENVQA' Logs/envqa.log
     grep -q '^ENVQA PASSED' Logs/envqa.log
+}
+
+rockqa_run() {
+    local out="${2:-$PWD/Captures/Rocks4K}"
+    local w="${3:-3840}"
+    local h="${4:-2160}"
+    mkdir -p "$out"
+    Builds/Backcountry.app/Contents/MacOS/Backcountry -screen-fullscreen 0 -screen-width "$w" -screen-height "$h" \
+        -logFile "$PWD/Logs/rockqa.log" -backcountryCapture "$out" -backcountryRockQA > Logs/rockqa-startup.log
+    grep -E '^Capture |^ROCKQA' Logs/rockqa.log
+    grep -q '^ROCKQA PASSED' Logs/rockqa.log
 }
 
 lodqa_run() {
@@ -152,9 +169,10 @@ case "${1:-}" in
     play) test_play ;;
     build) build_mac ;;
     capture) capture_run ;;
-    scenic) scenic_run ;;
+    scenic) scenic_run "$@" ;;
     pov) pov_run "$@" ;;
-    envqa) envqa_run ;;
+    envqa) envqa_run "$@" ;;
+    rockqa) rockqa_run "$@" ;;
     lodqa) lodqa_run "$@" ;;
     worldqa) worldqa_run "$@" ;;
     bench) bench_run "$@" ;;

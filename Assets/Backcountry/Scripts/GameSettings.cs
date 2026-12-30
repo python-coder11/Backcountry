@@ -54,10 +54,10 @@ namespace Backcountry
 
         public static readonly int[] TargetFrameRates = { 30, 60, 120, 0 };
 
-        // Graphics & Display (Adaptive is the M5 MacBook Air default for smooth 60 FPS!)
+        // Graphics & Display (Adaptive + Native display resolution for razor-sharp 4K / Retina monitors!)
         public int preset = (int)GraphicsPreset.Adaptive;
-        public int resolutionIndex = 3;
-        public int displayMode = (int)DisplayModeChoice.Windowed;
+        public int resolutionIndex = 4; // Native display resolution (e.g. 4K on a 27" 4K monitor!)
+        public int displayMode = (int)DisplayModeChoice.Borderless;
         public int targetFrameRate = 60;
         public bool adaptiveGraphics = true;
         public float renderScale = 0.96f;
@@ -186,7 +186,10 @@ namespace Backcountry
 
         public static GameSettings Load(bool automated)
         {
-            var s = new GameSettings { resolutionIndex = automated ? 0 : 3 };
+            var s = new GameSettings {
+                resolutionIndex = automated ? 0 : 4,
+                displayMode = automated ? (int)DisplayModeChoice.Windowed : (int)DisplayModeChoice.Borderless
+            };
             if (automated)
             {
                 // Keep automated smoke/scenic captures deterministic at High quality

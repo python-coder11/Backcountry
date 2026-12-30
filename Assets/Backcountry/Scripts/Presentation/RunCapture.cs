@@ -77,6 +77,7 @@ namespace Backcountry
                 povFilm = Array.IndexOf(args, "-firstPersonFilm") >= 0;
                 ScenicMode = Array.IndexOf(args, "-backcountryScenic") >= 0;
                 envQaMode = Array.IndexOf(args, "-backcountryEnvQA") >= 0;
+                rockQaMode = Array.IndexOf(args, "-backcountryRockQA") >= 0;
                 lodQaMode = Array.IndexOf(args, "-backcountryLodQA") >= 0;
                 worldQaMode = Array.IndexOf(args, "-backcountryWorldQA") >= 0;
                 Time.captureFramerate = 30;
@@ -90,6 +91,7 @@ namespace Backcountry
         public bool EnduranceMode => enduranceMode;
         public bool GoldRunMode => goldRunMode;
         readonly bool envQaMode;
+        readonly bool rockQaMode;
         readonly bool lodQaMode;
         readonly bool worldQaMode;
         readonly bool benchMode;
@@ -1048,6 +1050,91 @@ namespace Backcountry
             }
         }
 
+        void RockQaTour()
+        {
+            // Dedicated native 4K (3840x2160) Mountain Cliff, Buttress, Spire & Boulder Inspection Tour!
+            int step = frame - 14;
+            if (step < 0) return;
+            var snow = run.MainSnow;
+            float H(float x, float z) => snow.Height(x, z);
+
+            switch (step)
+            {
+                // 1. Juniper Ridge First-Person Vista looking straight at the rebuilt East Cliff Wall!
+                case 1:
+                    run.EnterFreeSki(0);
+                    run.ApplyPerspective(true);
+                    if (run.Settings != null) run.Settings.hideHud = true;
+                    break;
+                case 10: Check("rock4k-01-juniper-east-wall", true); break;
+
+                // 2. Close-up angled vista looking straight up the Juniper East Cliff Wall & jutting 3D buttresses!
+                case 14:
+                    PlaceEnvCamera(new Vector3(72f, H(72f, 115f) + 18f, 115f),
+                                   new Vector3(235f, H(235f, 175f) - 18f, 175f), 54f);
+                    break;
+                case 22: Check("rock4k-02-juniper-cliff-closeup", true); break;
+
+                // 3. Glacier Horn Panorama (previously smooth cone with barnacle boulders -> jagged granite spires & buttresses!)
+                case 26:
+                    run.EnterFreeSki(7);
+                    PlaceEnvCamera(new Vector3(-1560f, H(-1560f, -920f) + 18f, -920f),
+                                   new Vector3(-600f, H(-600f, 350f) + 15f, 350f), 64f);
+                    break;
+                case 36: Check("rock4k-03-glacier-horn-peak", true); break;
+
+                // 4. Glacier Cirque Bowl looking up at jagged headwall & clean powder (zero random lone boulders!)
+                case 40:
+                    run.EnvCameraOverride = false;
+                    run.TeleportFreeExplore(-1400f, -220f, 18f);
+                    run.ApplyPerspective(true);
+                    break;
+                case 52: Check("rock4k-04-glacier-cirque-fp", true); break;
+
+                // 5. West Cirque Bowl (clean open snow bowl + jagged rocky wall + grounded talus base!)
+                case 56:
+                    run.EnterFreeSki(1);
+                    run.ApplyPerspective(false);
+                    break;
+                case 68: Check("rock4k-05-west-bowl-clean", true); break;
+
+                // 6. All 7 Sculpted Granite Archetypes in EnvTestArea — Hero Wide Front View (4K, clear of trees!)
+                case 72:
+                    run.EnterFreeSki(5);
+                    run.EnableEnvTestArea();
+                    PlaceEnvCamera(new Vector3(4f, H(4f, 1320f) + 8.5f, 1320f),
+                                   new Vector3(4f, H(4f, 1350f) + 3.2f, 1350f), 64f);
+                    break;
+                case 82: Check("rock4k-06-gallery-all7", true); break;
+
+                // 7. Close-up 4K inspection of AlpineCliffButtress + AlpineOutcrop (check sharp facets, parallax & normals!)
+                case 86:
+                    PlaceEnvCamera(new Vector3(36f, H(36f, 1326f) + 5.8f, 1326f),
+                                   new Vector3(36f, H(36f, 1352f) + 4.2f, 1352f), 52f);
+                    break;
+                case 94: Check("rock4k-07-buttress-closeup", true); break;
+
+                // 8. Close-up 4K inspection of AlpineBoulderA/B/C + AlpineCrag at ski-pass distance!
+                case 98:
+                    PlaceEnvCamera(new Vector3(-6f, H(-6f, 1332f) + 3.2f, 1332f),
+                                   new Vector3(-2f, H(-2f, 1345f) + 1.4f, 1345f), 52f);
+                    break;
+                case 106: Check("rock4k-08-boulders-crag-closeup", true); break;
+
+                // 9. Close-up 4K inspection of AlpineRidgeSpire!
+                case 110:
+                    PlaceEnvCamera(new Vector3(-42f, H(-42f, 1328f) + 6.5f, 1328f),
+                                   new Vector3(-44f, H(-44f, 1356f) + 5.0f, 1356f), 52f);
+                    break;
+                case 118: Check("rock4k-09-ridgespire-closeup", true); break;
+
+                case 124:
+                    Debug.Log(failed ? "ROCKQA FAILED" : "ROCKQA PASSED");
+                    Application.Quit(failed ? 1 : 0);
+                    break;
+            }
+        }
+
         // Six continuous POV shots at 30 Hz. Render the game's stereo mix on the same clock as the PNGs.
         void FilmInput()
         {
@@ -1315,6 +1402,11 @@ namespace Backcountry
             if (envQaMode)
             {
                 EnvQaTour();
+                return;
+            }
+            if (rockQaMode)
+            {
+                RockQaTour();
                 return;
             }
             if (lodQaMode)

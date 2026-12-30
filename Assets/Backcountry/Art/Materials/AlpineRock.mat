@@ -24,11 +24,15 @@ Material:
     serializedVersion: 3
     m_TexEnvs:
     - _BaseMap:
-        m_Texture: {fileID: 2800000, guid: 3f2f25d56e768407a82ab342145b7aa3, type: 3}
+        m_Texture: {fileID: 2800000, guid: b1fb187511b98473f89fb4e5673cc2ce, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _DetailNormal:
+        m_Texture: {fileID: 2800000, guid: c7c82ce72c82547be8e420ef80179f09, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _NormalMap:
-        m_Texture: {fileID: 2800000, guid: be1d9c818c86d4bd4acf6483c9ab7aa1, type: 3}
+        m_Texture: {fileID: 2800000, guid: 17313d2bdc43648ad92ad4a215fb907f, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _SnowNormal:
@@ -42,8 +46,8 @@ Material:
     m_Ints: []
     m_Floats:
     - _BaseDrift: 0.78
-    - _SnowCap: 0.8
-    - _TriScale: 0.28
+    - _SnowCap: 0.84
+    - _TriScale: 0.16
     m_Colors: []
   m_BuildTextureStacks: []
   m_AllowLocking: 1

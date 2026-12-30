@@ -67,6 +67,14 @@ MonoBehaviour:
     lod0: {fileID: 2369038099905479411, guid: 30d1211a816034da7a18bcfaed796f83, type: 3}
     lod1: {fileID: -3551143497850648540, guid: 5208b2716d078425ab0ab2779357bd0e, type: 3}
     lod2: {fileID: 0}
+  cliffButtress:
+    lod0: {fileID: 8365149656079534802, guid: a7cc637998ae34042bbea187cb3640b0, type: 3}
+    lod1: {fileID: 4688403449665762262, guid: 73195b2cc0c4d4e0caa2a156d5e722bc, type: 3}
+    lod2: {fileID: 0}
+  ridgeSpire:
+    lod0: {fileID: -6556908061439434088, guid: b7ac718681da2408c8f43fcd136e716c, type: 3}
+    lod1: {fileID: -3785416654166075174, guid: e6925023bbee749ee9ee7e9faeeeee39, type: 3}
+    lod2: {fileID: 0}
   alpineSign: {fileID: -965095100350319720, guid: c621a016a927d4add9d27008b7f67531, type: 3}
   alpineShrub: {fileID: -9018119662708219059, guid: 3657faa0830dd42718e5bf16cf11ae64, type: 3}
   fallenLog: {fileID: 6387625373292708215, guid: 56c514cd3e7194fd48ae5f6fefb863b9, type: 3}

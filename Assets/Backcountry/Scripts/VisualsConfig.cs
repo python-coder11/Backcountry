@@ -54,12 +54,14 @@ namespace Backcountry
         [Tooltip("Candidate A comparison hero (pure shader-integrated needle snow, zero submesh-2 tufts)")]
         public Mesh spruceTallCandA;
 
-        [Header("Watertight 360-Degree Alpine Rocks & Formations (2 LODs each, verified 0 boundary edges)")]
+        [Header("Watertight 360-Degree Alpine Rocks & Mountain Cliff Formations (2 LODs each, verified 0 boundary edges)")]
         public LodMeshSet boulderA;
         public LodMeshSet boulderB;
         public LodMeshSet boulderC;
         public LodMeshSet crag;
         public LodMeshSet outcrop;
+        public LodMeshSet cliffButtress;
+        public LodMeshSet ridgeSpire;
 
         [Header("Trail Infrastructure & Winter Understory")]
         public Mesh alpineSign;

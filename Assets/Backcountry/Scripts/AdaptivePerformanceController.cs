@@ -111,11 +111,11 @@ namespace Backcountry
             baseSsao = settings.ssaoEnabled;
             baseLod1Shadows = settings.lod1TreeShadows;
 
-            // Smart initial Retina/4K safeguard when Adaptive Graphics is active:
-            // keep 4K+ displays near crisp 1512p (0.70 * 3840x2160 = 2688x1512) on fanless Apple Silicon!
+            // Crisp 4K+ starting point when Adaptive Graphics is active:
+            // starts near 3225x1814 (0.84 * 4K with FSR 1.0) on Apple Silicon and smoothly adapts only if needed!
             float startScale = baseRenderScale;
             if (settings.adaptiveGraphics && (long)pixelWidth * pixelHeight > 2560L * 1440L)
-                startScale = Mathf.Min(startScale, 0.70f);
+                startScale = Mathf.Min(startScale, 0.84f);
 
             EffectiveRenderScale = startScale;
             EffectiveShadowDistance = baseShadowDistance;
