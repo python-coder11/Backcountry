@@ -1,5 +1,7 @@
 # Backcountry
 
+**[Download Backcountry for Apple Silicon Macs](https://github.com/python-coder11/Backcountry/releases/latest/download/Backcountry-macOS-Apple-Silicon.zip)** · macOS 12 or later · [Release notes and checksum](https://github.com/python-coder11/Backcountry/releases/latest)
+
 Backcountry is a first-person skiing and alpine exploration game for Apple Silicon Macs, built in Unity 6 URP. Set across a once-famous mountain destination gradually being reclaimed by winter and evergreens ([Abandoned Resort Master Plan](Documentation/AbandonedResortMasterPlan.md)), the Juniper–Cascade range features **60 named runs across 134.7 km**, **1,959 m of playable vertical relief** (`3,720 m → 1,758 m`), 21 drop points, six peaks, ten sculpted bowls, and two terrain parks within an 8.2 × 8.2 km open world. Only 10% of the trail network is flat green terrain — 90% delivers steep headwalls, banked cruisers, technical glades, mogul faces, and alpine couloirs.
 
 Press **M → Back Valleys**. Start at **Glacier Backside** to ski northwest behind the summit, follow Lost Creek into the woods and finish in Pine Hollow. For a blue run on the opposite side of the range, take **North Star** behind Silverhorn and follow Fox Run toward East Fork. The lift lines are scenery. Use the map to change starting points or climb back up with skins.
@@ -20,7 +22,13 @@ The skier uses one pose in both views. Press **H** for a clear view, hold **W** 
 
 ## Play
 
-On the development Mac, open [Backcountry.app](Builds/Backcountry.app) in Finder. The build stays local. On a fresh checkout, install Git LFS and Unity **6000.7.1f1** with Mac Build Support, then run the following from the repository root:
+[Download the game ZIP](https://github.com/python-coder11/Backcountry/releases/latest/download/Backcountry-macOS-Apple-Silicon.zip), double-click it in Finder, drag **Backcountry** to Applications and open it. Choose **Free Ski** to start. The game includes its runtime and data. You can play without installing Unity, Git or any development tools.
+
+This playtest is for M-series Macs. It is ad hoc signed and has not been notarized by Apple. If macOS asks for confirmation, see [Apple’s guide to opening downloaded apps](https://support.apple.com/en-us/102445). Only open software you trust.
+
+## Build from source
+
+On a fresh checkout, install Git LFS and Unity **6000.7.1f1** with Mac Build Support, then run the following from the repository root:
 
 ```sh
 git lfs install --local
@@ -30,6 +38,8 @@ open Builds/Backcountry.app
 ```
 
 For Play Mode, add the repository root in Unity Hub, open [JuniperRidge.unity](Assets/Backcountry/Scenes/JuniperRidge.unity), and press Play. Focus the Game view for input.
+
+## Controls
 
 | Keyboard and mouse | Xbox-style gamepad | Action |
 | --- | --- | --- |

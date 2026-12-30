@@ -568,3 +568,9 @@ The table compares the pre-change baseline with the same clean build after a 90 
 | Ridge, chase | 59.86 → 56.87 | 53.06 → 22.82 | 17.10 → 24.38 | 21.39 → 53.95 | 0 → 38 | 0.28 → 0.24 | 7.02 → 10.30 |
 
 The repeat still had 297 frames over 25 ms and 130 over 33 ms. Worst-case pose p95 stayed at 0.30 ms, peak memory went from 416.4 to 418.4 MB and both runs counted nine generation-zero collections. Mean draws across routes rose from 378 to 387. GPU timings rose across all six routes, with the worst result moving to Bumps Alley. Adaptive reached 0.70 scale again. The changing workload and automatic quality reductions prevent attributing these timings to a single effect. Maintaining the earlier sustained cadence remains open. The curved presets received visual checks, without an isolated timing run.
+
+## 2026-12-29 · Downloadable Apple Silicon playtest
+
+- Published [playtest-c1743b7](https://github.com/python-coder11/Backcountry/releases/tag/playtest-c1743b7) from the tested arm64 player for macOS 12 or later. The release contains only `Backcountry.app` in a ZIP. Keep the filename `Backcountry-macOS-Apple-Silicon.zip` on subsequent releases so the README link continues to work.
+- Packaged with `ditto -c -k --norsrc --noextattr --noacl --keepParent` to exclude local Finder metadata. Verified the extracted app outside the project with `codesign --verify --deep --strict` and ran the ten-frame standalone smoke replay on Apple M5 Metal. The app has an ad hoc signature. Apple notarization and first launch on a different Mac remain unverified.
+- Downloaded the public latest-release link anonymously and compared all 136,720,217 bytes with the tested archive. SHA-256 `9aadf0f42ef09b8d9e2a5d470772b91734f75ebaa3fde2e6e54aa798d558c807`.
