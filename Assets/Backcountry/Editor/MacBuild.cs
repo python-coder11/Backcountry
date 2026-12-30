@@ -20,6 +20,9 @@ namespace Backcountry.Editor
             });
             if (report.summary.result != BuildResult.Succeeded)
                 throw new BuildFailedException(report.summary.result.ToString());
+            using var encoder = System.Diagnostics.Process.Start("/bin/bash", "Tools/build_movie.sh bundle");
+            encoder.WaitForExit();
+            if (encoder.ExitCode != 0) throw new BuildFailedException("Could not package the macOS movie encoder.");
         }
     }
 }

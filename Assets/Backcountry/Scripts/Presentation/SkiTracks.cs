@@ -10,6 +10,7 @@ namespace Backcountry
         const int Capacity = 520;
         const int Rows = 8;
         const int VertexCount = Capacity * 4 + 4 * Rows * 3;
+        public GameObject Root { get; }
         readonly Mesh mesh;
         readonly Vector3[] vertices = new Vector3[VertexCount];
         readonly Vector3[] normals = new Vector3[VertexCount];
@@ -24,7 +25,7 @@ namespace Backcountry
 
         public SkiTracks(Transform parent, Material material)
         {
-            var obj = new GameObject("Tracks", typeof(MeshFilter), typeof(MeshRenderer));
+            var obj = Root = new GameObject("Tracks", typeof(MeshFilter), typeof(MeshRenderer));
             obj.transform.SetParent(parent, false);
             var renderer = obj.GetComponent<MeshRenderer>();
             renderer.sharedMaterial = material;

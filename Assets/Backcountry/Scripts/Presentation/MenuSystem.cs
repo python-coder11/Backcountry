@@ -4,7 +4,7 @@ using static Backcountry.SkiRun;
 
 namespace Backcountry
 {
-    public enum MenuScreen { None, Main, MountainSelect, Settings, Pause }
+    public enum MenuScreen { None, Main, MountainSelect, Settings, Pause, Movie }
 
     /// <summary>
     /// Full player-facing UI presentation for Backcountry v0.4:
@@ -29,6 +29,7 @@ namespace Backcountry
         public MenuScreen ScreenState { get; private set; } = MenuScreen.None;
         MenuScreen returnScreen = MenuScreen.Main;
         int selectedIndex;
+        bool confirmDiscard;
         int settingsTab; // 0=Graphics, 1=Camera, 2=Audio, 3=Controls
         int selectedSpawn;
         int spawnPage;
@@ -43,6 +44,7 @@ namespace Backcountry
 
         public void Open(MenuScreen screen, MenuScreen backTo = MenuScreen.Main, int currentSpawn = 0)
         {
+            confirmDiscard = false;
             ScreenState = screen;
             returnScreen = backTo;
             selectedIndex = 0;
@@ -169,6 +171,9 @@ namespace Backcountry
                     break;
                 case MenuScreen.Settings:
                     DrawSettings(run, w, h, pointer, click, horizDir, cancel);
+                    break;
+                case MenuScreen.Movie:
+                    DrawMovie(run, w, h, pointer, click, navDir, confirm, cancel);
                     break;
                 case MenuScreen.Pause:
                     DrawPauseMenu(run, w, h, pointer, click, navDir, confirm, cancel);
@@ -658,11 +663,57 @@ namespace Backcountry
             }
         }
 
+        void DrawMovie(SkiRun run, float w, float h, Vector2 pointer, bool click, int nav, bool confirm, bool cancel)
+        {
+            if (cancel) { Open(MenuScreen.Pause); return; }
+            bool clip = run.MovieSeconds > 0f && !run.RecordingMovie;
+            bool reveal = !string.IsNullOrEmpty(run.MoviePath);
+            int count = (clip ? 6 : 2) + (reveal ? 1 : 0);
+            selectedIndex = (selectedIndex + nav + count) % count;
+            float height = 154 + 60 * count;
+            float x = (w - 444) / 2, y = (h - height) / 2;
+            Box(x, y, 444, height, PanelBg);
+            Box(x, y, 444, 3, Amber);
+            Text(x, y + 18, 444, 34, "RUN FILM", 24, Color.white, TextAnchor.MiddleCenter);
+            Text(x, y + 55, 444, 20, $"ULTRA   •   {run.MovieSeconds:0.0} s   •   STEREO", 12, Ice, TextAnchor.MiddleCenter);
+            int i = 0;
+            bool Row(string title, string detail = null, bool accent = false)
+            {
+                int row = i++;
+                return NavButton(x + 24, y + 90 + row * 60, 396, 54, title, detail, row, pointer, click, confirm, accent);
+            }
+            if (!clip)
+            {
+                if (Row(run.RecordingMovie ? "STOP RECORDING" : "START RECORDING", "F8 while skiing   •   Up to 10 minutes", true))
+                { run.ToggleMovie(); return; }
+            }
+            else
+            {
+                if (Row("CAMERA", SkiRun.Shots[run.movieShot])) run.movieShot = (run.movieShot + 1) % SkiRun.Shots.Length;
+                if (Row("RESOLUTION", run.fullHD ? "1080p   •   1920 × 1080" : "4K   •   3840 × 2160")) run.fullHD = !run.fullHD;
+                if (Row("FRAME RATE", $"{SkiRun.Rates[run.movieRate]} fps")) run.movieRate = (run.movieRate + 1) % SkiRun.Rates.Length;
+                if (Row("EXPORT MOVIE", "Render offline to Movies / Backcountry", true)) { run.ExportMovie(); return; }
+                if (selectedIndex != 4) confirmDiscard = false;
+                if (Row(confirmDiscard ? "CONFIRM DISCARD" : "DISCARD TAKE", "Clear this recording. Exported files stay safe."))
+                {
+                    if (confirmDiscard) { run.DiscardMovie(); selectedIndex = 0; }
+                    confirmDiscard = !confirmDiscard;
+                    return;
+                }
+            }
+            if (reveal && Row("OPEN MOVIES FOLDER"))
+                Application.OpenURL(new System.Uri(System.IO.Path.GetDirectoryName(run.MoviePath)).AbsoluteUri);
+            if (Row("BACK")) Open(MenuScreen.Pause);
+            Text(x + 16, y + height - 58, 412, 44, string.IsNullOrEmpty(run.MovieStatus)
+                ? "Your take stays in memory until you discard it or quit." : run.MovieStatus,
+                13, Ice, TextAnchor.MiddleCenter);
+        }
+
         void DrawPauseMenu(SkiRun run, float w, float h, Vector2 pointer, bool click, int navDir, bool confirm, bool cancel)
         {
             if (cancel) { run.ResumePlay(); return; }
 
-            const float bw = 340f, bh = 426f;
+            const float bw = 340f, bh = 480f;
             float bx = (w - bw) * 0.5f, by = (h - bh) * 0.5f;
             Box(bx, by, bw, bh, PanelBg);
             Box(bx, by, bw, 3, Amber);
@@ -670,7 +721,7 @@ namespace Backcountry
             Text(bx, by + 18, bw, 34, "PAUSED", 24, Color.white, TextAnchor.MiddleCenter);
             Text(bx, by + 50, bw, 20, $"{run.CourseName.ToUpper()}  •  {run.Settings.Length(WorldData.ElevDatum + run.Motor.Position.y):N0} {run.Settings.ElevationUnit}", 11, Ice, TextAnchor.MiddleCenter);
 
-            const int count = 6;
+            int count = run.StartIndex < 0 ? 7 : 6;
             if (navDir != 0) selectedIndex = (selectedIndex + navDir + count) % count;
             selectedIndex = Mathf.Clamp(selectedIndex, 0, count - 1);
 
@@ -685,7 +736,12 @@ namespace Backcountry
             y += 54f;
             if (NavButton(bx + 28, y, bw - 56, 46, "MAIN MENU", null, 4, pointer, click, confirm)) { run.OpenMainMenu(); return; }
             y += 54f;
-            if (NavButton(bx + 28, y, bw - 56, 44, "QUIT GAME", null, 5, pointer, click, confirm)) { run.QuitGame(); return; }
+            if (run.StartIndex < 0)
+            {
+                if (NavButton(bx + 28, y, bw - 56, 46, run.RecordingMovie ? "RUN FILM   •   REC" : "RUN FILM   /   F8", null, 5, pointer, click, confirm)) { Open(MenuScreen.Movie); return; }
+                y += 54f;
+            }
+            if (NavButton(bx + 28, y, bw - 56, 44, "QUIT GAME", null, count - 1, pointer, click, confirm)) { run.QuitGame(); return; }
         }
     }
 }

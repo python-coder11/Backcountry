@@ -686,3 +686,9 @@ Following human playtesting focused on core skiing feel (reporting getting rando
 - Ski contact releases loose snow on steep terrain. It follows changing surface normals at 20 Hz and slows on runouts. The effect leaves the terrain and ski colliders unchanged.
 - Free Ski hockey stops now build grip as the skis pivot across travel. Spray follows the leading edge and wind carries the powder after braking. From 13.6 m/s on the 36% test grade, displacement to rest measured 12.1 m without steering and 14.7–15.3 m with steering.
 - Passed 52 Edit Mode and 13 Play Mode tests. Signed arm64 Metal player passed 10 smoke, 20 WorldQA, 6 LodQA and 30 scenic captures including all five weather presets.
+
+## 2026-12-30 · Run Film
+
+- F8 or Pause → Run Film records up to ten minutes of 120 Hz Free Ski pose data in memory. The offline renderer uses an Ultra render target, regenerates stereo audio, and restores the paused run and normal settings after export or cancellation.
+- The signed Mac build includes a native AVFoundation HEVC/AAC helper. The three camera choices are Chase, Wide follow and First person. Export sizes are 4K and 1080p at 24, 30 or 60 fps.
+- Passed 52 Edit Mode and 13 Play Mode tests, signed arm64 Metal build, 10 smoke, 20 WorldQA and 30 scenic checks. MovieQA canceled an export, then rendered the same three-second take at 4K30, 4K24 and 1080p60. Decoded 90, 72 and 180 distinct frames with matching audio durations. A separate synthetic 4K60 encoder check produced 240 frames in four seconds of footage.

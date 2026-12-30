@@ -182,6 +182,10 @@ case "${1:-}" in
     capture) capture_run ;;
     scenic) scenic_run "$@" ;;
     pov) pov_run "$@" ;;
+    movieqa)
+        Builds/Backcountry.app/Contents/MacOS/Backcountry -screen-fullscreen 0 -screen-width 1280 -screen-height 720 \
+            -logFile "$PWD/Logs/movieqa.log" -backcountryCapture "$PWD/Captures" -backcountryMovieQA > Logs/movieqa-startup.log
+        grep '^MOVIEQA PASSED' Logs/movieqa.log ;;
     envqa) envqa_run "$@" ;;
     rockqa) rockqa_run "$@" ;;
     mechqa) mechqa_run "$@" ;;
@@ -194,5 +198,5 @@ case "${1:-}" in
     profile) profile_run ;;
     review) python3 Tools/review.py ;;
     verify) test_skiing; test_play; build_mac; capture_run; python3 Tools/review.py ;;
-    *) echo 'Usage: Tools/unity.sh import|test|play|build|capture|scenic|pov|envqa|lodqa|worldqa|bench|perfbench|endurance|goldrun|profile|review|verify' >&2; exit 2 ;;
+    *) echo 'Usage: Tools/unity.sh import|test|play|build|capture|scenic|pov|movieqa|envqa|lodqa|worldqa|bench|perfbench|endurance|goldrun|profile|review|verify' >&2; exit 2 ;;
 esac

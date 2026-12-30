@@ -17,7 +17,11 @@ namespace Backcountry
 
         public float CurrentHeading => Mathf.Repeat(yaw + orbit, 360f);
 
-        public ChaseCamera(Camera camera) => this.camera = camera;
+        public ChaseCamera(Camera camera, float followDistance = 4.65f)
+        {
+            this.camera = camera;
+            distance = followDistance;
+        }
 
         /// <summary>
         /// Live cinematic sweeping camera over sunlit Mount Juniper Ridge, snow-draped conifers,
@@ -37,7 +41,7 @@ namespace Backcountry
 
         public void Follow(in SkierPoseState pose, ISnow field, SkierView skier, bool firstPerson,
             float dt, bool reset, Vector2 look, bool looking, float scroll,
-            GameSettings settings, Volume volume, float powderPlume = 0f)
+            GameSettings settings, Volume volume, float powderPlume = 0f, float sweep = 0f)
         {
             Vector3 p = pose.Position;
             float clampedDt = reset ? 1f : Mathf.Min(dt, 0.05f);
@@ -191,10 +195,11 @@ namespace Backcountry
             smoothDynDist = Mathf.Lerp(smoothDynDist, targetDynDist, smooth);
             lookLead = Mathf.Lerp(lookLead, touringOrFoot ? 0f : pose.Edge * speed * 0.65f * camMotion, smooth);
 
-            Vector3 right = Quaternion.Euler(0f, yaw + orbit, 0f) * Vector3.right;
+            float bearing = yaw + orbit + sweep;
+            Vector3 right = Quaternion.Euler(0f, bearing, 0f) * Vector3.right;
             Vector3 aim = p + Vector3.up * 1.10f + right * lookLead;
             float elevation = 16.5f + (tilt - 18f) * 0.48f + pitch;
-            Vector3 eye = aim - Quaternion.Euler(elevation, yaw + orbit, 0f) * Vector3.forward * smoothDynDist;
+            Vector3 eye = aim - Quaternion.Euler(elevation, bearing, 0f) * Vector3.forward * smoothDynDist;
             float minEyeY = field.Height(eye.x, eye.z) + 1.05f;
             float neededLift = Mathf.Max(0f, minEyeY - eye.y);
             smoothTerrainLift = neededLift > smoothTerrainLift

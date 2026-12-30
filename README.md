@@ -28,7 +28,7 @@ This playtest is for M-series Macs. It is ad hoc signed and has not been notariz
 
 ## Build from source
 
-On a fresh checkout, install Git LFS and Unity **6000.7.1f1** with Mac Build Support, then run the following from the repository root:
+On a fresh checkout, install Git LFS, Apple Command Line Tools and Unity **6000.7.1f1** with Mac Build Support, then run the following from the repository root:
 
 ```sh
 git lfs install --local
@@ -37,7 +37,7 @@ Tools/unity.sh build
 open Builds/Backcountry.app
 ```
 
-For Play Mode, add the repository root in Unity Hub, open [JuniperRidge.unity](Assets/Backcountry/Scenes/JuniperRidge.unity), and press Play. Focus the Game view for input.
+For Play Mode, add the repository root in Unity Hub, open [JuniperRidge.unity](Assets/Backcountry/Scenes/JuniperRidge.unity), and press Play. Focus the Game view for input. Run `bash Tools/build_movie.sh` once before exporting in the editor. The Mac player build automatically compiles and bundles the native movie encoder.
 
 ## Controls
 
@@ -70,9 +70,20 @@ For Play Mode, add the repository root in Unity Hub, open [JuniperRidge.unity](A
 | F5 | — | Cycle graphics quality preset (`Performance` / `Balanced` / `High` / `Ultra` / `Adaptive` / `Custom`) |
 | Y | — | Cycle Clear, Overcast, Fog, Snowfall and Alpenglow. Also available in Settings → Graphics → Weather. |
 | F7 | — | Toggle live frame-by-frame CSV performance trace (`Captures/PerfTrace-*.csv`) |
+| F8 | Pause → Run Film | Start a Free Ski take, stop it or reopen the export options |
 | ⌘ Q | — | Quit the Mac player |
 
 The gamepad stick and triggers are analog. The default US display uses mph, miles and feet. Choose **Settings → Camera & HUD → Measurement Units** to switch to Metric. The choice is saved between sessions. Losing focus pauses the run. Edit [Controls.inputactions](Assets/Backcountry/Settings/Controls.inputactions) in Unity to rebind gameplay actions.
+
+## Record a ski movie
+
+Press **F8** in Free Ski or choose **Pause → Run Film → Start Recording**. Ski at your usual graphics settings. Press **F8** again to stop. Pauses are cut out automatically. The game keeps one take of up to ten minutes in memory. Restarting ends the take. Export before quitting.
+
+Choose **Chase**, **Wide follow** for a slow sweep around the skier, or **First person**. Choose **4K** or **1080p** and **24**, **30** or **60 fps**. Select **Export Movie**. The game pauses and renders each frame at Ultra quality with stereo game audio and no HUD. The preview may advance slowly. Press **Esc** or **B** to cancel and keep the take.
+
+Find the HEVC movie in `~/Movies/Backcountry` or select **Open Movies Folder**. You can export the same take from another angle. Choose **Discard Take** twice to make room for a new run. This leaves exported movies intact.
+
+The recorder stores skier motion at 120 Hz and the weather selection. It regenerates the camera, wind, particles and audio during export. Free look and individual snowflakes may differ from the live view.
 
 ## 4K & Adaptive Graphics on Mac
 
@@ -104,7 +115,8 @@ Press **T** to enter the test area, **]** to select Moderate, and **F2** to open
 
 Close the project in the editor before using batch mode. With a logged-in graphical Mac session:
 
-- `Tools/unity.sh verify` runs all 42 Edit Mode and 10 Play Mode tests, builds the strict arm64 Mac player, plays the 10-frame scripted smoke run + Physics Lab trace check, and assembles [Captures/review.jpg](Captures/review.jpg).
+- `Tools/unity.sh verify` runs all 52 Edit Mode and 13 Play Mode tests, builds the strict arm64 Mac player, plays the 10-frame scripted smoke run + Physics Lab trace check, and assembles [Captures/review.jpg](Captures/review.jpg).
+- `Tools/unity.sh movieqa` checks cancellation, three offline camera exports and restoration of the paused run in the built Mac player.
 - `Tools/unity.sh pov` records a 36-second, six-shot first-person run with stereo game audio to `Captures/FirstPerson.mp4` using FFmpeg. See the [shot list and review guide](Documentation/FirstPerson.md#review-the-recordings).
 - `Tools/unity.sh goldrun [w] [h] [preset]` runs the permanent 3–5+ minute Gold-Standard first-person benchmark descent from Mount Juniper Summit (`3,637 m`) down Upper Juniper Express, Juniper Boulevard, Juniper Junction, and Cascade Gorge toward Juniper Base (`1,758 m`), saving chronological screenshots under `Captures/GoldRun/` alongside slope distribution and frame-pacing metrics.
 - `Tools/unity.sh perfbench <w> <h> <preset> [-backcountryUncapped] [-backcountrySaveFrames]` runs the permanent 6-route matched FreeExplore standalone Metal benchmark (ridge high-speed, Spruce Glades, Glacier Cirque bowl, Bumps Alley moguls, summit descent, ridge chase) with per-subsystem CPU/GPU/streaming/GC/draw/triangle CSV summaries under `Captures/PerfBench/`.

@@ -6,7 +6,7 @@ using UnityEngine.Rendering.Universal;
 
 namespace Backcountry
 {
-    public sealed class SkiRun : MonoBehaviour
+    public sealed partial class SkiRun : MonoBehaviour
     {
         public SkiTuning tuning;
         public Camera chase;
@@ -196,6 +196,7 @@ namespace Backcountry
         void OnEnable() => actions.Enable();
         void OnDisable()
         {
+            CancelMovie();
             actions.Disable();
             StopVibration();
             SetLens(0f, false);
@@ -255,6 +256,7 @@ namespace Backcountry
         public void OpenMainMenu()
         {
             SaveSessionProgress(asyncWrite: false);
+            RecordingMovie = false;
             State = Phase.Menu;
             Controls = default;
             jumpWindow = 0f;
@@ -405,6 +407,7 @@ namespace Backcountry
 
         public void Restart()
         {
+            RecordingMovie = false;
             Replay = null;
             Lab.StopRecording();
             if (StartIndex >= 0) practice ??= new Mountain(transform, LabSnow, alpine, visuals);
@@ -460,7 +463,13 @@ namespace Backcountry
 
         void Update()
         {
+            if (RenderingMovie) { WriteMovieFrame(); return; }
             capture?.Tick();
+            if (Keys?.f8Key.wasPressedThisFrame == true && State != Phase.Menu && !MenuOpen && StartIndex < 0)
+            {
+                ToggleMovie();
+                return;
+            }
 
             // When Main Menu, Mountain Selection, Settings, or interactive Pause Menu is open,
             // let MenuSystem handle all input cleanly without driving the skier!
@@ -703,6 +712,7 @@ namespace Backcountry
                 Lab.StopRecording();
             }
 
+            RecordTick();
             framePhysicsMs += (Stopwatch.GetTimestamp() - physStart) * TicksToMs;
         }
 
@@ -744,7 +754,7 @@ namespace Backcountry
             else
             {
                 float t = State == Phase.Skiing ? Mathf.Clamp01((Time.time - Time.fixedTime) / Time.fixedDeltaTime) : 1f;
-                var interp = State == Phase.Skiing ? SkierPoseState.Lerp(in prevPose, in currPose, t) : currPose;
+                var interp = RenderingMovie ? FilmPose() : State == Phase.Skiing ? SkierPoseState.Lerp(in prevPose, in currPose, t) : currPose;
                 Vector3 p = interp.Position;
 
                 // Predictive streaming using real velocity & bounded time budgets (<= 1.5 ms combined!)
@@ -768,18 +778,19 @@ namespace Backcountry
                 {
                     view.Follow(in interp, mountain.Snow, skier, FirstPerson, Time.deltaTime, snap || cameraCut,
                         delta, drag || stick != Vector2.zero, MenuOpen ? 0f : actions["Zoom"].ReadValue<float>(),
-                        Settings, sceneVolume, spray.PowderPlumeIntensity);
+                        Settings, sceneVolume, spray.PowderPlumeIntensity,
+                        RenderingMovie && movieShot == 1 ? 42f * Mathf.Sin(Mathf.Max(0, frame) * .32f / Rates[movieRate]) : 0f);
                 }
                 atmosphere.Update(chase, interp.Speed, atmosEff, Settings.weather, mountain, canopy);
-                if (State == Phase.Skiing)
+                if (State == Phase.Skiing || RenderingMovie)
                 {
                     spray.Update(mountain.Snow, atmosphere.Wind, in interp, skier.Contacts, landing, Settings.particleDensity, Time.deltaTime, skier.BootStrike);
                     if (skier.PoleStrike != 0f)
                         spray.PolePuff(skier.LastPoleTipPos, interp.Velocity, skier.LastPoleSoft);
                     tracks.Trace(in interp, skier.Contacts, mountain.Snow, skier.BootStrike);
                 }
-                sound.Drive(in interp, State == Phase.Skiing, canopy, skier.Contacts, chase.transform, landing, skier.PoleStrike, atmosphere.WindSpeed, Mathf.Max(spray.PowderPlumeIntensity, spray.SlideSound), skier.BootStrike >= 0);
-                if (throughGoggles && (State == Phase.Skiing || State == Phase.Ready))
+                sound.Drive(in interp, State == Phase.Skiing || RenderingMovie, canopy, skier.Contacts, chase.transform, landing, skier.PoleStrike, atmosphere.WindSpeed, Mathf.Max(spray.PowderPlumeIntensity, spray.SlideSound), skier.BootStrike >= 0);
+                if (throughGoggles && (RenderingMovie || State == Phase.Skiing || State == Phase.Ready))
                     spray.Breath(chase, interp.Speed, Time.deltaTime);
                 landing = 0f;
                 poseCamMs = (Stopwatch.GetTimestamp() - t0) * TicksToMs;
@@ -823,7 +834,10 @@ namespace Backcountry
 
         void OnGUI()
         {
+            if (RenderingMovie) { DrawFilm(); return; }
             hud?.Draw(this);
+            if (RecordingMovie && !MenuOpen)
+                GUI.Box(new Rect((Screen.width - 176) / 2, 12, 176, 28), $"● REC   {MovieSeconds:0.0}s   •   F8 STOP");
             menu?.Draw(this);
         }
 

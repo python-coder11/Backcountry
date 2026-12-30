@@ -168,6 +168,14 @@ namespace Backcountry
             }
         }
 
+        internal void SetOffline(bool offline)
+        {
+            var source = GetComponent<AudioSource>();
+            if (offline) source.Stop();
+            sampleRateScale = offline ? 1f : 48000f / Mathf.Max(22050, AudioSettings.outputSampleRate);
+            if (!offline) source.Play();
+        }
+
         internal void RenderStereo(float[] data) => OnAudioFilterRead(data, 2);
 
         void OnAudioFilterRead(float[] data, int channels)

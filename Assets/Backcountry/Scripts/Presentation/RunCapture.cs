@@ -20,6 +20,9 @@ namespace Backcountry
         bool failed;
         readonly int lensIndex = -1;
         readonly int colorGradeOverride = -1;
+        readonly bool movieQA;
+        Vector3 movieStop;
+        GameSettings movieSettings;
         readonly bool povFilm;
         BinaryWriter filmAudio;
         float[] audioFrame;
@@ -74,6 +77,7 @@ namespace Backcountry
                 benchMode = true;
             else
             {
+                movieQA = Array.IndexOf(args, "-backcountryMovieQA") >= 0;
                 povFilm = Array.IndexOf(args, "-firstPersonFilm") >= 0;
                 ScenicMode = Array.IndexOf(args, "-backcountryScenic") >= 0;
                 envQaMode = Array.IndexOf(args, "-backcountryEnvQA") >= 0;
@@ -1507,6 +1511,39 @@ namespace Backcountry
             }
             if (perfBenchMode || enduranceMode || goldRunMode)
             {
+                return;
+            }
+            if (movieQA)
+            {
+                if (frame == 1) run.StartScriptedFreeSki(0, true, m => new SkiInput {
+                    Tuck = 1, Turn = run.TotalFixedSteps > 380 ? -.4f : 0 });
+                if (frame == 65) run.ToggleMovie();
+                if (frame == 155)
+                {
+                    run.ToggleMovie();
+                    movieStop = run.Motor.Position;
+                    movieSettings = run.Settings;
+                    ScreenCapture.CaptureScreenshot(Path.Combine(Folder, "run-film.png"));
+                }
+                if (frame == 158)
+                {
+                    run.ExportMovie();
+                    run.CancelMovie();
+                    if (run.RenderingMovie || run.Settings != movieSettings || run.MovieSeconds < 2.99f)
+                    { Application.Quit(1); return; }
+                }
+                if (frame == 160) run.ExportMovie();
+                if (frame >= 161 && frame <= 163)
+                {
+                    bool ok = run.MovieStatus.EndsWith(".mov") && File.Exists(run.MoviePath)
+                        && run.Settings == movieSettings && run.Motor.Position == movieStop && run.FirstPerson
+                        && Mathf.Abs(run.MovieSeconds - 3f) < .01f;
+                    Debug.Log($"MOVIE {run.MovieSeconds:F2}s {run.MoviePath} {run.MovieStatus} ok={ok}");
+                    if (!ok) { Application.Quit(1); return; }
+                    if (frame == 161) { run.movieShot = 1; run.movieRate = 0; run.ExportMovie(); }
+                    else if (frame == 162) { run.fullHD = true; run.movieShot = 2; run.movieRate = 2; run.ExportMovie(); }
+                    else { Debug.Log("MOVIEQA PASSED"); Application.Quit(0); }
+                }
                 return;
             }
             if (povFilm)
