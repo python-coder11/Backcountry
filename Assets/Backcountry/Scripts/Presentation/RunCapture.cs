@@ -1341,11 +1341,12 @@ namespace Backcountry
                 // First-person deep powder slash QA (wide-open Glacier Cirque Bowl: bow wave, snow chunks, face-shot & ski snow cover!)
                 case 594:
                     run.EnterFreeSki(7);
-                    run.TeleportFreeExplore(-1400f, -220f, 14f);
+                    run.TeleportFreeExplore(-1372f, -220f, 14f);
                     run.ApplyPerspective(true);
                     if (run.Settings != null) run.Settings.hideHud = true;
                     break;
-                case 692: Check("fp-powder-slash", run.FirstPerson && run.Motor.Speed > 8f); break;
+                case 650: Check("fp-shovels", run.FirstPerson && run.Motor.Grounded && run.Motor.Surface == Surface.Powder && run.Motor.Speed > 2f); break;
+                case 692: Check("fp-powder-slash", run.FirstPerson && run.Motor.Surface == Surface.Powder && run.Motor.Speed > 8f); break;
 
                 // Pixel-aligned cinematic Color Grade preset comparison at Juniper Boulevard first-person overlook
                 case 698:
@@ -1413,6 +1414,11 @@ namespace Backcountry
                 mouse = mouse.WithButton(MouseButton.Right);
                 if (step < 553) mouse.scroll = new Vector2(0, 16);
                 if (step >= 565 && step < 584) mouse.delta = new Vector2(33, 4);
+            }
+            if (step >= 634 && step < 651)
+            {
+                mouse = mouse.WithButton(MouseButton.Right);
+                mouse.delta = new Vector2(0f, -15f);
             }
             if (step >= 600 && step < 694)
             {

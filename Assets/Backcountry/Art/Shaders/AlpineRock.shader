@@ -159,8 +159,9 @@ Shader "Backcountry/AlpineRock"
                     float macroScale = nearScale * 0.28;
                     half3 mX = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, float2(p.world.z, bedY) * macroScale + 0.31).rgb;
                     half3 mZ = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, float2(p.world.x, bedY) * macroScale + 0.17).rgb;
-                    half3 macroCol = lerp(mX, mZ, blend.z / max(0.001, blend.x + blend.z));
-                    rockCol = lerp(rockCol, rockCol * (0.58 + macroCol * 2.15), 0.44);
+                    half3 mY = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, p.world.xz * macroScale + .43).rgb;
+                    half3 macroCol = mX * blend.x + mY * blend.y + mZ * blend.z;
+                    rockCol = lerp(rockCol, rockCol * (0.58 + macroCol * 2.15), .44 * (1.0 - smoothstep(280.0, 420.0, dist)));
                 }
                 rockCol *= tint;
 
@@ -169,10 +170,13 @@ Shader "Backcountry/AlpineRock"
                 half detailCav = 0.72;
                 if (dist < 420.0)
                 {
-                    half nStr = isGranite ? lerp(1.05, 1.62, nearFade) : 1.15;
+                    half nStr = isGranite ? lerp(.86, 1.24, nearFade) : 1.15;
                     rockN = SampleTriplanarNormalHeight(TEXTURE2D_ARGS(_NormalMap, sampler_NormalMap),
                         uvX, uvY, uvZ, geoN, blend, nStr, rockH);
 
+                    half relief = 1.0 - smoothstep(280.0, 420.0, dist);
+                    rockN = normalize(lerp(geoN, rockN, relief));
+                    rockH = lerp(.5, rockH, relief);
                     if (isGranite && nearFade > 0.02 && _BackcountryShaderTier >= 0.5)
                     {
                         float dScale = nearScale * 2.65;
@@ -192,11 +196,11 @@ Shader "Backcountry/AlpineRock"
                 if (isGranite)
                 {
                     // Lift linear albedo cleanly (AlpineGraniteAlbedo already carries photographic fracture cavities!)
-                    rockCol = pow(max(rockCol, half3(0.002, 0.002, 0.002)), 0.82) * 1.48;
+                    rockCol = AlpineGraniteColor(rockCol, p.world, rockH, edgeWear);
                     half microCav = lerp(0.82, 1.12, rockH) * lerp(0.88, 1.06, detailCav);
                     rockCol *= microCav * (0.80 + 0.42 * strata);
                     // Subtle weathered pale-granite / quartz highlight along sharp chiseled ridges & brows!
-                    rockCol += half3(0.075, 0.080, 0.086) * smoothstep(0.26, 0.86, edgeWear);
+                    rockCol += half3(.032, .031, .029) * smoothstep(0.26, 0.86, edgeWear);
                     rockRough = lerp(0.94, 0.60, saturate(rockH * 0.65 + edgeWear * 0.45));
                 }
 
@@ -205,21 +209,22 @@ Shader "Backcountry/AlpineRock"
                 float snowNoise = BackcountryFbm2(p.world.xz * 0.26 + p.world.y * 0.16);
                 float fineBreak = nearFade > 0.01 ? BackcountryNoise(p.world.xz * 1.45 + p.world.y * 0.85) : 0.5;
                 half ledgeBias = p.color.g > 0.01 ? p.color.g : 0.65;
-                half upScore = rockN.y * 0.64 + geoN.y * 0.36;
-                half capSnow = smoothstep(0.52, 0.79, upScore + (snowNoise - 0.48) * 0.24 + (fineBreak - 0.5) * 0.12 + (ledgeBias - 0.58) * 0.16)
-                             * _SnowCap * saturate(instSnow);
+                half upScore = rockN.y * .28 + geoN.y * .72 + (.5 - rockH) * .14;
+                half capSnow = smoothstep(0.46, 0.72, upScore + (snowNoise - 0.48) * 0.24 + (fineBreak - 0.5) * 0.12 + (ledgeBias - 0.58) * 0.16)
+                             * _SnowCap * lerp(.68, 1.0, saturate(instSnow));
 
                 // 2. Grounded wind-drifted snow apron hugging base skirt (disabled on cliff-embedded buttresses!)
                 half collarH = p.color.b;
                 float driftWave = BackcountryFbm2(p.world.xz * 0.38 + 4.2);
-                half driftReach = 0.06 + 0.18 * driftWave + 0.12 * saturate(geoN.y);
+                half driftReach = .12 + .23 * driftWave + .08 * saturate(geoN.y) + .065 * (fineBreak - .5);
                 half baseDrift = (1.0 - smoothstep(0.01, driftReach, collarH))
-                               * smoothstep(-0.18, 0.38, geoN.y + (driftWave - 0.48) * 0.50) * baseDriftScale * saturate(instSnow);
+                               * smoothstep(-.45, .12, geoN.y + (driftWave - 0.48) * 0.50) * baseDriftScale * saturate(instSnow);
 
                 half rawSnow = saturate(max(capSnow, baseDrift));
                 half frostRim = smoothstep(0.16, 0.44, rawSnow + edgeWear * 0.16 + (fineBreak - 0.5) * 0.14)
                               * (1.0 - smoothstep(0.44, 0.68, rawSnow));
-                half snowMask = smoothstep(0.36, 0.74, rawSnow);
+                half snowMask = smoothstep(.32, .66, rawSnow);
+                rockCol *= 1.0 - .21 * frostRim;
 
                 half3 snowN = lerp(geoN, normalize(half3(geoN.x * 0.35, max(0.55, geoN.y + 0.55), geoN.z * 0.35)), baseDrift * 0.55);
                 if (nearFade > 0.01)
@@ -249,7 +254,7 @@ Shader "Backcountry/AlpineRock"
                     half hsY = SAMPLE_TEXTURE2D(_NormalMap, sampler_NormalMap, uvY + float2(L.x, L.z * axisSign.y) * stepUV).a;
                     half hsZ = SAMPLE_TEXTURE2D(_NormalMap, sampler_NormalMap, uvZ + float2(L.x * axisSign.z, L.y) * stepUV).a;
                     half hSun = hsX * blend.x + hsY * blend.y + hsZ * blend.z;
-                    half microSh = 1.0 - saturate((hSun - rockH) * 4.2) * 0.62 * (1.0 - snowMask);
+                    half microSh = 1.0 - saturate((hSun - rockH) * 4.2) * .52 * (1.0 - snowMask) * (1.0 - smoothstep(155.0, 240.0, dist));
                     shadow *= microSh;
                 }
 
@@ -278,7 +283,7 @@ Shader "Backcountry/AlpineRock"
                 half3 rawAmbient = EvaluateAlpineAmbientRich(N, L, lerp(ao, 0.92 + 0.08 * ao, snowMask)) * facetRelief;
                 // Keep shaded granite crisp cool slate-gray matching SnowTerrain cliffs seamlessly!
                 half ambLum = dot(rawAmbient, half3(0.299, 0.587, 0.114));
-                half3 rockAmbient = lerp(half3(ambLum, ambLum, ambLum) * half3(0.95, 0.99, 1.05), rawAmbient, 0.36) * 1.24;
+                half3 rockAmbient = lerp(half3(ambLum, ambLum, ambLum) * half3(0.99, 1.0, 1.04), rawAmbient, .22) * 1.12;
                 half3 ambient = lerp(rockAmbient, rawAmbient, snowMask);
                 half3 snowShadowTint = lerp(half3(1.0, 1.0, 1.0), half3(0.94, 0.99, 1.06), (1.0 - shadow) * snowMask * 0.50);
 

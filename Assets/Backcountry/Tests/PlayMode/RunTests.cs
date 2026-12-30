@@ -48,6 +48,33 @@ namespace Backcountry.Tests
         }
 
         [UnityTest]
+        public IEnumerator WalkingLeavesSeparateGroundedPrintsAcrossCameraCuts()
+        {
+            run.EnterFreeSki(0);
+            Press(GamepadButton.LeftStick);
+            yield return null;
+            InputSystem.QueueStateEvent(pad, new GamepadState { rightTrigger = 1 });
+            yield return new WaitForSeconds(.85f);
+            run.ApplyPerspective(false);
+            yield return new WaitForSeconds(.55f);
+            Assert.AreEqual(TraversalMode.OnFoot, run.Motor.Mode);
+            var tracks = run.transform.Find("Tracks").GetComponent<MeshFilter>().sharedMesh;
+            var points = tracks.vertices;
+            var colors = tracks.colors32;
+            int prints = 0;
+            for (int i = 0; i < points.Length; i += 4)
+            {
+                if (colors[i].r != 0 || colors[i].a == 0) continue;
+                Assert.That(Vector3.Distance(points[i], points[i + 2]), Is.InRange(.38f, .55f));
+                Assert.AreEqual(run.MainSnow.Height(points[i].x, points[i].z), points[i].y, .01f);
+                prints++;
+            }
+            Assert.That(prints, Is.InRange(3, 9));
+            run.Restart();
+            Assert.IsTrue(System.Array.TrueForAll(tracks.vertices, v => v == Vector3.zero));
+        }
+
+        [UnityTest]
         public IEnumerator AnalogRideJumpPauseAndRetry()
         {
             InputSystem.QueueStateEvent(pad,new GamepadState { rightTrigger = .62f, leftStick = new Vector2(-.55f,0) });
@@ -57,6 +84,21 @@ namespace Backcountry.Tests
             Assert.That(run.Controls.Tuck, Is.EqualTo(.62f).Within(.01f));
             yield return new WaitForSeconds(.3f);
             Assert.Greater(run.Motor.Speed, 0);
+            var tracks = run.transform.Find("Tracks").GetComponent<MeshFilter>().sharedMesh;
+            var marks = tracks.vertices;
+            var colors = tracks.colors32;
+            foreach (string side in new[] { "L", "R" })
+            {
+                Vector3 ski = run.transform.Find("Skier/Ski_" + side).position;
+                float nearest = float.PositiveInfinity;
+                for (int i = 2; i < marks.Length; i += 4)
+                {
+                    if (colors[i].r != 255 || marks[i] == marks[i + 1]) continue;
+                    Vector3 center = (marks[i] + marks[i + 1]) * .5f;
+                    nearest = Mathf.Min(nearest, Vector3.Distance(ski, center));
+                }
+                Assert.Less(nearest, .23f, "Each ski must leave its own track within one sample of the binding");
+            }
             Press(GamepadButton.South);
             yield return null;
             InputSystem.QueueStateEvent(pad,new GamepadState { leftTrigger = .35f });
@@ -141,6 +183,12 @@ namespace Backcountry.Tests
                 "Assets/Backcountry/Editor/FirstPersonLensVariants.asset");
             Assert.IsTrue(variants.TryGet<UnityEngine.Rendering.Universal.LensDistortion>(out var lens) && lens.IsActive());
 #endif
+            Assert.IsTrue(volume.sharedProfile.TryGet<UnityEngine.Rendering.Universal.ColorAdjustments>(out var grade));
+            var clear = grade.colorFilter.value;
+            run.Settings.goggleTint = true;
+            run.Settings.colorGrade = (int)ColorGradePreset.GlacierCold;
+            run.Settings.ApplyColorGrade(volume);
+            float exposure = grade.postExposure.value;
             run.Settings.SelectLens(2);
             run.ApplyPerspective(true);
             Press(GamepadButton.Select);
@@ -152,9 +200,12 @@ namespace Backcountry.Tests
             Assert.AreEqual(114f, run.chase.fieldOfView, .01f);
             Assert.Greater(curve.intensity.value, .5f);
             Assert.Greater(curve.scale.value, 1f);
+            Assert.Less(grade.colorFilter.value.b, clear.b);
             run.ApplyPerspective(false);
             yield return null;
             Assert.Zero(curve.intensity.value);
+            Assert.AreEqual(clear, grade.colorFilter.value);
+            Assert.AreEqual(exposure, grade.postExposure.value);
             Assert.AreEqual(1f, curve.scale.value);
             Assert.Less(run.chase.fieldOfView, 75f);
         }

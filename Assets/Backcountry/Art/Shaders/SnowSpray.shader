@@ -55,13 +55,16 @@ Shader "Backcountry/SnowSpray"
                 half4 tex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, p.uv);
                 float dist = distance(p.world, _WorldSpaceCameraPos);
                 half nearCamFade = smoothstep(0.28, 0.78, dist);
-                half alpha = tex.a * p.color.a * nearCamFade;
+                // Feather each atlas cell before mip bleed can expose a rectangular billboard.
+                float2 tile = frac(p.uv * 4.0);
+                half rim = 1.0 - smoothstep(.32, .495, length(tile - .5));
+                half alpha = tex.a * p.color.a * nearCamFade * rim;
                 if (alpha < 0.006) discard;
 
                 // Upright per-tile vertical gradient (0=shaded base, 1=sunlit crest) calibrated for AgX:
                 // gives thrown snow a crisp glacial-blue shaded underside and blazing sunlit white crest
                 // so snow spray reads cleanly in 3D over both sunlit snow slopes and shaded forests (zero gray smoke!).
-                half cellV = frac(p.uv.y * 4.0);
+                half cellV = tile.y;
                 half crest = smoothstep(0.12, 0.88, cellV);
 
                 float3 viewDir = normalize(p.world - _WorldSpaceCameraPos);

@@ -125,7 +125,7 @@ namespace Backcountry
         // Clock-synchronized pose snapshots (eliminates fixed-step quantization beat between root, rig & camera!)
         SkierPoseState prevPose, currPose;
         float jumpWindow, sessionSaveTimer;
-        bool snap;
+        bool snap, cameraCut;
         bool isLoadOrWarmupFrame;
 
         // Per-frame high-resolution Stopwatch accumulators (zero allocations!)
@@ -203,7 +203,13 @@ namespace Backcountry
 
         void SetLens(float curvature, bool amber)
         {
-            if (lens) lens.colorFilter.value = amber ? clearLens * new Color(1f, .965f, .885f) : clearLens;
+            if (lens)
+            {
+                Color target = amber ? clearLens * new Color(1f, .965f, .885f) : clearLens;
+                lens.colorFilter.Override(amber && !snap && !cameraCut
+                    ? Color.Lerp(lens.colorFilter.value, target, ChaseCamera.LensBlend(Time.unscaledDeltaTime))
+                    : target);
+            }
             if (!distortion || appliedCurvature == curvature) return;
             appliedCurvature = curvature;
             float strength = .63f * curvature;
@@ -243,7 +249,7 @@ namespace Backcountry
         {
             FirstPerson = firstPerson;
             skier?.SetFirstPerson(firstPerson);
-            snap = true;
+            cameraCut = true;
         }
 
         public void OpenMainMenu()
@@ -713,13 +719,15 @@ namespace Backcountry
             bool throughGoggles = FirstPerson && State != Phase.Menu && !EnvCameraOverride;
             float curvature = throughGoggles ? Settings.lensCurvature : 0f;
             // Blend zoom and distortion together so a lens switch never kicks the view in opposite directions.
-            if (throughGoggles && !snap && appliedCurvature >= 0f && Mathf.Abs(appliedCurvature - curvature) > .001f)
+            if (throughGoggles && !cameraCut && !snap && appliedCurvature >= 0f && Mathf.Abs(appliedCurvature - curvature) > .001f)
                 curvature = Mathf.Lerp(appliedCurvature, curvature, ChaseCamera.LensBlend(Time.deltaTime));
             SetLens(curvature, throughGoggles && Settings.goggleTint);
             if (State == Phase.Menu)
             {
                 sound.Drive(default, false, .35f, null, null, 0f, 0f);
                 view.FollowMenu(mountain.Snow, Time.unscaledTime);
+                if (sceneVolume && sceneVolume.sharedProfile && sceneVolume.sharedProfile.TryGet<Vignette>(out var vig))
+                    vig.intensity.value = Settings.ColorGradeVignetteBase;
                 poseCamMs = (Stopwatch.GetTimestamp() - t0) * TicksToMs;
                 mountain?.UpdateStreaming(chase.transform.position, Vector3.zero, shadowDist, lodBias, terrainBudget, cellBudget);
                 t0 = Stopwatch.GetTimestamp();
@@ -752,19 +760,19 @@ namespace Backcountry
                 }
                 else
                 {
-                    view.Follow(in interp, mountain.Snow, skier, FirstPerson, Time.deltaTime, snap,
+                    view.Follow(in interp, mountain.Snow, skier, FirstPerson, Time.deltaTime, snap || cameraCut,
                         delta, drag || stick != Vector2.zero, MenuOpen ? 0f : actions["Zoom"].ReadValue<float>(),
                         Settings, sceneVolume, spray.PowderPlumeIntensity);
                 }
                 if (State == Phase.Skiing)
                 {
-                    spray.Update(in interp, skier.Contacts, landing, Settings.particleDensity, Time.deltaTime, FirstPerson, chase);
+                    spray.Update(in interp, skier.Contacts, landing, Settings.particleDensity, Time.deltaTime, skier.BootStrike);
                     if (skier.PoleStrike != 0f)
                         spray.PolePuff(skier.LastPoleTipPos, interp.Velocity, skier.LastPoleSoft);
-                    tracks.Trace(in interp, skier.Contacts, mountain.Snow);
+                    tracks.Trace(in interp, skier.Contacts, mountain.Snow, skier.BootStrike);
                 }
-                sound.Drive(in interp, State == Phase.Skiing, canopy, skier.Contacts, chase.transform, landing, skier.PoleStrike, spray.PowderPlumeIntensity);
-                if (FirstPerson && (State == Phase.Skiing || State == Phase.Ready))
+                sound.Drive(in interp, State == Phase.Skiing, canopy, skier.Contacts, chase.transform, landing, skier.PoleStrike, spray.PowderPlumeIntensity, skier.BootStrike >= 0);
+                if (throughGoggles && (State == Phase.Skiing || State == Phase.Ready))
                     spray.Breath(chase, interp.Speed, Time.deltaTime);
                 landing = 0f;
                 poseCamMs = (Stopwatch.GetTimestamp() - t0) * TicksToMs;
@@ -773,7 +781,7 @@ namespace Backcountry
                 atmosphere?.Update(chase, interp.Speed, atmosEff);
                 mountain?.RenderForest(chase, lodBias, shadowDist, lod1Shadows);
                 forestRenderMs = (Stopwatch.GetTimestamp() - t0) * TicksToMs;
-                snap = false;
+                snap = cameraCut = false;
             }
 
             // Record exact subsystem timings and update PerformanceMonitor + Adaptive controller!

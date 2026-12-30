@@ -297,8 +297,14 @@ namespace Backcountry
                     float bowlBoost = (flags >= 128 && flags < 192) ? 1.35f : 1.0f;
                     float n1 = TerrainBlueprint.Perlin2D(x * 0.024f + 41.3f, z * 0.019f + 17.8f) - 0.5f;
                     float n2 = TerrainBlueprint.Perlin2D(x * 0.053f - 19.1f, z * 0.047f + 83.2f) - 0.5f;
-                    // Smooth rolling drifts & subtle natural wind lips (~0.55..0.95 m amplitude over 20-45 m)
-                    delta += offMask * bowlBoost * (1.25f * n1 + 0.48f * n2);
+                    // Wind-scoured troughs and shorter cross-slope pillows on the shared 2 m grid.
+                    float wind = TerrainBlueprint.Perlin2D(.038f * x - .023f * z, .055f * x + .092f * z + n1);
+                    float lip = Smooth(.47f, .81f, wind);
+                    float bank = Smooth(.04f, .26f, gW) * (1f - Smooth(.26f, .65f, gW));
+                    float fade = Smooth(0f, 18f, Mathf.Max(Mathf.Abs(x) - 185f, Mathf.Max(-65f - z, z - 1370f)));
+                    delta += fade * (1f - Smooth(0f, .05f, mogulW)) * (
+                        offMask * bowlBoost * (1.55f * n1 + .74f * n2 + .46f * (lip - .26f))
+                        + bank * (.21f + .33f * lip) * (1f - Smooth(.18f, .45f, rW)));
                 }
             }
 

@@ -124,9 +124,9 @@ Shader "Backcountry/SnowTerrain"
                 float4 smZ = SAMPLE_TEXTURE2D(_RockNormal, sampler_RockNormal, uvMZ);
                 half macroH = (half)(smX.a * blend.x + smY.a * blend.y + smZ.a * blend.z);
 
-                half3 tmX = UnpackTSNormal(smX, 1.72);
-                half3 tmY = UnpackTSNormal(smY, 1.72);
-                half3 tmZ = UnpackTSNormal(smZ, 1.72);
+                half3 tmX = UnpackTSNormal(smX, 1.26);
+                half3 tmY = UnpackTSNormal(smY, 1.26);
+                half3 tmZ = UnpackTSNormal(smZ, 1.26);
                 half3 wnMX = half3(worldN.x, tmX.y + worldN.y, tmX.x * axisSign.x + worldN.z);
                 half3 wnMY = half3(tmY.x + worldN.x, worldN.y, tmY.y * axisSign.y + worldN.z);
                 half3 wnMZ = half3(tmZ.x * axisSign.z + worldN.x, tmZ.y + worldN.y, worldN.z);
@@ -218,11 +218,10 @@ Shader "Backcountry/SnowTerrain"
 
                 // Natural lifted cool Teton slate-gray matching AlpineRock.shader seamlessly (zero tone seam with 3D buttresses!)
                 rockCol = lerp(macroCol, midCol * (0.72 + macroCol * 1.65), 0.52 * midFade);
-                rockCol = pow(max(rockCol, half3(0.002, 0.002, 0.002)), 0.84) * 1.24;
+                rockCol = AlpineGraniteColor(rockCol, worldPos, rockH, 0.0);
                 half cavity = lerp(0.74, 1.12, rockH) * lerp(0.86, 1.06, closeCav);
                 rockCol *= cavity * (0.78 + 0.44 * strata);
                 half quartz = smoothstep(0.58, 0.88, rockH * 0.65 + strata * 0.45);
-                rockCol += half3(0.044, 0.048, 0.056) * quartz;
                 rockRough = lerp(0.94, 0.62, quartz);
 
                 // Relative upward fracture tilt catches crisp windblown snow strips & diagonal couloir veins across walls!
@@ -463,7 +462,7 @@ Shader "Backcountry/SnowTerrain"
                     effectiveRock = saturate(rockSolid + frostDust * 0.45);
 
                     // Crisp snow veins nestled in rock crevices & ledges break up steep granite walls organically
-                    half creviceSnow = ledgeSnowMask * smoothstep(0.36, 0.74, joints);
+                    half creviceSnow = ledgeSnowMask * smoothstep(.34, .71, joints) * smoothstep(.06, .62, cliffBaseN.y);
                     half3 dustedRock = lerp(rockCol, snowAlbedo * 0.94, saturate(frostDust * 0.55 + creviceSnow * 0.78));
                     albedo = lerp(snowAlbedo, dustedRock, effectiveRock);
                     N = normalize(lerp(snowN, rockN, saturate(rockSolid * (1.0 - creviceSnow * 0.55) + frostDust * 0.42)));
@@ -522,7 +521,7 @@ Shader "Backcountry/SnowTerrain"
                 half ambientRelief = lerp(lerp(1.0, shadowSlopeRelief, 1.0 - shadow), cliffFacetRelief, effectiveRock);
                 half3 rawAmbient = EvaluateAlpineAmbientRich(N, L, skyVis) * ambientRelief;
                 half ambLum = dot(rawAmbient, half3(0.299, 0.587, 0.114));
-                half3 rockAmbient = lerp(half3(ambLum, ambLum, ambLum) * half3(0.95, 0.99, 1.05), rawAmbient, 0.36);
+                half3 rockAmbient = lerp(half3(ambLum, ambLum, ambLum) * half3(0.99, 1.0, 1.04), rawAmbient, .22) * 1.12;
                 half3 ambient = lerp(rawAmbient, rockAmbient, effectiveRock);
                 half3 snowShadowTint = lerp(half3(1.0, 1.0, 1.0), half3(0.92, 0.98, 1.08), (1.0 - shadow) * snowPresence * 0.60);
 

@@ -149,10 +149,12 @@ namespace Backcountry
         }
 
         public void Update(in SkierPoseState pose, SkiContact[] contacts, float impact, float density, float dt,
-            bool firstPerson = false, Camera cam = null)
+            int bootStrike)
         {
             float clampedDt = Mathf.Min(dt, 0.05f);
-            if (!pose.Grounded || pose.Mode != TraversalMode.AlpineSkiing)
+            if (bootStrike >= 0 && density > 0f && contacts[bootStrike].Surface != Surface.Rock)
+                PolePuff(contacts[bootStrike].Point, pose.Velocity * .25f, contacts[bootStrike].Surface == Surface.Powder);
+            if (!pose.Grounded || pose.Mode == TraversalMode.OnFoot)
             {
                 PowderPlumeIntensity = Mathf.Lerp(PowderPlumeIntensity, 0f, 1f - Mathf.Exp(-6f * clampedDt));
                 return;
@@ -187,10 +189,11 @@ namespace Backcountry
 
             float skid = Mathf.Clamp01(Mathf.Abs(pose.Slip) / 3.8f + pose.Brake + Mathf.Abs(pose.HockeyStop));
             float edge = Mathf.Abs(pose.Edge) * Mathf.Clamp01(pose.Load);
-            float speed = Mathf.InverseLerp(2.0f, 16f, pose.Speed);
+            bool touring = pose.Mode == TraversalMode.SkiTouring;
+            float speed = touring ? .18f * Mathf.InverseLerp(.2f, 3f, pose.Speed) : Mathf.InverseLerp(.6f, 13f, pose.Speed);
             float powder = (contacts[0].Surface == Surface.Powder ? 0.5f : 0f)
                          + (contacts[1].Surface == Surface.Powder ? 0.5f : 0f);
-            float along = pose.Switch ? -1f : 1f;
+            float along = Vector3.Dot(pose.Velocity, contacts[0].Forward) < 0f ? -1f : 1f;
 
             // Only build strong plume intensity when actively carving, braking, landing, or plowing deep powder!
             float activeTurn = Mathf.Clamp01(edge * 0.95f + skid * 1.15f);
@@ -202,8 +205,8 @@ namespace Backcountry
             // 1. CRISP DIRECTIONAL SKI-EDGE SNOW SPRAY (originates physically off front shovels & cutting edges!)
             // Quiet when straight-lining on groomers; crisp arcing snow spray fan when carving, braking, or plowing powder.
             float grainRate = speed * (
-                powder * (95f + 165f * edge + 195f * skid) +
-                (1f - powder) * (6f + 120f * edge + 170f * skid));
+                powder * (158f + 165f * edge + 195f * skid) +
+                (1f - powder) * (28f + 120f * edge + 170f * skid));
             grainRemainder += density * (clampedDt * Mathf.Min(290f, grainRate));
             int grainCount = Mathf.Min(34, (int)grainRemainder);
             grainRemainder -= grainCount;
@@ -221,10 +224,10 @@ namespace Backcountry
                 float lateralDir = Mathf.Lerp(side, carveDir, Mathf.Clamp01(activeTurn * 0.92f));
 
                 // Launch from front shovel & cutting edge so spray arcs visibly beside the ski tips in 1st person & 3rd person!
-                float zAlong = soft ? Random.Range(0.55f, 1.12f) : Random.Range(0.22f, 0.95f);
+                float zAlong = soft ? Random.Range(0.62f, .94f) : Random.Range(0.48f, .90f);
                 float outward = lateralDir * Random.Range(1.75f, soft ? 4.45f : 3.55f)
                               - Mathf.Clamp(pose.Slip, -3.5f, 3.5f) * 0.32f;
-                float lift = (soft ? 1.95f : 0.75f) + 1.85f * edge + 2.05f * skid;
+                float lift = (soft ? .55f + 1.95f * speed : .32f + .45f * speed) + 1.85f * edge + 2.05f * skid;
                 float velInherit = soft ? Random.Range(0.95f, 1.08f) : Random.Range(0.84f, 0.98f);
 
                 sprayGrains.Emit(new ParticleSystem.EmitParams {
@@ -236,14 +239,14 @@ namespace Backcountry
                              + ski.Right * outward
                              + ski.Up * (lift * Random.Range(0.78f, 1.35f)),
                     startLifetime = Random.Range(0.32f, soft ? 0.62f : 0.46f),
-                    startSize = Random.Range(0.22f, soft ? 0.44f : 0.34f) * (ice ? 0.68f : 1f),
+                    startSize = Random.Range(0.095f, soft ? 0.32f : 0.19f) * (ice ? 0.68f : 1f),
                     startColor = new Color(0.985f, 0.992f, 1f, soft ? 0.96f : (ice ? 0.80f : 0.90f))
                 }, 1);
             }
 
             // 2. COHESIVE DRY-SNOW POWDER PLUME VEIL (arches cleanly off ski shovels & peels back with air drag!)
             float mistRate = speed * (
-                powder * (55f + 105f * edge + 125f * skid) +
+                powder * (94f + 105f * edge + 125f * skid) +
                 (1f - powder) * (2f + 65f * edge + 105f * skid));
             mistRemainder += density * (clampedDt * Mathf.Min(190f, mistRate));
             int mistCount = Mathf.Min(24, (int)mistRemainder);
@@ -261,10 +264,10 @@ namespace Backcountry
                 float lateralDir = Mathf.Lerp(side, carveDir, Mathf.Clamp01(activeTurn * 0.90f));
 
                 // Launch beside front shovels with gentle forward carry so the curling crest reads clearly beside the skis!
-                float zAlong = soft ? Random.Range(0.48f, 1.08f) : Random.Range(0.05f, 0.82f);
+                float zAlong = soft ? Random.Range(0.62f, .94f) : Random.Range(0.38f, .86f);
                 float outward = lateralDir * Random.Range(1.45f, soft ? 3.85f : 2.95f)
                               - Mathf.Clamp(pose.Slip, -3.5f, 3.5f) * 0.38f;
-                float lift = (soft ? 1.35f : 0.55f) + 1.45f * edge + 1.65f * skid;
+                float lift = (soft ? .38f + 1.32f * speed : .22f + .33f * speed) + 1.45f * edge + 1.65f * skid;
                 float velInherit = soft ? Random.Range(0.94f, 1.06f) : Random.Range(0.78f, 0.92f);
 
                 powderMist.Emit(new ParticleSystem.EmitParams {
@@ -276,7 +279,7 @@ namespace Backcountry
                              + ski.Right * outward
                              + ski.Up * (lift * Random.Range(0.78f, 1.28f)),
                     startLifetime = Random.Range(0.44f, soft ? 0.82f : 0.58f),
-                    startSize = Random.Range(0.30f, soft ? 0.56f : 0.40f) * (ice ? 0.58f : 1f),
+                    startSize = Random.Range(0.19f, soft ? 0.48f : 0.30f) * (ice ? 0.58f : 1f),
                     rotation = Random.Range(-28f, 28f), // Keep sunlit top upright & zero pinwheel spinning!
                     startColor = new Color(0.985f, 0.992f, 1f, soft ? 0.72f : 0.50f)
                 }, 1);

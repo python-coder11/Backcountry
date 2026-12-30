@@ -210,7 +210,7 @@ namespace Backcountry
             Edge = 0f;
             PolePush = Mathf.Clamp01(forwardCmd);
             if (Velocity.magnitude > 0.15f)
-                StridePhase += Velocity.magnitude * dt * (onFoot ? 2.6f : 1.9f);
+                StridePhase += Velocity.magnitude * dt * (onFoot ? 4.2f : 1.9f);
 
             if (input.Jump && Grounded)
             {

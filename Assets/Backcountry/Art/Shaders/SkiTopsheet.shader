@@ -61,6 +61,9 @@ Shader "Backcountry/SkiTopsheet"
                 half fine = lerp(BackcountryNoise(uv * 3.85), 0.5, saturate(length(fwidth(uv)) * 1.8));
                 half snowField = coarse * 0.62 + fine * 0.38 + buildup + cover * 0.22;
                 half powder = smoothstep(0.92, 1.18, snowField);
+                // Deep snow feathers over the deck where the shovel emerges.
+                half packed = smoothstep(.42, .72, cover) * (1.0 - smoothstep(.66, .86, p.uv.y));
+                powder = max(powder, packed * smoothstep(.12, .54, coarse + fine * .22));
                 powder *= saturate((11.0 - dist) * 0.25);
 
                 // Tactile bright powder pillow tint & subtle crystal normal relief on snow-covered tips
@@ -73,9 +76,9 @@ Shader "Backcountry/SkiTopsheet"
                 half ndotl = saturate(dot(N, L));
                 half diff = saturate((dot(N, L) + 0.08) / 1.08) * lerp(0.16, 1.0, shadow);
                 // Realistic semi-gloss polyurethane topsheet (crisp sky reflection without toy plastic shine)
-                half spec = GGXSpecular(N, V, L, 0.26, 0.045) * ndotl * shadow * 1.15;
+                half spec = GGXSpecular(N, V, L, lerp(.26, .74, powder), 0.045) * ndotl * shadow * 1.15;
                 half3 R = reflect(-V, N);
-                half3 envRefl = EvaluateAlpineSky(R, L) * pow(1.0 - saturate(dot(N, V)), 3.5) * 0.28;
+                half3 envRefl = EvaluateAlpineSky(R, L) * pow(1.0 - saturate(dot(N, V)), 3.5) * 0.28 * (1.0 - powder);
 
                 half3 sunColor = AlpineSun;
                 half3 ambient = EvaluateAlpineAmbientRich(N, L, 0.95);

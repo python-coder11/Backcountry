@@ -29,7 +29,6 @@ namespace Backcountry
         // Main-thread event edge detectors
         volatile float targetPan;
         float pan;
-        int lastStrideHalf = -1;
         volatile float clickPan;
 
         void Awake()
@@ -60,7 +59,7 @@ namespace Backcountry
         }
 
         internal void Drive(in SkierPoseState m, bool active, float canopyDensity, SkiContact[] skis, Transform listener,
-            float landing, float poleStrike, float powderPlume = 0f)
+            float landing, float poleStrike, float powderPlume = 0f, bool bootStrike = false)
         {
             // Quiet living high-altitude mountain air even on the Main Menu or standing still!
             targetForest = Mathf.Clamp01(canopyDensity);
@@ -74,7 +73,6 @@ namespace Backcountry
                 targetShell = 0f;
                 targetTourSwish = 0f;
                 targetPan = 0f;
-                lastStrideHalf = -1;
                 return;
             }
 
@@ -97,12 +95,7 @@ namespace Backcountry
                 pendingSoftLanding = surface == Surface.Powder;
             }
 
-            int strideHalf = Mathf.FloorToInt(m.StridePhase / Mathf.PI);
-            if (onFoot && m.Grounded && m.Speed > .45f && strideHalf != lastStrideHalf)
-            {
-                lastStrideHalf = strideHalf;
-                pendingFootstep = Mathf.Clamp01(.45f + m.Speed * .18f);
-            }
+            if (bootStrike) pendingFootstep = Mathf.Clamp01(.45f + m.Speed * .18f);
             if (poleStrike != 0f)
             {
                 clickPan = poleStrike * .42f * Vector3.Dot(listener.right, skis[0].Right);

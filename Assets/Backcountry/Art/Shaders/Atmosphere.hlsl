@@ -79,6 +79,19 @@ float BackcountryFbm2(float2 p)
     return n0 * 0.667 + n1 * 0.333;
 }
 
+// Continuous mineral bands across the terrain and embedded granite meshes.
+half3 AlpineGraniteColor(half3 albedo, float3 world, half height, half wear)
+{
+    float bed = world.y + world.x * .14 - world.z * .09;
+    float vein = BackcountryFbm2(float2((world.x - world.z * .48) * .17, bed * .64));
+    half oxide = smoothstep(.49, .84, vein) * (1.0 - wear);
+    half quartz = smoothstep(.64, .88, height * .62 + vein * .38 + wear * .19);
+    half3 base = pow(max(albedo, .002), .84) * 1.34;
+    base = lerp(base, dot(base, half3(.30, .59, .11)).xxx, .26);
+    base *= lerp(half3(.98, 1.0, 1.01), half3(1.24, 1.04, .86), oxide);
+    return base + half3(.065, .062, .057) * quartz;
+}
+
 float BackcountryFbm(float2 p)
 {
     float sum = 0.0;

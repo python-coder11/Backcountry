@@ -839,6 +839,7 @@ namespace Backcountry
                 var scaleVec = new Vector3(sc * RRange(0.84f, 1.24f), sc * RRange(0.84f, 1.20f), sc * RRange(0.84f, 1.24f));
                 var mat = Matrix4x4.TRS(pos, rot, scaleVec);
                 var param = new Vector4(RRange(0.84f, 1.12f), RRange(0.85f, 1.10f), RRange(0.88f, 1.14f), RRange(0.60f, 1.08f));
+                if (alignToSlope) param.w = -param.w;
                 float boundPad = (rockType == 8 ? 11.5f : rockType == 7 ? 7.5f : 4.5f) * sc;
                 bucket.AddItem(mat, pos, param, rockType, boundPad * 0.65f);
                 bucket.bounds.Encapsulate(pos + Vector3.up * (boundPad * 0.7f));
@@ -982,6 +983,29 @@ namespace Backcountry
                     var mat = Matrix4x4.TRS(pos, rot, Vector3.one * sc);
                     bucket.AddItem(mat, pos, Vector4.one, 11, 3.2f * sc);
                     RegisterFallenLogCollider(bucket.cellObstacles, mat, sc);
+                }
+            }
+
+            // Scatter low flexible brush and broken branches without changing obstacle seeds.
+            if (hasShrubs && hasFallenLogs)
+            {
+                for (int i = 0; i < 48; i++)
+                {
+                    float x = x0 + RRange(2f, CellSize - 2f), z = z0 + RRange(2f, CellSize - 2f);
+                    var zone = snow.ZoneDataAt(x, z);
+                    if (zone.forestDensity < .12f || zone.rockWeight > .4f || zone.trailId != 0 ||
+                        zone.isVillagePlaza || zone.isTerrainPark || zone.groomedWeight > .1f || IsInClearZone(x, z)) continue;
+                    int count = rockRng.Next(2, 5);
+                    for (int j = 0; j < count; j++)
+                    {
+                        float bx = x + RRange(-1.6f, 1.6f), bz = z + RRange(-1.6f, 1.6f);
+                        bool stick = j > 0 && rockRng.NextDouble() < .62;
+                        float size = RRange(.32f, .79f);
+                        var scale = stick ? new Vector3(.085f, .085f, size * .38f) : new Vector3(size, size * .72f, size);
+                        var pos = new Vector3(bx, snow.Height(bx, bz) - (stick ? .012f : .042f), bz);
+                        var rot = Quaternion.FromToRotation(Vector3.up, snow.Normal(bx, bz)) * Quaternion.Euler(0f, RRange(0f, 360f), 0f);
+                        bucket.AddItem(Matrix4x4.TRS(pos, rot, scale), pos, Vector4.one, (byte)(stick ? 11 : 10), 1.2f);
+                    }
                 }
             }
 
