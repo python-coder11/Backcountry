@@ -412,8 +412,19 @@ namespace Backcountry.Tests
             Assert.That(skier.Velocity.z, Is.InRange(launch.z * 0.85f, launch.z + 0.001f),
                 "Airborne trajectory must respect real aerodynamic drag without gaining free forward speed");
             Assert.Greater(skier.Grab, .9f);
-            Ride(100);
+            for (int i = 0; i < 100 && !skier.Grounded; i++) Ride(1);
             Assert.IsTrue(skier.Grounded && skier.Switch && !skier.Crash);
+            Assert.Zero(skier.LandingDrop);
+            Ride(1);
+            float first = skier.LandingDrop;
+            Assert.That(first, Is.InRange(.005f, .045f));
+            Ride(13);
+            float peak = skier.LandingDrop;
+            Assert.That(peak, Is.InRange(.12f, .24f));
+            Ride(18);
+            Assert.That(skier.LandingDrop, Is.InRange(first, peak));
+            Ride(65);
+            Assert.Less(skier.LandingDrop, .01f);
             Assert.AreEqual(180, skier.Spin, 3);
         }
 

@@ -87,10 +87,15 @@ namespace Backcountry
             // Let the head catch up through touchdown without snapping 180 degrees in a few frames.
             float spot = Mathf.SmoothStep(0f, 1f, pose.LandingReach);
             float targetHeading = pose.Grinding ? travelYaw :
-                inFlight && steady ? Mathf.LerpAngle(yaw, pose.Heading, spot) : pose.Heading;
-            float nextYaw = Mathf.LerpAngle(yaw, targetHeading, firstPerson ? fastSmooth : smooth);
+                inFlight && !firstPerson ? Mathf.LerpAngle(yaw, pose.Heading, spot) : pose.Heading;
+            // Goggle view follows the shoulders throughout a spin. Ease the lag out on touchdown.
+            float responseYaw = firstPerson ? fastSmooth : smooth;
+            if (firstPerson && steady) responseYaw = Mathf.Lerp(fastSmooth, smooth, trickBlend);
+            float nextYaw = Mathf.LerpAngle(yaw, targetHeading, responseYaw);
+            float turnLimit = firstPerson ? Mathf.Lerp(310f, 420f,
+                Mathf.InverseLerp(65f, 95f, Mathf.Abs(Mathf.DeltaAngle(yaw, targetHeading)))) : 280f;
             yaw = steady && !reset && (inFlight || trickBlend > .00001f)
-                ? Mathf.MoveTowardsAngle(yaw, nextYaw, 280f * clampedDt) : nextYaw;
+                ? Mathf.MoveTowardsAngle(yaw, nextYaw, turnLimit * clampedDt) : nextYaw;
             trickBlend = Mathf.Lerp(trickBlend, inFlight ? 1f : 0f, fastSmooth);
 
             Vector3 forward = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
@@ -136,16 +141,11 @@ namespace Backcountry
             if (firstPerson)
             {
                 // Keep downhill translation exact. Dampen only movement relative to the boots.
-                Vector3 offset = skier.FirstPersonEyePos - p;
-                float inverted = Mathf.InverseLerp(0.55f, -0.15f, (pose.Rotation * Vector3.up).y);
-                // When the shoulders rotate under a level gaze, keep the lens ahead of the jacket.
-                float separation = Mathf.Abs(Mathf.DeltaAngle(yaw, pose.Heading));
-                float clearance = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(15f, 85f, separation));
-                float stabilize = Mathf.Max(inverted, clearance);
-                if (steady) stabilize = Mathf.Max(stabilize, trickBlend * .72f);
-                offset = Vector3.Lerp(offset, Vector3.up * 1.55f + forward * .32f, stabilize);
-                eyeOffset = Vector3.Lerp(eyeOffset, offset, reset ? 1f : 1f - Mathf.Exp(-11f * clampedDt));
-                Vector3 absorbed = Vector3.ClampMagnitude(eyeOffset - offset, .062f + .2f * trickBlend * (1f - stabilize));
+                Vector3 offset = skier.HelmetCenter - p;
+                float inverted = Mathf.InverseLerp(.55f, -.15f, (pose.Rotation * Vector3.up).y);
+                offset = Vector3.Lerp(offset, Vector3.up * 1.55f, inverted);
+                eyeOffset = Vector3.Lerp(eyeOffset, offset, reset ? 1f : 1f - Mathf.Exp(-15f * clampedDt));
+                Vector3 absorbed = Vector3.ClampMagnitude(eyeOffset - offset, .055f);
                 float accel = Mathf.Clamp(pose.Acceleration / 12f, -1f, 1f);
                 inertia = Mathf.Lerp(inertia, pose.Grounded ? accel : 0f, smooth);
 
@@ -197,7 +197,13 @@ namespace Backcountry
                 float response = -1.35f * inertia + 2.25f * landingDip + 2f * trickBlend + 0.9f * carveG;
                 float fpPitch = Mathf.Clamp(neutral + response * camMotion + microPitch + breathWave * 0.28f + pitch, -70f, 81f);
                 float fpRoll = roll + powRoll + microRoll;
-                camera.transform.SetPositionAndRotation(eyePoint, Quaternion.Euler(fpPitch, yaw + yawApexLead + orbit, fpRoll));
+                Quaternion gaze = Quaternion.Euler(fpPitch, yaw + yawApexLead + orbit, fpRoll);
+                Vector3 sight = gaze * Vector3.forward;
+                // Keep the near plane outside the helmet even when looking back across a shoulder.
+                eyePoint += Quaternion.Euler(0f, yaw + yawApexLead + orbit, 0f) * Vector3.forward * .132f;
+                float clearance = Vector3.Dot(eyePoint - skier.HelmetCenter, sight) + camera.nearClipPlane;
+                eyePoint += sight * Mathf.Max(0f, .194f - clearance);
+                camera.transform.SetPositionAndRotation(eyePoint, gaze);
                 return;
             }
 
@@ -209,7 +215,7 @@ namespace Backcountry
 
             float bearing = yaw + orbit + sweep;
             Vector3 right = Quaternion.Euler(0f, bearing, 0f) * Vector3.right;
-            Vector3 aim = p + Vector3.up * 1.10f + right * lookLead;
+            Vector3 aim = p + Vector3.up * (1.10f - .72f * pose.LandingDrop) + right * lookLead;
             float elevation = 16.5f + (tilt - 18f) * 0.48f + pitch;
             Vector3 eye = aim - Quaternion.Euler(elevation, bearing, 0f) * Vector3.forward * smoothDynDist;
             float minEyeY = field.Height(eye.x, eye.z) + 1.05f;

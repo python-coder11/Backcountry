@@ -97,6 +97,8 @@ namespace Backcountry
         public float Tuck { get; private set; }
         public float Impact { get; private set; }
         public float Compression { get; private set; }
+        public float LandingDrop { get; private set; }
+        float landingSpeed;
         public float Acceleration { get; private set; }
         public bool Grounded { get; private set; }
         public bool Grinding { get; private set; }
@@ -191,6 +193,7 @@ namespace Backcountry
             Crash = false;
             LastHitSpeed = 0;
             Velocity = Vector3.zero;
+            landingSpeed = LandingDrop = 0f;
             Edge = Brake = Tuck = Impact = Compression = Acceleration = PolePush = 0;
         }
 
@@ -739,6 +742,8 @@ namespace Backcountry
                 + Grab * 1.5f + rockHarshness;
             Crash = Impact > (landSurface == Surface.Rock ? 10.5f : 14.5f) || pitchError > 75 || imbalance > 12;
             Compression = Mathf.Clamp01((Impact + imbalance) / 8);
+            // Boots stop at contact, but the torso carries its downward speed into the knees.
+            landingSpeed = Mathf.Min(Impact, 5.4f);
             // Landing compression absorbs vertical drop energy and scrubs a realistic fraction of glide speed
             float impactScrub = Mathf.Max(0f, Impact - 1.0f) * (landSurface == Surface.Powder ? 0.022f : 0.015f);
             Velocity = Crash ? Vector3.zero : flat * Mathf.Exp(-(.065f * imbalance + impactScrub));
@@ -762,6 +767,16 @@ namespace Backcountry
             bool wasGrounded = Grounded;
             float speed = Speed;
             Impact = 0;
+            // Exact critically damped spring. Peak flex comes about 120 ms after contact.
+            if (LandingDrop > 0f || landingSpeed > 0f)
+            {
+                const float rate = 8.5f;
+                float decay = Mathf.Exp(-rate * dt);
+                float step = (landingSpeed + rate * LandingDrop) * dt;
+                LandingDrop = (LandingDrop + step) * decay;
+                landingSpeed = (landingSpeed - rate * step) * decay;
+                if (LandingDrop < .0001f && landingSpeed <= 0f) LandingDrop = landingSpeed = 0f;
+            }
             LastObstacleContact = default;
             Compression = Mathf.MoveTowards(Compression, 0, dt / tuning.recoverySeconds);
             Stumble = Mathf.MoveTowards(Stumble, 0f, dt * 2.2f);
@@ -1034,8 +1049,8 @@ namespace Backcountry
             {
                 // Smoothly level the airborne reference frame toward the upcoming landing slope
                 // while applying crisp 3D Flip + off-axis Cork Roll!
-                Vector3 desiredAirUp = Vector3.Slerp(up, Vector3.up, 0.35f).normalized;
-                airUp = Vector3.Slerp(airUp, desiredAirUp, 1f - Mathf.Exp(-3.2f * dt));
+                Vector3 desiredAirUp = Vector3.Slerp(up, Vector3.up, .35f * (1f - LandingReach));
+                airUp = Vector3.Slerp(airUp, desiredAirUp, 1f - Mathf.Exp(-(3.2f + 10f * LandingReach) * dt));
                 Rotation = Orientation(airUp) * Quaternion.Euler(Flip, 0, Roll);
             }
             else

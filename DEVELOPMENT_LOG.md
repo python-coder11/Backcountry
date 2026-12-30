@@ -727,3 +727,10 @@ Following human playtesting focused on core skiing feel (reporting getting rando
 - Added rotational acceleration and coast, hip-centered flips, clearance-based knee tuck, a held grip that follows the ski, and leg extension timed from the predicted snow contact. Stabilized cameras limit the turn through a switch touchdown. Rails require an aligned approach and preserve entry speed.
 - Updated the controls guide, in-game prompts and capture inputs. Added motor and virtual gamepad regressions, plus a recorded 180 with an Indy grab that checks the landing, camera motion and three movie exports.
 - Verified on Apple Silicon with Unity 6000.7.1f1. Passed 56 Edit Mode and 14 Play Mode tests, signed Mac player verification, smoke, movie, park, mechanics, world and scenic checks. Reviewed chase and first-person footage of the 180. Adjusted the stabilized eye position to keep the jacket clear of the downhill view.
+
+### 2026-12-30 · Landing absorption and full-body first person
+
+- The boots meet the snow while the torso carries its downward motion into a critically damped knee bend. Peak compression occurs about 118 ms later. The 120 Hz simulation drives the live rig, chase camera and offline replay. The ski tips level and the feet extend before contact.
+- First person now renders both skinned meshes, including the head and collar. The goggle camera follows the shoulders during spins and keeps its near plane clear of the helmet, including during free look.
+- All 56 Edit Mode and 14 Play Mode tests passed, including new checks for the landing curve and visible head renderer. Verified the signed arm64 build, smoke replay and three exports. Reviewed the 180 Indy switch landing frame by frame in the 4K chase and 60 fps goggle clips.
+- Park, mechanics, world and scenic capture suites passed on the final build.

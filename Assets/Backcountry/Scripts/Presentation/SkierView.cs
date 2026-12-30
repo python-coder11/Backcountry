@@ -37,7 +37,7 @@ namespace Backcountry
         public readonly bool Grinding;
         public readonly bool GrindIsBox;
         public readonly float StridePhase;
-        public readonly float AirTime, LandingReach;
+        public readonly float AirTime, LandingReach, LandingDrop;
         public readonly Vector3 PivotOffset;
         public readonly bool Grounded;
         public readonly bool FreeExplore;
@@ -50,14 +50,14 @@ namespace Backcountry
             float tuck, float brake, float preload, float grab, GrabStyle activeGrab, float polePush, float poleCycle,
             float aeroTuck, float pumpBoost, float rockScrape, float stumble, float butter, float grindPress,
             bool grinding, bool grindIsBox, float stridePhase,
-            float airTime, float landingReach, Vector3 pivotOffset, bool grounded, bool freeExplore, TraversalMode mode, Surface surf)
+            float airTime, float landingReach, float landingDrop, Vector3 pivotOffset, bool grounded, bool freeExplore, TraversalMode mode, Surface surf)
         {
             Position = pos; Rotation = rot; Velocity = vel; Speed = speed; Slip = slip; Acceleration = acceleration; Heading = heading;
             Edge = edge; HockeyStop = hockeyStop; Load = load; Compression = compression; LeftPressure = leftPressure;
             Tuck = tuck; Brake = brake; Preload = preload; Grab = grab; ActiveGrab = activeGrab; PolePush = polePush; PoleCycle = poleCycle;
             AeroTuck = aeroTuck; PumpBoost = pumpBoost; RockScrape = rockScrape; Stumble = stumble; Butter = butter; GrindPress = grindPress;
             Grinding = grinding; GrindIsBox = grindIsBox; StridePhase = stridePhase;
-            LandingReach = landingReach; PivotOffset = pivotOffset;
+            LandingReach = landingReach; LandingDrop = landingDrop; PivotOffset = pivotOffset;
             AirTime = airTime; Grounded = grounded; FreeExplore = freeExplore; Mode = mode; Surface = surf;
         }
 
@@ -67,7 +67,7 @@ namespace Backcountry
             m.Tuck, m.Brake, m.Preload, m.Grab, m.ActiveGrab, m.PolePush, m.PoleCycle,
             m.AeroTuck, m.PumpBoost, m.RockScrape, m.Stumble, m.Butter, m.GrindPress,
             m.Grinding, m.GrindIsBox, m.StridePhase,
-            m.AirTime, m.LandingReach,
+            m.AirTime, m.LandingReach, m.LandingDrop,
             // The motor tracks ski contact. Rotate the airborne rig about the hips instead of the bindings.
             m.FreeExplore && !m.Grounded && !m.Grinding && m.Mode == TraversalMode.AlpineSkiing
                 ? (m.AirUp - m.Rotation * Vector3.up) * .79f : Vector3.zero,
@@ -103,6 +103,7 @@ namespace Backcountry
             Mathf.Lerp(a.StridePhase, b.StridePhase, t),
             Mathf.Lerp(a.AirTime, b.AirTime, t),
             Mathf.Lerp(a.LandingReach, b.LandingReach, t),
+            Mathf.Lerp(a.LandingDrop, b.LandingDrop, t),
             Vector3.Lerp(a.PivotOffset, b.PivotOffset, t),
             b.Grounded, b.FreeExplore, b.Mode, b.Surface);
 
@@ -139,7 +140,6 @@ namespace Backcountry
     sealed class SkierView
     {
         readonly Transform root, rigRoot, skiCarryRack;
-        readonly SkinnedMeshRenderer bodyRenderer, headRenderer;
         readonly Transform hips, spine, chest, neck, head;
         readonly Transform[] thighs = new Transform[2];
         readonly Transform[] shins = new Transform[2];
@@ -150,7 +150,6 @@ namespace Backcountry
         readonly Transform[] hands = new Transform[2];
         readonly Transform[] skis = new Transform[2];
         readonly Transform[] poles = new Transform[2];
-        readonly List<Renderer> poleRenderers = new();
 
         readonly Dictionary<Transform, Quaternion> restLocalRot = new();
         readonly Dictionary<Transform, Vector3> restLocalPos = new();
@@ -184,7 +183,7 @@ namespace Backcountry
         bool skiFilterInit;
         bool skisOnPack;
 
-        public Vector3 FirstPersonEyePos { get; private set; }
+        public Vector3 HelmetCenter { get; private set; }
 
         public SkierView(Transform parent, Material fallbackMaterial, VisualsConfig visuals)
         {
@@ -210,8 +209,6 @@ namespace Backcountry
                     smr.sharedMaterial = equipMat;
                     smr.updateWhenOffscreen = true;
                     smr.motionVectorGenerationMode = MotionVectorGenerationMode.Object;
-                    if (smr.name.Contains("Head")) headRenderer = smr;
-                    else bodyRenderer = smr;
                 }
 
                 hips = FindBone(rigRoot, "Hips");
@@ -275,7 +272,6 @@ namespace Backcountry
                     var mr = poleGo.AddComponent<MeshRenderer>();
                     mr.sharedMaterial = equipMat;
                     mr.motionVectorGenerationMode = MotionVectorGenerationMode.Object;
-                    poleRenderers.Add(mr);
                 }
                 poles[i] = poleGo.transform;
             }
@@ -337,23 +333,6 @@ namespace Backcountry
             lower.rotation = Quaternion.FromToRotation(curDirB, wantDirB) * lower.rotation;
         }
 
-        public void SetFirstPerson(bool active)
-        {
-            if (headRenderer != null)
-            {
-                headRenderer.shadowCastingMode = active ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.On;
-                if (bodyRenderer != null) bodyRenderer.shadowCastingMode = ShadowCastingMode.On;
-                for (int i = 0; i < poleRenderers.Count; i++) poleRenderers[i].shadowCastingMode = ShadowCastingMode.On;
-            }
-            else
-            {
-                // Fallback if a single-mesh rig is ever loaded
-                var mode = active ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.On;
-                if (bodyRenderer != null) bodyRenderer.shadowCastingMode = mode;
-                for (int i = 0; i < poleRenderers.Count; i++) poleRenderers[i].shadowCastingMode = mode;
-            }
-        }
-
         void SetSkisCarried(bool carried)
         {
             if (skisOnPack == carried) return;
@@ -412,6 +391,7 @@ namespace Backcountry
             float targetAirPitch = 0f;
             float targetAirCrouch = 0f;
             float targetPopExtend = 0f;
+            float airStyle = airBlend * (1f - pose.LandingReach);
             float grabBlend = Mathf.SmoothStep(0f, 1f, pose.Grab);
             bool isSpread = pose.ActiveGrab == GrabStyle.SpreadEagle && grabBlend > 0.05f;
             bool isNoseGrab = pose.ActiveGrab == GrabStyle.Nose && grabBlend > 0.05f;
@@ -494,10 +474,10 @@ namespace Backcountry
                 else
                 {
                     float airStagger = side * 0.065f * airBlend * (1f - grabBlend * 0.65f);
-                    float airFootLead = (i == 0 ? 0.045f : -0.025f) * airBlend * (1f - grabBlend * 0.5f);
+                    float airFootLead = (i == 0 ? 0.045f : -0.025f) * airStyle * (1f - grabBlend * 0.5f);
                     float grabFore = isNoseGrab ? 0.24f * grabBlend : isTailGrab ? -0.18f * grabBlend : isSpread ? 0f : grabBlend * 0.16f;
                     foreOff = 0.22f * (0.5f - share) + side * combinedLean * 0.045f + airStagger + grabFore;
-                    liftOff = pose.Grounded || pose.Grinding ? 0f : airKneeLift + airFootLead;
+                    liftOff = pose.Grounded || pose.Grinding ? 0f : airKneeLift * (1f - pose.LandingReach) + airFootLead;
                     foreOff += side * .017f * still * Mathf.Sin(idleTime * .62f);
                 }
 
@@ -550,7 +530,7 @@ namespace Backcountry
                 float skiPitch = onFoot ? footPitch
                     : pose.Grinding ? pressPitch
                     : pose.Grounded ? (powderPlanePitch + rockJitterPitch + butterPitch)
-                    : airSkiPitch + side * airBlend * 3f;
+                    : airSkiPitch * (1f - pose.LandingReach) + side * airStyle * 3f;
                 Quaternion finalSkiRot = plane * Quaternion.Euler(skiPitch, 0, edgeRoll + rockJitterRoll);
                 float bite = Mathf.Sin(edgeRoll * Mathf.Deg2Rad);
                 Vector3 edge = skiCenter - (plane * Vector3.right) * (.052f * Mathf.Clamp(bite * 5f, -1f, 1f));
@@ -603,7 +583,7 @@ namespace Backcountry
 
             if (!hasRig)
             {
-                FirstPersonEyePos = position + Vector3.up * 1.54f;
+                HelmetCenter = position + Vector3.up * 1.54f;
                 return;
             }
 
@@ -633,11 +613,13 @@ namespace Backcountry
                 : Mathf.Lerp(0.73f, 0.46f, flex)
                   + unweightRise * 0.055f
                   + airPopExtend * 0.065f
+                  - pose.LandingDrop * .82f
                   - airKneeLift * 0.55f
                   - grabBlend * 0.16f;
             hipLift = Mathf.Max(0.36f, hipLift);
             float hipBack = onFoot ? 0.03f
                 : Mathf.Lerp(0.14f, 0.34f, flex)
+                  - pose.LandingDrop * .14f
                   + aeroBlend * 0.05f
                   + brakeBlend * 0.03f
                   + hockeyMag * 0.045f
@@ -660,7 +642,7 @@ namespace Backcountry
             // Counter-level the spine naturally against very steep terrain (>30 deg) so the skier stays
             // balanced over their boots on extreme couloirs & granite faces instead of folding into the cliff!
             pitch -= downhill * Mathf.Lerp(0.38f, 0.82f, Mathf.InverseLerp(22f, 48f, downhill)) * (1f - airBlend);
-            pitch += .42f * breath + 4f * (pose.Compression - recoil);
+            pitch += .42f * breath + 38f * pose.LandingDrop + 4f * recoil;
             float chestCounterYaw = -lean * 7.5f - hockeyBlend * 15f;
             Quaternion inverse = Quaternion.Inverse(rotation);
             // Upper/lower body separation: hips incline boldly into turn, spine & chest counter-level downhill!
@@ -668,7 +650,7 @@ namespace Backcountry
             ApplyWorldDelta(spine, rotation * Quaternion.Euler(pitch * 0.38f, -combinedLean * 5f, combinedLean * 9f + stumbleRoll * 0.3f) * inverse);
             ApplyWorldDelta(chest, rotation * Quaternion.Euler(pitch * 0.28f, chestCounterYaw, combinedLean * 12f + stumbleRoll * 0.5f) * inverse);
             ApplyWorldDelta(head, rotation * Quaternion.Euler(-pitch * 0.88f, combinedLean * 17f + hockeyBlend * 12f, combinedLean * 3f) * inverse);
-            FirstPersonEyePos = head.position + up * .108f + fwd * .085f;
+            HelmetCenter = head.position + up * .108f;
 
             // Keep the boot soles aligned with the edged skis.
             for (int i = 0; i < 2; i++)
@@ -733,7 +715,7 @@ namespace Backcountry
                 float powBuoy = powderAvg * Mathf.Sin(idleTime * 3.6f + side * 0.9f) * 0.016f * speedFactor;
                 float stumbleFlail = stumbleBlend * (0.09f + 0.05f * Mathf.Sin(idleTime * 24f + side * 1.4f));
                 float give = glide * terrain + .009f * breath + side * .012f * still * Mathf.Sin(idleTime * .84f)
-                    - .055f * (pose.Compression - recoil) + powBuoy;
+                    - .055f * recoil + powBuoy;
                 float reach = side * combinedLean;
                 float plant = alpinePoling
                     ? doublePlant

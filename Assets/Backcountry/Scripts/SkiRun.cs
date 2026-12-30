@@ -189,7 +189,6 @@ namespace Backcountry
             {
                 // Launch interactive game cleanly into the live cinematic Main Menu!
                 FirstPerson = Settings.defaultFirstPerson;
-                skier.SetFirstPerson(FirstPerson);
                 State = Phase.Menu;
                 menu.Open(MenuScreen.Main);
             }
@@ -251,7 +250,6 @@ namespace Backcountry
         public void ApplyPerspective(bool firstPerson)
         {
             FirstPerson = firstPerson;
-            skier?.SetFirstPerson(firstPerson);
             cameraCut = true;
         }
 

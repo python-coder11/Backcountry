@@ -183,6 +183,9 @@ namespace Backcountry.Tests
             var rig = run.transform.Find("Skier");
             var bones = rig.GetComponentsInChildren<Transform>();
             var head = System.Array.Find(bones, t => t.name == "Head");
+            var helmet = System.Array.Find(rig.GetComponentsInChildren<SkinnedMeshRenderer>(), r => r.name.Contains("Head"));
+            Assert.IsTrue(helmet && helmet.enabled);
+            Assert.AreEqual(UnityEngine.Rendering.ShadowCastingMode.On, helmet.shadowCastingMode);
             Assert.Less(Vector3.Distance(head.position, run.chase.transform.position), 0.21f);
             foreach (var side in new[] { "L", "R" })
             {
