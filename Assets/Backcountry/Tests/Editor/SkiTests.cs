@@ -1094,8 +1094,23 @@ namespace Backcountry.Tests
 
             // Verify ClampAll preserves SMAA (4) and clamps invalid values
             bal.antiAliasing = 99;
+            bal.colorGrade = 99;
             bal.ClampAll();
             Assert.AreEqual((int)AntiAliasingChoice.SMAA, bal.antiAliasing);
+            Assert.AreEqual((int)ColorGradePreset.KodakFilm, bal.colorGrade);
+
+            // Verify all 5 cinematic Color Grade presets have distinct labels and survive Quality Preset switches
+            var gradeTest = new GameSettings();
+            Assert.AreEqual((int)ColorGradePreset.AlpineCinema, gradeTest.colorGrade);
+            gradeTest.colorGrade = (int)ColorGradePreset.GoldenMorning;
+            gradeTest.ApplyPreset(GraphicsPreset.Performance);
+            Assert.AreEqual((int)ColorGradePreset.GoldenMorning, gradeTest.colorGrade,
+                "Switching graphics quality tier must preserve the player's chosen Color Grade preset");
+            Assert.AreEqual("Golden Morning", gradeTest.ColorGradeName);
+            Assert.AreEqual("Alpine Cinema", GameSettings.ColorGradeLabel(ColorGradePreset.AlpineCinema));
+            Assert.AreEqual("Crisp Natural", GameSettings.ColorGradeLabel(ColorGradePreset.CrispNatural));
+            Assert.AreEqual("Glacier Cold", GameSettings.ColorGradeLabel(ColorGradePreset.GlacierCold));
+            Assert.AreEqual("Kodak Film", GameSettings.ColorGradeLabel(ColorGradePreset.KodakFilm));
 
             // 2. Verify WorldData.SampleTrailData smoothly interpolates trailCross inside a single run
             //    and smoothly drops trailCoherence at a multi-trail Y-junction (preventing V-chevron corduroy seams!)

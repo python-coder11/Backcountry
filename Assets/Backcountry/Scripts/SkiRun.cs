@@ -477,6 +477,7 @@ namespace Backcountry
             {
                 Settings.SelectLens((Settings.LensIndex + 1) % GameSettings.Lenses.Length);
                 Settings.SaveAsync(IsAutomated);
+                hud?.ShowToast($"LENS  ·  {GameSettings.Lenses[Settings.LensIndex].name.ToUpper()}");
             }
             if (actions["Diagnostics"].WasPressedThisFrame()) Diagnostics = !Diagnostics;
 
@@ -490,6 +491,13 @@ namespace Backcountry
             {
                 if (kb.f5Key.wasPressedThisFrame) Quality?.Cycle(IsAutomated, Perf);
                 if (kb.f7Key.wasPressedThisFrame && Diagnostics) Perf?.ToggleCsvRecording();
+                if (kb.gKey.wasPressedThisFrame && Settings != null)
+                {
+                    Settings.colorGrade = (Settings.colorGrade + 1) % 5;
+                    Settings.ApplyColorGrade(sceneVolume, Quality != null ? Quality.EffectiveAtmos : Settings.atmosphericEffects);
+                    Settings.SaveAsync(IsAutomated);
+                    hud?.ShowToast($"COLOR GRADE  ·  {Settings.ColorGradeName.ToUpper()}");
+                }
                 if (kb.hKey.wasPressedThisFrame && Settings != null)
                 {
                     Settings.hideHud = !Settings.hideHud;
@@ -743,14 +751,16 @@ namespace Backcountry
                 {
                     view.Follow(in interp, mountain.Snow, skier, FirstPerson, Time.deltaTime, snap,
                         delta, drag || stick != Vector2.zero, MenuOpen ? 0f : actions["Zoom"].ReadValue<float>(),
-                        Settings, sceneVolume);
+                        Settings, sceneVolume, spray.PowderPlumeIntensity);
                 }
-                sound.Drive(in interp, State == Phase.Skiing, canopy, skier.Contacts, chase.transform, landing, skier.PoleStrike);
                 if (State == Phase.Skiing)
                 {
-                    spray.Update(in interp, skier.Contacts, landing, Settings.particleDensity, Time.deltaTime);
+                    spray.Update(in interp, skier.Contacts, landing, Settings.particleDensity, Time.deltaTime, FirstPerson, chase);
+                    if (skier.PoleStrike != 0f)
+                        spray.PolePuff(skier.LastPoleTipPos, interp.Velocity, skier.LastPoleSoft);
                     tracks.Trace(in interp, skier.Contacts, mountain.Snow);
                 }
+                sound.Drive(in interp, State == Phase.Skiing, canopy, skier.Contacts, chase.transform, landing, skier.PoleStrike, spray.PowderPlumeIntensity);
                 if (FirstPerson && (State == Phase.Skiing || State == Phase.Ready))
                     spray.Breath(chase, interp.Speed, Time.deltaTime);
                 landing = 0f;

@@ -502,13 +502,121 @@ def generate_conifer_branch_atlas():
     save_rgba(packed, "ConiferBranchSnowMask.png")
 
 
+def generate_snow_spray_atlas():
+    """
+    Generate a 1024x1024 RGBA 4x4 sprite sheet of authentic dry alpine snow spray:
+      - Top 2 rows (tiles 0..7): airy, feathery dry powder mist wisps dotted with fine snow dust
+      - Bottom 2 rows (tiles 8..15): crisp granular ski-edge snow spray bursts (hundreds of tiny irregular snow flecks)
+    Static authored sprites eliminate world-space noise swimming and smoky circular cotton-ball artifacts.
+    """
+    import math
+    atlas_size = 1024
+    cell = 256
+    atlas_rgb = np.full((atlas_size, atlas_size, 3), 255, dtype=np.float32)
+    atlas_a = np.zeros((atlas_size, atlas_size), dtype=np.float32)
+
+    yy, xx = np.mgrid[0:cell, 0:cell].astype(np.float32)
+    u = (xx + 0.5) / cell * 2.0 - 1.0
+    v = (yy + 0.5) / cell * 2.0 - 1.0
+    r = np.sqrt(u * u + v * v)
+    edge_guard = np.clip((0.92 - r) / 0.28, 0.0, 1.0) ** 1.6
+
+    for row in range(4):
+        for col in range(4):
+            idx = row * 4 + col
+            rng = np.random.default_rng(4100 + idx * 97)
+            a_cell = np.zeros((cell, cell), dtype=np.float32)
+            luma_cell = np.full((cell, cell), 0.96, dtype=np.float32)
+
+            if row < 2:
+                # Top 2 rows: dense-cored, feathery dry-snow powder plume fans (zero hard circle, zero faint ghosting!)
+                base_angle = rng.uniform(0, 2 * math.pi)
+                ca, sa = math.cos(base_angle), math.sin(base_angle)
+                n_lobes = int(rng.integers(24, 34))
+                for k in range(n_lobes):
+                    # Tight cohesive snow-plume body tapering out into feathery dry-snow wisps
+                    spread_x = 0.20 if k < n_lobes * 0.55 else 0.34
+                    spread_y = 0.15 if k < n_lobes * 0.55 else 0.25
+                    lx = rng.normal(0.0, spread_x)
+                    ly = rng.normal(0.0, spread_y)
+                    cx = lx * ca - ly * sa
+                    cy = lx * sa + ly * ca
+                    sx = rng.uniform(0.16, 0.34)
+                    sy = rng.uniform(0.13, 0.26)
+                    ang = rng.uniform(0, math.pi)
+                    c2, s2 = math.cos(ang), math.sin(ang)
+                    du = (u - cx) * c2 + (v - cy) * s2
+                    dv = -(u - cx) * s2 + (v - cy) * c2
+                    d2 = (du / sx) ** 2 + (dv / sy) ** 2
+                    lobe = np.exp(-d2 * 2.1) * rng.uniform(0.18, 0.36)
+                    a_cell = 1.0 - (1.0 - a_cell) * (1.0 - lobe)
+
+                # Dry-snow micro-texture breakup so plume edges dissolve into crisp powder dust
+                n_macro = tileable_fbm(cell, 5, 3, 0.52, seed=5100 + idx * 17)
+                n_fine = tileable_fbm(cell, 16, 3, 0.56, seed=6100 + idx * 23)
+                a_cell = np.clip(a_cell * (0.62 + 0.58 * n_macro) * (0.72 + 0.42 * n_fine) * 1.35, 0.0, 0.94)
+
+                # Subtle internal snow-granule highlights (bright top/core, clean snow white everywhere)
+                luma_cell = np.clip(0.92 + 0.08 * n_fine, 0.90, 1.0)
+
+                # Embed ~160 crisp snow flecks along the outer plume fringe
+                for _ in range(160):
+                    gx = rng.normal(0.0, 0.34)
+                    gy = rng.normal(0.0, 0.28)
+                    rad = rng.uniform(0.012, 0.032)
+                    g2 = ((u - gx) ** 2 + (v - gy) ** 2) / (rad * rad)
+                    grain = np.clip(1.0 - g2, 0.0, 1.0) ** 1.2 * rng.uniform(0.55, 0.95)
+                    a_cell = np.maximum(a_cell, grain)
+                    luma_cell = np.maximum(luma_cell, 0.96 + 0.04 * grain)
+
+                a_cell = np.clip(a_cell * edge_guard, 0.0, 0.95)
+            else:
+                # Bottom 2 rows: crisp, readable ski-edge snow spray splash (snow granules + tight powder fan!)
+                n_mist = tileable_fbm(cell, 7, 3, 0.55, seed=7100 + idx * 31)
+                dust_halo = np.exp(-(u * u / 0.26 + v * v / 0.16) * 1.8) * (0.28 + 0.42 * n_mist)
+                a_cell = dust_halo
+
+                # 110-150 bold irregular snow clumps & granular flecks that stay crisp at 1-8 m (never mipmap away!)
+                n_specks = int(rng.integers(110, 150))
+                for k in range(n_specks):
+                    spread = 0.24 if k < n_specks * 0.65 else 0.40
+                    gx = rng.normal(0.0, spread * 1.15)
+                    gy = rng.normal(0.0, spread * 0.82)
+                    rx = rng.uniform(0.018, 0.056 if k < 34 else 0.034)
+                    ry = rx * rng.uniform(0.55, 1.35)
+                    ang = rng.uniform(0, math.pi)
+                    c2, s2 = math.cos(ang), math.sin(ang)
+                    du = (u - gx) * c2 + (v - gy) * s2
+                    dv = -(u - gx) * s2 + (v - gy) * c2
+                    g2 = (du / rx) ** 2 + (dv / ry) ** 2
+                    speck = np.clip(1.0 - g2, 0.0, 1.0) ** 1.1 * rng.uniform(0.75, 1.0)
+                    a_cell = np.maximum(a_cell, speck)
+                    if speck.max() > 0.2:
+                        luma_cell = np.where(speck > 0.25, rng.uniform(0.95, 1.0), luma_cell)
+
+                a_cell = np.clip(a_cell * edge_guard, 0.0, 0.98)
+
+            y0, x0 = row * cell, col * cell
+            atlas_a[y0:y0 + cell, x0:x0 + cell] = a_cell
+            atlas_rgb[y0:y0 + cell, x0:x0 + cell, 0] = np.clip(luma_cell * 255.0, 232, 255)
+            atlas_rgb[y0:y0 + cell, x0:x0 + cell, 1] = np.clip(luma_cell * 255.0, 236, 255)
+            atlas_rgb[y0:y0 + cell, x0:x0 + cell, 2] = 255.0
+
+    rgba = np.dstack([atlas_rgb, atlas_a * 255.0]).astype(np.uint8)
+    save_rgba(rgba, "SnowSprayAtlas.png")
+
+
 if __name__ == "__main__":
     import sys
     if "--snow-only" in sys.argv:
         generate_snow_textures()
         print("Snow PBR textures generated successfully.")
+    elif "--spray-only" in sys.argv:
+        generate_snow_spray_atlas()
+        print("Snow spray atlas generated successfully.")
     else:
         generate_snow_textures()
+        generate_snow_spray_atlas()
         generate_alpine_rock()
         generate_bark_textures()
         generate_wood_sign_textures()

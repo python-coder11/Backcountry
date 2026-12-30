@@ -126,6 +126,7 @@ namespace Backcountry
         readonly MeshRenderer[] skiRenderers = new MeshRenderer[2];
         readonly MaterialPropertyBlock skiBlock = new();
         readonly float[] snowCover = new float[2];
+        readonly float[] powderDepth = new float[2];
         readonly float[] sweepAngles = new float[2];
         static readonly int FlexId = Shader.PropertyToID("_SkiFlex");
         static readonly int SnowId = Shader.PropertyToID("_SnowCover");
@@ -133,6 +134,8 @@ namespace Backcountry
         float idleTime, push, recoil, switchLook;
         readonly bool[] planted = new bool[2];
         public float PoleStrike { get; private set; }
+        public Vector3 LastPoleTipPos { get; private set; }
+        public bool LastPoleSoft { get; private set; }
         readonly Quaternion[] smoothSkiLocalRot = { Quaternion.identity, Quaternion.identity };
         bool skiFilterInit;
         bool skisOnPack;
@@ -463,24 +466,35 @@ namespace Backcountry
                 }
                 smoothSkiLocalRot[i] = Quaternion.Slerp(smoothSkiLocalRot[i], Quaternion.Inverse(heading) * plane, skiExp);
                 plane = heading * smoothSkiLocalRot[i];
+                bool soft = surface == Surface.Powder;
+                float targetPowder = pose.Grounded && soft && !onFoot ? 1f : 0f;
+                powderDepth[i] = snap ? targetPowder : Mathf.Lerp(powderDepth[i], targetPowder, softExp);
+
                 float edgeRoll = onFoot || touring ? 0f : -combinedLean * (32f + share * 13f - skid * 7f) * (1f - airBlend * .72f);
-                float skiPitch = onFoot ? footPitch : pose.Grounded ? 0f : airSkiPitch + side * airBlend * 3f;
+                // In deep powder, rockered freeride tips gently plane upward (+3.5..8.5 deg) as speed builds!
+                float powderPlanePitch = -(3.5f + 5.0f * speedFactor + 1.8f * Mathf.Sin(idleTime * 3.8f + side)) * powderDepth[i];
+                float skiPitch = onFoot ? footPitch : pose.Grounded ? powderPlanePitch : airSkiPitch + side * airBlend * 3f;
                 Quaternion finalSkiRot = plane * Quaternion.Euler(skiPitch, 0, edgeRoll);
                 float bite = Mathf.Sin(edgeRoll * Mathf.Deg2Rad);
                 Vector3 edge = skiCenter - (plane * Vector3.right) * (.052f * Mathf.Clamp(bite * 5f, -1f, 1f));
                 Contacts[i] = new SkiContact(edge, plane, share, surface);
                 if (!onFoot)
                 {
-                    bool soft = surface == Surface.Powder;
                     float pressure = pose.Grounded ? Mathf.Clamp01(share * pose.Load) : 0f;
-                    float sink = soft ? .009f + .018f * pressure : 0f;
+                    // True knee-deep powder sink (~4.8..9.2 cm underfoot) with soft buoyant bounce so skis carve THROUGH snow!
+                    float floatBob = Mathf.Sin(idleTime * 4.2f + side * 1.1f) * 0.008f * speedFactor * powderDepth[i];
+                    float sink = powderDepth[i] * (0.048f + 0.044f * pressure + floatBob);
                     if (pose.Grounded)
                         skiCenter += (plane * Vector3.up) * (.052f * Mathf.Abs(bite) - sink);
                     skis[i].SetPositionAndRotation(skiCenter, finalSkiRot);
-                    float deposit = soft && pose.Grounded ? .55f + .45f * pressure : .1f;
-                    snowCover[i] = snap ? deposit : Mathf.MoveTowards(snowCover[i], deposit, clampedDt * (soft ? 1.2f : .18f));
-                    float chatter = Mathf.Sin(idleTime * 77f + side) * skid * .003f;
-                    float bend = Mathf.Clamp(curve, -.018f, .023f) + pressure * (.009f + chatter);
+                    // Visibly pile snow over front shovels in powder & heavy edge carves, then shed cleanly in air/hardpack!
+                    float deposit = !pose.Grounded ? 0.04f
+                        : soft ? Mathf.Clamp01(0.68f + 0.35f * pressure + 0.20f * speedFactor)
+                        : Mathf.Clamp01(0.08f + 0.42f * skid + 0.24f * Mathf.Abs(combinedLean) * speedFactor);
+                    float coverRate = !pose.Grounded ? 2.4f : (deposit > snowCover[i] ? (soft ? 2.1f : 0.85f) : 0.35f);
+                    snowCover[i] = snap ? deposit : Mathf.MoveTowards(snowCover[i], deposit, clampedDt * coverRate);
+                    float chatter = Mathf.Sin(idleTime * 77f + side) * skid * (soft ? .0012f : .0038f);
+                    float bend = Mathf.Clamp(curve, -.018f, .023f) + pressure * (.011f + chatter) + powderDepth[i] * 0.008f;
                     if (skiRenderers[i])
                     {
                         skiBlock.SetFloat(OffsetId, i * 37.5f);
@@ -565,18 +579,22 @@ namespace Backcountry
             float transition = Mathf.Clamp((pose.Edge * glide - lean) * 2f, -1f, 1f);
             float terrain = Mathf.Clamp((pose.Load - 1f) * 0.024f, -0.018f, 0.018f);
             float airWave = airBlend * Mathf.Sin(pose.AirTime * 5.2f) * 0.032f * (1f - pose.Grab);
+            float powderAvg = 0.5f * (powderDepth[0] + powderDepth[1]);
             for (int i = 0; i < 2; i++)
             {
                 float side = i == 0 ? -1f : 1f;
                 float swing = side * Mathf.Sin(pose.StridePhase) * stride;
+                float powBuoy = powderAvg * Mathf.Sin(idleTime * 3.6f + side * 0.9f) * 0.016f * speedFactor;
                 float give = glide * terrain + .009f * breath + side * .012f * still * Mathf.Sin(idleTime * .84f)
-                    - .055f * (pose.Compression - recoil);
+                    - .055f * (pose.Compression - recoil) + powBuoy;
                 float reach = side * combinedLean;
                 float plant = Mathf.Max(Mathf.Max(0f, side * transition) * glide, Mathf.Max(0f, swing));
+                // Subtle natural counter-balance pole readiness when carving or floating through deep powder
+                float carveDrive = Mathf.Max(0f, -reach) * 0.042f * speedFactor;
                 Vector3 wrist = upperArms[i].position + rotation * new Vector3(
-                    side * (0.196f + armSpread * 0.14f - tuck * 0.045f - reach * 0.015f + airBlend * 0.05f),
-                    -0.245f + 0.094f * tuck + 0.005f * reach + 0.045f * swing - .14f * plant + give + loadCompression * 0.14f + airBlend * 0.11f + side * airWave,
-                    0.405f - 0.046f * reach + 0.13f * swing + 0.056f * tuck + 0.055f * plant + airBlend * 0.04f - (onFoot ? 0.14f : 0f) - .12f * still);
+                    side * (0.196f + armSpread * 0.145f - tuck * 0.045f - reach * 0.015f + airBlend * 0.05f + powderAvg * 0.025f),
+                    -0.242f + 0.094f * tuck + 0.008f * reach + 0.045f * swing - .14f * plant + give + loadCompression * 0.14f + airBlend * 0.11f + side * airWave + powderAvg * 0.022f,
+                    0.410f - 0.046f * reach + carveDrive + 0.13f * swing + 0.056f * tuck + 0.055f * plant + airBlend * 0.04f - (onFoot ? 0.14f : 0f) - .12f * still);
                 if (pose.Grab > 0)
                     wrist = Vector3.Lerp(wrist, skis[i].position + fwd * .24f + up * .11f, pose.Grab);
                 SolveBoneTwoBoneIK(upperArms[i], forearms[i], hands[i], wrist,
@@ -604,7 +622,12 @@ namespace Backcountry
                         grip = rotation * Quaternion.Euler(minSweep, gripYaw, side * 11f);
                     }
                     touching = plant > .45f && gap < .025f;
-                    if (touching && !planted[i] && !snap) PoleStrike = side;
+                    if (touching && !planted[i] && !snap)
+                    {
+                        PoleStrike = side;
+                        LastPoleTipPos = tip;
+                        LastPoleSoft = Contacts[i].Surface == Surface.Powder;
+                    }
                 }
                 planted[i] = touching;
                 hands[i].rotation = grip * handBindDelta[i];

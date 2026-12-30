@@ -49,6 +49,14 @@ namespace Backcountry
         int lastSpeedKmh = -1, lastElevM = int.MinValue, lastDistTenth = -1, lastDropM = -1, lastModeId = -1, lastStartId = int.MinValue;
         bool lastFp;
         string cachedSpeedStr = "0", cachedSubStr = "";
+        string toastText;
+        float toastUntil;
+
+        public void ShowToast(string message, float duration = 2.0f)
+        {
+            toastText = message;
+            toastUntil = Time.unscaledTime + duration;
+        }
 
         void DrawCompass(float w, float headingDeg)
         {
@@ -286,11 +294,22 @@ namespace Backcountry
                 if (run.State == Phase.Ready && !run.Lab.Open)
                 {
                     const float left = 28;
-                    Box(left, h - 110, 580, 84, Ink);
+                    Box(left, h - 110, 610, 84, Ink);
                     Box(left, h - 110, 3, 84, Ice);
-                    Text(left + 16, h - 103, 550, 24, "W / RT  Push off, pole & tuck      A D / Stick  Carve      S / LT  Brake", 14, Color.white);
-                    Text(left + 16, h - 77, 550, 20, "Space  Jump    B  Touring Skins    E  Bootpack    C  Camera    H  Hide HUD", 13, Ice);
-                    Text(left + 16, h - 54, 550, 18, "Esc  Pause   M  8.2 km Trail Map   1–9, 0  Quick Drops   Right Drag  Free Look", 12, Muted, TextAnchor.MiddleLeft, bold: false);
+                    Text(left + 16, h - 103, 580, 24, "W / RT  Push off, pole & tuck      A D / Stick  Carve      S / LT  Brake", 14, Color.white);
+                    Text(left + 16, h - 77, 580, 20, "Space  Jump   B  Skins   E  Bootpack   C  Camera   G  Color Grade   H  HUD", 13, Ice);
+                    Text(left + 16, h - 54, 580, 18, "Esc  Pause   M  8.2 km Trail Map   1–9, 0  Quick Drops   Right Drag  Free Look", 12, Muted, TextAnchor.MiddleLeft, bold: false);
+                }
+
+                if (!string.IsNullOrEmpty(toastText) && Time.unscaledTime < toastUntil)
+                {
+                    float remain = toastUntil - Time.unscaledTime;
+                    float alpha = Mathf.Clamp01(remain * 2.5f);
+                    const float tw = 290f, th = 32f;
+                    float tx = (w - tw) * 0.5f, ty = 68f;
+                    Box(tx, ty, tw, th, new Color(InkDeep.r, InkDeep.g, InkDeep.b, 0.86f * alpha));
+                    Box(tx, ty + th - 2f, tw, 2f, new Color(Amber.r, Amber.g, Amber.b, alpha));
+                    Text(tx, ty, tw, th, toastText, 12, new Color(1f, 1f, 1f, alpha), TextAnchor.MiddleCenter);
                 }
             }
 

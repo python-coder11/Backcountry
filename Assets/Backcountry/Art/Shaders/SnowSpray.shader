@@ -1,5 +1,9 @@
 Shader "Backcountry/SnowSpray"
 {
+    Properties
+    {
+        _MainTex ("Snow Spray Atlas (4x4 RGBA)", 2D) = "white" {}
+    }
     SubShader
     {
         Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Transparent" "Queue"="Transparent" }
@@ -17,6 +21,8 @@ Shader "Backcountry/SnowSpray"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Atmosphere.hlsl"
+
+            TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
 
             struct Vertex
             {
@@ -45,31 +51,34 @@ Shader "Backcountry/SnowSpray"
 
             half4 Frag(Pixel p) : SV_Target
             {
-                float2 d = p.uv * 2.0 - 1.0;
-                half r2 = dot(d, d);
-                if (r2 >= 1.0) discard;
-
-                // Fast 2-octave billowing snow mist & crisp irregular snow-grain silhouette (zero circular polka dots!)
-                half puff = pow(saturate(1.0 - r2), 1.95);
-                half cloudNoise = BackcountryFbm2(p.uv * 4.2 + p.world.xz * 1.15);
-                half alpha = puff * (0.34 + 0.66 * cloudNoise) * p.color.a * 0.56;
-
-                // Close-range snow crystals thrown by ski shovels: sharp irregular snow grains, never blurry blue circles!
+                // Static authored snow-spray sprite sampling (zero swimming world-space noise!)
+                half4 tex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, p.uv);
                 float dist = distance(p.world, _WorldSpaceCameraPos);
-                half closeGrain = (1.0 - smoothstep(0.80, 0.94, p.color.r)) * saturate((3.2 - dist) * 0.65);
-                half grainShape = smoothstep(0.46, 0.12, r2 + (cloudNoise - 0.5) * 0.34);
-                alpha = lerp(alpha, grainShape * p.color.a * 0.72, closeGrain);
+                half nearCamFade = smoothstep(0.28, 0.78, dist);
+                half alpha = tex.a * p.color.a * nearCamFade;
+                if (alpha < 0.006) discard;
+
+                // Upright per-tile vertical gradient (0=shaded base, 1=sunlit crest) calibrated for AgX:
+                // gives thrown snow a crisp glacial-blue shaded underside and blazing sunlit white crest
+                // so snow spray reads cleanly in 3D over both sunlit snow slopes and shaded forests (zero gray smoke!).
+                half cellV = frac(p.uv.y * 4.0);
+                half crest = smoothstep(0.12, 0.88, cellV);
 
                 float3 viewDir = normalize(p.world - _WorldSpaceCameraPos);
                 Light sun = GetMainLight(TransformWorldToShadowCoord(p.world));
                 half3 L = normalize(sun.direction);
-                half3 fakeN = normalize(half3(d.x * 0.52, 0.75 + (1.0 - r2) * 0.42, d.y * 0.52));
-                half lit = saturate(dot(fakeN, L) * 0.48 + 0.58);
 
-                // Crisp sunlit forward Mie scatter through airborne powder plumes & diamond dust!
-                half forwardScatter = pow(saturate(dot(viewDir, L)), 3.2) * 0.62;
-                half3 sunColor = AlpineSun * lerp(0.18, 1.0, sun.shadowAttenuation);
-                half3 rgb = p.color.rgb * (EvaluateAlpineAmbientRich(fakeN, L, 0.95) + sunColor * (lit + forwardScatter));
+                half3 N = normalize(half3(0.0, lerp(0.45, 0.96, crest), 0.0) + L * 0.30);
+                half shadow = lerp(sun.shadowAttenuation, 1.0, BackcountryShadowFadeMask(dist));
+
+                // Shaded underside receives clean cool sky bounce; sunlit crest catches blazing morning sun + Mie rim!
+                half direct = lerp(0.18, 1.38, crest) * lerp(0.15, 1.0, shadow);
+                half forwardScatter = pow(saturate(dot(viewDir, L)), 2.8) * 0.65 * shadow * lerp(0.35, 1.0, crest);
+
+                // Clean glacial sky-blue underside nuance -> blazing snow-white sunlit crest (never muddy gray!)
+                half3 shadeTint = lerp(half3(0.64, 0.77, 0.96), half3(1.06, 1.05, 1.02), crest);
+                half3 ambient = EvaluateAlpineAmbientRich(N, L, lerp(0.72, 1.02, crest));
+                half3 rgb = tex.rgb * p.color.rgb * shadeTint * (ambient + AlpineSun * (direct + forwardScatter));
                 rgb = ApplyAlpineAtmosphere(rgb, p.world, L);
                 return half4(rgb, alpha);
             }

@@ -70,17 +70,17 @@ Shader "Backcountry/SkiTracks"
                 half tilt = sign(across) * (wall * 0.68 - berm * 0.40) * (0.82 + grain * 0.36);
                 half3 N = normalize(p.normal - acrossDir * tilt);
 
-                // Physically coherent recessed snow groove & sunlit snow ridge matched to SnowTerrain
-                half3 trenchCol = half3(0.76, 0.83, 0.91);
-                half3 bermCol   = half3(0.95, 0.97, 0.995);
+                // Physically coherent recessed snow groove & crisp sunlit snow berms matched to SnowTerrain
+                half3 trenchCol = half3(0.68, 0.77, 0.88);
+                half3 bermCol   = half3(0.96, 0.98, 1.00);
                 half3 albedo = lerp(trenchCol, bermCol, berm);
 
                 half ndotl = saturate((dot(N, L) + 0.14) / 1.14) * lerp(0.10, 1.0, shadow);
-                half3 ambient = EvaluateAlpineAmbientRich(N, L, 1.0 - 0.18 * trench);
+                half3 ambient = EvaluateAlpineAmbientRich(N, L, 1.0 - 0.24 * trench);
                 half3 rgb = albedo * (ambient + AlpineSun * ndotl);
                 rgb = ApplyAlpineAtmosphere(rgb, p.world, L);
 
-                half alpha = edgeSoft * (0.64 + 0.24 * trench) * p.color.a * (1.0 - smoothstep(130.0, 260.0, dist));
+                half alpha = edgeSoft * (0.72 + 0.24 * trench) * p.color.a * (1.0 - smoothstep(140.0, 280.0, dist));
                 return half4(rgb, alpha);
             }
             ENDHLSL

@@ -10,6 +10,7 @@ namespace Backcountry
         float yaw, orbit, pitch, tilt, roll, lookLead, distance = 4.65f;
         float filteredSpeed, inertia, trickBlend, shoulderCheck;
         float smoothDynDist = 4.65f, smoothTerrainLift;
+        float tactileTime, powderFeel, iceFeel, carveG, yawApexLead, landingDip;
         Vector3 eyeOffset;
 
         public static float LensBlend(float dt) => 1f - Mathf.Exp(-4f * Mathf.Min(dt, .05f));
@@ -36,7 +37,7 @@ namespace Backcountry
 
         public void Follow(in SkierPoseState pose, ISnow field, SkierView skier, bool firstPerson,
             float dt, bool reset, Vector2 look, bool looking, float scroll,
-            GameSettings settings, Volume volume)
+            GameSettings settings, Volume volume, float powderPlume = 0f)
         {
             Vector3 p = pose.Position;
             float clampedDt = reset ? 1f : Mathf.Min(dt, 0.05f);
@@ -45,9 +46,11 @@ namespace Backcountry
                 yaw = pose.Heading;
                 inertia = trickBlend = shoulderCheck = 0f;
                 orbit = pitch = roll = lookLead = smoothTerrainLift = 0f;
+                tactileTime = powderFeel = iceFeel = carveG = yawApexLead = landingDip = 0f;
                 filteredSpeed = pose.Speed;
                 smoothDynDist = distance;
             }
+            tactileTime += clampedDt;
             float smooth = reset ? 1f : 1f - Mathf.Exp(-7.5f * clampedDt);
             float fastSmooth = reset ? 1f : 1f - Mathf.Exp(-14f * clampedDt);
             float camMotion = settings != null ? settings.cameraMovement : 0.85f;
@@ -110,12 +113,15 @@ namespace Backcountry
             if (reset || Mathf.Abs(nextFov - camera.fieldOfView) > 0.12f || (Mathf.Abs(targetFov - camera.fieldOfView) > 0.001f && Mathf.Abs(nextFov - targetFov) < 0.02f))
                 camera.fieldOfView = nextFov;
 
-            // Subtle dynamic peripheral vignette at high skiing speeds (ultra-restrained, photographic)
+            // Dynamic cinematic vignette: honors active Color Grade base, deepens gently with speed & powder plume immersion!
             if (volume != null && volume.sharedProfile != null && volume.sharedProfile.TryGet<Vignette>(out var vig))
             {
+                float baseVig = settings != null ? settings.ColorGradeVignetteBase : 0.11f;
+                float speedVig = 0.09f * speed * speed * camMotion;
+                float plumeVig = firstPerson ? 0.075f * Mathf.Clamp01(powderPlume) * (0.4f + 0.6f * camMotion) : 0f;
                 vig.active = true;
                 vig.intensity.overrideState = true;
-                vig.intensity.value = Mathf.Lerp(0.05f, 0.16f, speed * speed * camMotion);
+                vig.intensity.value = Mathf.Clamp(baseVig + speedVig + plumeVig, 0.04f, 0.34f);
             }
 
             if (settings != null && volume != null && volume.sharedProfile != null &&
@@ -137,19 +143,52 @@ namespace Backcountry
                 float accel = Mathf.Clamp(pose.Acceleration / 12f, -1f, 1f);
                 inertia = Mathf.Lerp(inertia, pose.Grounded ? accel : 0f, smooth);
                 shoulderCheck = Mathf.Lerp(shoulderCheck, pose.Switch ? 1f : 0f, fastSmooth);
+
+                // Tactile first-person snow feel: velvety buoyant float in powder, crisp hum on corduroy, sharp chatter on ice!
+                bool onSnow = pose.Grounded && !touringOrFoot && pose.Surface != Surface.Rock;
+                powderFeel = Mathf.Lerp(powderFeel, onSnow && pose.Surface == Surface.Powder ? 1f : 0f, smooth);
+                iceFeel    = Mathf.Lerp(iceFeel, onSnow && pose.Surface == Surface.Ice ? 1f : 0f, smooth);
+                float targetG = onSnow ? Mathf.Clamp01((pose.Load - 0.85f) * 0.72f) : 0f;
+                carveG = Mathf.Lerp(carveG, targetG, fastSmooth);
+                float targetDip = onSnow ? Mathf.Clamp01(pose.Compression * 1.35f) : 0f;
+                landingDip = Mathf.Lerp(landingDip, targetDip, targetDip > landingDip ? fastSmooth : smooth);
+
+                float edgeAmt = Mathf.Abs(pose.Edge);
+                float slipAmt = Mathf.Clamp01(Mathf.Abs(pose.Slip) / 4f + pose.Brake);
+                float groundedScale = onSnow ? speed * (1f - trickBlend) * camMotion : 0f;
+
+                // Soft buoyant low-frequency wave in deep powder vs crisp high-frequency chatter on hardpack/ice
+                float powBobY = powderFeel * Mathf.Sin(tactileTime * 3.8f) * 0.016f * groundedScale;
+                float powRoll = powderFeel * Mathf.Sin(tactileTime * 2.9f + 0.7f) * 0.55f * groundedScale;
+                float firmMask = (1f - powderFeel) * groundedScale;
+                float chatterAmp = firmMask * (0.14f + 0.24f * edgeAmt + 0.28f * slipAmt) * (1f + 0.85f * iceFeel);
+                float microPitch = (Mathf.Sin(tactileTime * 31f) * 0.6f + Mathf.Sin(tactileTime * 53f) * 0.4f) * chatterAmp;
+                float microRoll  = Mathf.Sin(tactileTime * 39f + 1.3f) * chatterAmp * 0.85f;
+
+                // Gentle breathing cadence while stopped taking in a summit or glade vista
+                float still = pose.Grounded ? 1f - Mathf.Clamp01(pose.Speed / 1.4f) : 0f;
+                float breathWave = still * Mathf.Sin(tactileTime * 1.45f) * (0.35f + 0.65f * camMotion);
+
+                // Subtle turn-apex head lead: eyes naturally look slightly into the turn like a real skier!
+                float targetApexLead = touringOrFoot ? 0f : pose.Edge * speed * 4.4f * camMotion * (1f - trickBlend) * (1f - hockeyAmt * 0.6f);
+                yawApexLead = Mathf.Lerp(yawApexLead, targetApexLead, smooth);
+
                 float glance = Mathf.InverseLerp(15f, 60f, pitch);
+                float bodyDipY = -(carveG * 0.032f + landingDip * 0.055f) * camMotion + powBobY + breathWave * 0.009f;
                 Vector3 eyePoint = p + offset + absorbed + forward * (.075f * glance - .044f * inertia * camMotion)
+                    + Vector3.up * bodyDipY
                     + shoulderCheck * (forward * .115f + Vector3.up * .047f);
                 eyePoint.y = Mathf.Max(eyePoint.y, field.Height(eyePoint.x, eyePoint.z) + .54f);
-                float bank = touringOrFoot ? 0f : -(pose.Edge + pose.HockeyStop * .4f)
-                    * Mathf.Clamp01(pose.Speed / 7f) * 7f * (settings?.cameraBank ?? .45f) * (1f - trickBlend);
+                float bank = touringOrFoot ? 0f : -(pose.Edge + pose.HockeyStop * .42f)
+                    * Mathf.Clamp01(pose.Speed / 6.5f) * 7.8f * (settings?.cameraBank ?? .45f) * (1f - trickBlend);
                 roll = Mathf.Lerp(roll, bank, smooth);
 
                 float active = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(pose.Speed / 5f));
                 float neutral = Mathf.Lerp(12f, 22f, active) + tilt * .52f - 4f * shoulderCheck;
-                float response = -1.3f * inertia + 1.6f * pose.Compression + 2f * trickBlend;
-                float fpPitch = Mathf.Clamp(neutral + response * camMotion + pitch, -70f, 81f);
-                camera.transform.SetPositionAndRotation(eyePoint, Quaternion.Euler(fpPitch, yaw + orbit, roll));
+                float response = -1.35f * inertia + 2.25f * landingDip + 2f * trickBlend + 0.9f * carveG;
+                float fpPitch = Mathf.Clamp(neutral + response * camMotion + microPitch + breathWave * 0.28f + pitch, -70f, 81f);
+                float fpRoll = roll + powRoll + microRoll;
+                camera.transform.SetPositionAndRotation(eyePoint, Quaternion.Euler(fpPitch, yaw + yawApexLead + orbit, fpRoll));
                 return;
             }
 

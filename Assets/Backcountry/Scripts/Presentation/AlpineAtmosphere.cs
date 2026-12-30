@@ -113,18 +113,29 @@ namespace Backcountry
             dust.Stop();
             var main = dust.main;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
-            main.maxParticles = 160;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(3.2f, 5.8f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(0.18f, 0.55f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.022f, 0.056f);
-            main.gravityModifier = 0.010f;
+            main.maxParticles = 140;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(3.4f, 5.8f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.15f, 0.45f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.035f, 0.075f);
+            main.gravityModifier = 0.012f;
             main.startColor = new ParticleSystem.MinMaxGradient(
-                new Color(0.95f, 0.98f, 1.00f, 0.36f),
-                new Color(1.00f, 0.98f, 0.92f, 0.54f));
+                new Color(0.96f, 0.98f, 1.00f, 0.24f),
+                new Color(1.00f, 0.99f, 0.95f, 0.36f));
+
+            var texAnim = dust.textureSheetAnimation;
+            texAnim.enabled = true;
+            texAnim.mode = ParticleSystemAnimationMode.Grid;
+            texAnim.numTilesX = 4;
+            texAnim.numTilesY = 4;
+            texAnim.animation = ParticleSystemAnimationType.SingleRow;
+            texAnim.rowMode = ParticleSystemAnimationRowMode.Custom;
+            texAnim.rowIndex = 3;
+            texAnim.frameOverTime = new ParticleSystem.MinMaxCurve(0f);
+            texAnim.startFrame = new ParticleSystem.MinMaxCurve(0f, 1f);
 
             emission = dust.emission;
             emission.enabled = true;
-            emission.rateOverTime = 24f;
+            emission.rateOverTime = 16f;
 
             var shape = dust.shape;
             shape.enabled = true;
@@ -134,18 +145,18 @@ namespace Backcountry
             vel = dust.velocityOverLifetime;
             vel.enabled = true;
             vel.space = ParticleSystemSimulationSpace.World;
-            velXCurve = new ParticleSystem.MinMaxCurve(0.65f, 1.35f);
-            velZCurve = new ParticleSystem.MinMaxCurve(0.40f, 0.88f);
+            velXCurve = new ParticleSystem.MinMaxCurve(0.55f, 1.15f);
+            velZCurve = new ParticleSystem.MinMaxCurve(0.35f, 0.75f);
             vel.x = velXCurve;
-            vel.y = new ParticleSystem.MinMaxCurve(-0.18f, 0.10f);
+            vel.y = new ParticleSystem.MinMaxCurve(-0.16f, 0.08f);
             vel.z = velZCurve;
 
             var col = dust.colorOverLifetime;
             col.enabled = true;
             var grad = new Gradient();
             grad.SetKeys(
-                new[] { new GradientColorKey(new Color(0.96f, 0.98f, 1f), 0f), new GradientColorKey(new Color(1f, 0.98f, 0.94f), 1f) },
-                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.70f, 0.25f), new GradientAlphaKey(0.70f, 0.75f), new GradientAlphaKey(0f, 1f) });
+                new[] { new GradientColorKey(new Color(0.97f, 0.99f, 1f), 0f), new GradientColorKey(new Color(1f, 0.99f, 0.96f), 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.65f, 0.25f), new GradientAlphaKey(0.65f, 0.75f), new GradientAlphaKey(0f, 1f) });
             col.color = new ParticleSystem.MinMaxGradient(grad);
 
             var rend = dust.GetComponent<ParticleSystemRenderer>();
@@ -159,9 +170,9 @@ namespace Backcountry
         public void Update(Camera cam, float speed, float atmosIntensity)
         {
             if (cam == null) return;
-            anchor.position = cam.transform.position + cam.transform.forward * 10f + Vector3.up * 2.0f;
+            anchor.position = cam.transform.position + cam.transform.forward * 11f + Vector3.up * 2.0f;
             float active = Mathf.Clamp(atmosIntensity, 0f, 1.25f);
-            float rate = active < 0.05f ? 0f : (20f + Mathf.Clamp01(speed / 26f) * 26f) * active;
+            float rate = active < 0.05f ? 0f : (14f + Mathf.Clamp01(speed / 26f) * 18f) * active;
             if (Mathf.Abs(rate - lastRate) > 0.5f)
             {
                 lastRate = rate;
@@ -169,11 +180,11 @@ namespace Backcountry
             }
             if (rate > 0f)
             {
-                float gust = 0.85f + 0.42f * Mathf.Sin(Time.time * 0.38f);
-                velXCurve.constantMin = 0.60f * gust;
-                velXCurve.constantMax = 1.35f * gust;
-                velZCurve.constantMin = 0.38f * gust;
-                velZCurve.constantMax = 0.86f * gust;
+                float gust = 0.85f + 0.40f * Mathf.Sin(Time.time * 0.38f);
+                velXCurve.constantMin = 0.55f * gust;
+                velXCurve.constantMax = 1.15f * gust;
+                velZCurve.constantMin = 0.35f * gust;
+                velZCurve.constantMax = 0.75f * gust;
                 vel.x = velXCurve;
                 vel.z = velZCurve;
             }

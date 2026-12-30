@@ -19,6 +19,7 @@ namespace Backcountry
         readonly bool film = Array.IndexOf(Environment.GetCommandLineArgs(), "-movementFilm") >= 0;
         bool failed;
         readonly int lensIndex = -1;
+        readonly int colorGradeOverride = -1;
         readonly bool povFilm;
         BinaryWriter filmAudio;
         float[] audioFrame;
@@ -45,6 +46,9 @@ namespace Backcountry
             int li = Array.IndexOf(args, "-backcountryLens");
             if (li >= 0 && li + 1 < args.Length && int.TryParse(args[li + 1], out int index))
                 lensIndex = index;
+            int gi = Array.IndexOf(args, "-backcountryColorGrade");
+            if (gi >= 0 && gi + 1 < args.Length && int.TryParse(args[gi + 1], out int gradeIdx))
+                colorGradeOverride = gradeIdx;
             benchPreset = -1;
             int pi = Array.IndexOf(args, "-backcountryPreset");
             if (pi >= 0 && pi + 1 < args.Length) int.TryParse(args[pi + 1], out benchPreset);
@@ -1151,7 +1155,37 @@ namespace Backcountry
                 case 577: Check("skier-side", run.State == SkiRun.Phase.Skiing); break;
                 case 588: Check("skier-front", !run.FirstPerson && run.State == SkiRun.Phase.Skiing); break;
 
-                case 598:
+                // First-person deep powder slash QA (wide-open Glacier Cirque Bowl: bow wave, snow chunks, face-shot & ski snow cover!)
+                case 594:
+                    run.EnterFreeSki(7);
+                    run.TeleportFreeExplore(-1400f, -220f, 14f);
+                    run.ApplyPerspective(true);
+                    if (run.Settings != null) run.Settings.hideHud = true;
+                    break;
+                case 692: Check("fp-powder-slash", run.FirstPerson && run.Motor.Speed > 8f); break;
+
+                // Pixel-aligned cinematic Color Grade preset comparison at Juniper Boulevard first-person overlook
+                case 698:
+                    run.EnterFreeSki(0);
+                    run.ApplyPerspective(true);
+                    if (run.Settings != null)
+                    {
+                        run.Settings.hideHud = true;
+                        run.Settings.colorGrade = 0;
+                        run.Quality?.ApplyCurrent(false, true, run.Perf);
+                    }
+                    break;
+                case 706: Check("grade-0-alpine-cinema", true); break;
+                case 708: if (run.Settings != null) { run.Settings.colorGrade = 1; run.Quality?.ApplyCurrent(false, true, run.Perf); } break;
+                case 714: Check("grade-1-crisp-natural", true); break;
+                case 716: if (run.Settings != null) { run.Settings.colorGrade = 2; run.Quality?.ApplyCurrent(false, true, run.Perf); } break;
+                case 722: Check("grade-2-golden-morning", true); break;
+                case 724: if (run.Settings != null) { run.Settings.colorGrade = 3; run.Quality?.ApplyCurrent(false, true, run.Perf); } break;
+                case 730: Check("grade-3-glacier-cold", true); break;
+                case 732: if (run.Settings != null) { run.Settings.colorGrade = 4; run.Quality?.ApplyCurrent(false, true, run.Perf); } break;
+                case 738: Check("grade-4-kodak-film", true); break;
+
+                case 744:
                     Debug.Log(failed ? "SCENIC FAILED" : "SCENIC PASSED");
                     Application.Quit(failed ? 1 : 0);
                     break;
@@ -1191,11 +1225,17 @@ namespace Backcountry
             if (!film && step >= 479 && step < 490) keys.Set(Key.A, true);
             if (step == 495) keys.Set(Key.Space, true);
             if ((!film && step >= 516 && step < 532) || (step >= 549 && step < 564)) keys.Set(Key.D, true);
-            if (step >= 545)
+            if (step >= 545 && step < 594)
             {
                 mouse = mouse.WithButton(MouseButton.Right);
                 if (step < 553) mouse.scroll = new Vector2(0, 16);
                 if (step >= 565 && step < 584) mouse.delta = new Vector2(33, 4);
+            }
+            if (step >= 600 && step < 694)
+            {
+                // Accelerate straight down wide-open Glacier Cirque powder bowl, then carve hard right into deep snow!
+                keys.Set(Key.W, true);
+                keys.Set(Key.D, step >= 672 && step < 694);
             }
 
             InputSystem.QueueStateEvent(Keys, keys);
@@ -1243,6 +1283,11 @@ namespace Backcountry
         {
             frame++;
             if (frame == 1 && lensIndex >= 0) run.Settings.SelectLens(lensIndex);
+            if (frame == 1 && colorGradeOverride >= 0 && run.Settings != null)
+            {
+                run.Settings.colorGrade = Mathf.Clamp(colorGradeOverride, 0, 4);
+                run.Quality?.ApplyCurrent(false, true, run.Perf);
+            }
             if (times != null)
             {
                 Profile();

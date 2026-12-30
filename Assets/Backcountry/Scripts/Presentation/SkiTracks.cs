@@ -75,9 +75,9 @@ namespace Backcountry
             {
                 ref readonly var contact = ref contacts[i / 2];
                 bool powder = contact.Surface == Surface.Powder;
-                float depth = powder ? 1.25f : contact.Surface == Surface.Ice ? .45f : .92f;
-                float width = Mathf.Lerp(.052f, .17f, slip) * (powder ? 1.24f : 1f);
-                byte alpha = (byte)Mathf.Clamp((92 + 110 * contact.Pressure + 75 * slip) * depth, 40, 245);
+                float depth = powder ? 1.42f : contact.Surface == Surface.Ice ? .48f : .96f;
+                float width = Mathf.Lerp(.056f, .195f, slip) * (powder ? 1.48f : 1f);
+                byte alpha = (byte)Mathf.Clamp((105 + 115 * contact.Pressure + 82 * slip) * depth, 45, 250);
                 var col = new Color32(255, 255, 255, alpha);
                 Vector3 up = contact.Up;
                 Vector3 edge = contact.Point + contact.Right * (i % 2 == 0 ? -width : width);

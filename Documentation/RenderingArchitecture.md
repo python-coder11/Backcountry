@@ -59,15 +59,25 @@ Auditing the pre-Q5 baseline (`895e288`) against live Metal captures identified 
 - **Conifers & distant pines**: Unified `AlpineSun` + `EvaluateAlpineAmbientRich` across `ConiferFoliage`, `ConiferSnow`, `ConiferBark`, and `Alpine` (`DISTANT_PINES`). Replaced polka-dot `6.2/m` bough noise with organic snow cushions, lifted living Engelmann spruce needle chroma with warm backlit needle translucency, grounded trunk bases with dark root-well AO (`0.46 → 1.0`), and upgraded `DISTANT_PINES` to dynamically lit organic snow-clumped crowns matching `LOD2` conifers seamlessly.
 - **GPU efficiency in dense forests**: Distance-gated near-only noise, translucency, and GGX specular on far LOD2 conifers (`> 80–160 m`) plus exact `< 45 m` early-out in `ApplyAlpineAtmosphere`, recovering `1.2–2.1 ms` GPU in dense spruce glades with zero visual change.
 
-### First-Person Equipment, Snow Spray & Motion Vectors (`EquipmentPBR.shader`, `SkiTopsheet.shader`, `SkiTracks.shader`, `SnowSpray.shader`, `SkierView.cs`)
+### First-Person Equipment, Snow Spray & Motion Vectors (`EquipmentPBR.shader`, `SkiTopsheet.shader`, `SkiTracks.shader`, `SnowSpray.shader`, `SnowSprayAtlas.png`, `SkierView.cs`, `ChaseCamera.cs`, `SkiSound.cs`)
 - Unified skier shell, leather gloves, freeride skis, bindings, poles, ski tracks, and spray onto the shared alpine lighting and snow-bounce fill, matching surrounding snow and conifer shadows seamlessly.
-- Replaced opaque blue close-range spray blobs with crisp translucent icy-white snow grains (`SnowSpray.cs`, `SnowSpray.shader`).
+- Rebuilt snow displacement as a physically grounded dual-layer authored sprite system (`SnowSprayAtlas.png` 1024 px 4×4 RGBA sheet: top 2 rows feathery dry-snow powder plumes, bottom 2 rows crisp granular ski-edge crystal splashes) with `WholeSheet` per-particle birth-locked tile selection (zero mid-flight flicker, zero world-space noise swimming, zero spinning, zero mid-air camera spawns). In deep powder and hard carves, snow launches physically off the front ski shovels and outside cutting edges with realistic ballistic arcs, upright sunlit-crest / glacial-blue underside lighting under AgX, and smooth aerodynamic drag into a trailing roostertail, while staying spotless when cruising straight on groomers.
+- Enhanced first-person tactile skiing immersion: deep-powder ski float/sink (`4.8–9.2 cm`) with rockered tip planing and dynamic topsheet snow accumulation (`_SnowCover`), deeper carved powder trenches with sunlit berms, turn-apex camera head lead, carving G-force / landing compression dip, distinct tactile feel on powder vs. corduroy vs. ice, and dual-band stereo billowing powder swoosh audio.
 - Added `LightMode = "MotionVectors"` passes to `EquipmentPBR.shader` (supporting skinned `TEXCOORD4` `positionOld`) and `SkiTopsheet.shader` (supporting dynamic `FlexSki` deformation), enabled `MotionVectorGenerationMode.Object` on player gear, and switched `MotionBlur` to `MotionBlurMode.CameraAndObjects` (`Low = 0.065`, clamp `0.014`) so moving ski tips and gloves remain razor-sharp at 60–100 km/h while peripheral snow preserves subtle speed sensation.
 
-### Shadows, Exposure, AgX Tonemapping & Anti-Aliasing (`VisualsSetup.cs`, `GameSettings.cs`, `PC_RPAsset.asset`, `PC_Renderer.asset`, `DefaultVolumeProfile.asset`)
+![First-person deep powder bow wave and snow-dusted ski shovels](FirstPersonPowder.png)
+
+### Shadows, Exposure, AgX Tonemapping, Cinematic Color Grades & Anti-Aliasing (`VisualsSetup.cs`, `GameSettings.cs`, `MenuSystem.cs`, `PC_RPAsset.asset`, `PC_Renderer.asset`, `DefaultVolumeProfile.asset`)
 - **Shadows**: Tightened URP depth bias (`0.22 → 0.14`) and normal bias (`0.72 → 0.48`), refined 2- and 3-cascade splits (`0.16`, `0.10 / 0.34`, cascade border `0.20`) for crisp close-range tree/rock/skier grounding, and tuned `AlpineSSAO` (`Intensity 0.46`, `DirectLightingStrength 0.16`, `Radius 0.36`, `Falloff 85`) for clean contact creases without dark snow halos.
-- **Exposure & AgX vs ACES**: Migrated `DefaultVolumeProfile.asset` from ACES to URP 17.7 **AgX** (`agxContrast 1.28`, `agxMidGrey 0.162`, `postExposure -0.18`, `saturation +5`, `temperature -2`, restrained `Bloom 0.18` at threshold `1.18`, gentle `Vignette 0.09`). AgX preserves pure winter snow highlights and crisp sky blue without ACES's highlight-desaturation muddiness or shadow crush.
+- **Exposure, AgX & 5 Selectable Cinematic Color Grades**: Migrated `DefaultVolumeProfile.asset` from ACES to URP 17.7 **AgX** (`ColorGradePreset`, configurable in **Settings → Graphics → Color Grade** or cycled live with **`G`** while skiing without affecting `V` amber goggle lens tint or quality presets):
+  1. **Alpine Cinema** (Default) — Rich theatrical contrast, crisp cool glacial shadows, warm sunlit snow crests, and balanced alpine depth.
+  2. **Crisp Natural** — Clean, restrained documentary alpine daylight faithful to pure winter photography.
+  3. **Golden Morning** — Warmer golden-hour sun glow across snow crests with soft alpine-blue shadows.
+  4. **Glacier Cold** — High-altitude crisp blue-steel winter air with stark sunlit snow highlights.
+  5. **Kodak Film** — Subtle vintage 35 mm winter film look with warm highlights, soft filmic shadow lift, and fine organic grain.
 - **Anti-aliasing & upscaling**: Added `AntiAliasingChoice.SMAA` (`Balanced` / `Adaptive` default, Medium quality on Tier 1 / High on Tier 2), calibrated URP `TAA` (`High`, `baseBlendFactor 0.84`, `CAS 0.22`, `mipBias -0.35`), kept `MSAA 4×` on `High`/`Ultra`, `FXAA` on `Performance`, and enabled `FSR 1.0` upscaling whenever `renderScale < 0.99`.
+
+![Comparison of all five selectable cinematic Color Grade presets](ColorGrades.png)
 
 ## 5. Quantitative Photometric Verification (Before vs After)
 

@@ -96,6 +96,21 @@ namespace Backcountry.Editor
 
             ConfigureSrgbTex($"{TexDir}/ConiferBranchAlbedo.png", alphaCutout: true);
 
+            // Authored 4x4 snow spray sprite sheet (soft dry-snow powder mist + crisp kicked snow grains)
+            var sprayImp = AssetImporter.GetAtPath($"{TexDir}/SnowSprayAtlas.png") as TextureImporter;
+            if (sprayImp != null)
+            {
+                sprayImp.textureType = TextureImporterType.Default;
+                sprayImp.sRGBTexture = true;
+                sprayImp.alphaSource = TextureImporterAlphaSource.FromInput;
+                sprayImp.alphaIsTransparency = true;
+                sprayImp.mipmapEnabled = true;
+                sprayImp.wrapMode = TextureWrapMode.Clamp;
+                sprayImp.maxTextureSize = 1024;
+                sprayImp.textureCompression = TextureImporterCompression.Uncompressed;
+                sprayImp.SaveAndReimport();
+            }
+
             // Crisp UI Topographic Ski Trail Map (1024x1024, no mipmap blur)
             var topoImp = AssetImporter.GetAtPath("Assets/Backcountry/Art/Terrain/WorldTopoMap.png") as TextureImporter;
             if (topoImp != null)
@@ -227,6 +242,7 @@ namespace Backcountry.Editor
 
             var trackMat = CreateOrUpdateMat("SkiTracks", "Backcountry/SkiTracks");
             var sprayMat = CreateOrUpdateMat("SnowSpray", "Backcountry/SnowSpray");
+            sprayMat.SetTexture("_MainTex", LoadTex($"{TexDir}/SnowSprayAtlas.png"));
 
             var cfg = AssetDatabase.LoadAssetAtPath<VisualsConfig>(VisualsPath);
             if (cfg == null)
@@ -334,68 +350,66 @@ namespace Backcountry.Editor
             var profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>("Assets/Settings/DefaultVolumeProfile.asset");
             if (profile != null)
             {
-                // AgX Filmic HDR tonemapping calibrated for sunlit alpine snow:
-                // bright sunlit snow retains tactile relief (~0.82..0.89 display) while specular glints & sun roll smoothly to white!
+                // Alpine Cinema default AgX Filmic HDR tonemapping & cinematic alpine color grade
                 if (profile.TryGet<Tonemapping>(out var tone))
                 {
                     tone.active = true;
-                    tone.mode.overrideState = true;
-                    tone.mode.value = TonemappingMode.AgX;
-                    tone.agxContrast.overrideState = true;
-                    tone.agxContrast.value = 1.28f;
-                    tone.agxMidGrey.overrideState = true;
-                    tone.agxMidGrey.value = 0.162f;
+                    tone.mode.Override(TonemappingMode.AgX);
+                    tone.agxContrast.Override(1.33f);
+                    tone.agxMidGrey.Override(0.160f);
                 }
-                // Restrained high-threshold optical solar & micro-crystal glint bloom (never blooms diffuse snowfields!)
                 if (profile.TryGet<Bloom>(out var bloom))
                 {
                     bloom.active = true;
-                    bloom.threshold.overrideState = true;
-                    bloom.threshold.value = 1.38f;
-                    bloom.intensity.overrideState = true;
-                    bloom.intensity.value = 0.16f;
-                    bloom.scatter.overrideState = true;
-                    bloom.scatter.value = 0.66f;
+                    bloom.threshold.Override(1.28f);
+                    bloom.intensity.Override(0.20f);
+                    bloom.scatter.Override(0.68f);
                 }
                 if (profile.TryGet<ColorAdjustments>(out var colorAdj))
                 {
                     colorAdj.active = true;
-                    colorAdj.postExposure.overrideState = true;
-                    colorAdj.postExposure.value = -0.18f;
-                    colorAdj.contrast.overrideState = true;
-                    colorAdj.contrast.value = 7f;
-                    colorAdj.saturation.overrideState = true;
-                    colorAdj.saturation.value = 6f;
+                    colorAdj.postExposure.Override(-0.20f);
+                    colorAdj.contrast.Override(13f);
+                    colorAdj.saturation.Override(14f);
+                }
+                if (profile.TryGet<WhiteBalance>(out var wb))
+                {
+                    wb.active = true;
+                    wb.temperature.Override(3f);
+                    wb.tint.Override(1f);
                 }
                 if (profile.TryGet<SplitToning>(out var split))
                 {
                     split.active = true;
-                    split.shadows.overrideState = true;
-                    split.shadows.value = new Color(0.488f, 0.500f, 0.520f, 1f);
-                    split.highlights.overrideState = true;
-                    split.highlights.value = new Color(0.514f, 0.508f, 0.496f, 1f);
-                    split.balance.overrideState = true;
-                    split.balance.value = 0f;
+                    split.shadows.Override(new Color(0.418f, 0.488f, 0.605f, 1f));
+                    split.highlights.Override(new Color(0.582f, 0.530f, 0.444f, 1f));
+                    split.balance.Override(8f);
+                }
+                if (profile.TryGet<LiftGammaGain>(out var lgg))
+                {
+                    lgg.active = true;
+                    lgg.lift.Override(new Vector4(0.984f, 0.992f, 1.014f, -0.012f));
+                    lgg.gamma.Override(new Vector4(1.002f, 1.000f, 0.998f, 0f));
+                    lgg.gain.Override(new Vector4(1.018f, 1.006f, 0.990f, 0.008f));
+                }
+                if (profile.TryGet<FilmGrain>(out var grain))
+                {
+                    grain.active = false;
+                    grain.intensity.Override(0f);
                 }
                 // CameraAndObjects motion blur: crisp first-person skis/gloves via MotionVectors while world rushes smoothly!
                 if (!profile.TryGet<MotionBlur>(out var mb)) mb = profile.Add<MotionBlur>(true);
                 mb.active = true;
-                mb.mode.overrideState = true;
-                mb.mode.value = MotionBlurMode.CameraAndObjects;
-                mb.quality.overrideState = true;
-                mb.quality.value = MotionBlurQuality.High;
-                mb.intensity.overrideState = true;
-                mb.intensity.value = 0.065f;
-                mb.clamp.overrideState = true;
-                mb.clamp.value = 0.014f;
+                mb.mode.Override(MotionBlurMode.CameraAndObjects);
+                mb.quality.Override(MotionBlurQuality.Low);
+                mb.intensity.Override(0.065f);
+                mb.clamp.Override(0.014f);
 
-                // Ultra-restrained photographic vignette (dynamically modulated by speed in ChaseCamera)
+                // Cinematic vignette (dynamically modulated by speed & powder plumes in ChaseCamera)
                 if (!profile.TryGet<Vignette>(out var vig)) vig = profile.Add<Vignette>(true);
                 vig.active = true;
-                vig.intensity.overrideState = true;
-                vig.intensity.value = 0.06f;
-                vig.smoothness.overrideState = true;
-                vig.smoothness.value = 0.52f;
+                vig.intensity.Override(0.11f);
+                vig.smoothness.Override(0.54f);
 
                 EditorUtility.SetDirty(profile);
             }

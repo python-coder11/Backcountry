@@ -11,6 +11,7 @@ namespace Backcountry
     public enum AntiAliasingChoice { Off = 0, FXAA = 1, MSAA4x = 2, TAA = 3, SMAA = 4 }
     public enum MotionBlurChoice { Off = 0, Low = 1, Medium = 2, High = 3 }
     public enum DisplayModeChoice { Windowed = 0, Borderless = 1, Fullscreen = 2 }
+    public enum ColorGradePreset { AlpineCinema = 0, CrispNatural = 1, GoldenMorning = 2, GlacierCold = 3, KodakFilm = 4 }
 
     public readonly struct DisplayPacingInfo
     {
@@ -71,6 +72,7 @@ namespace Backcountry
         public int shaderTier = 1; // 0 = Performance, 1 = Balanced/Adaptive, 2 = High/Ultra
         public int antiAliasing = (int)AntiAliasingChoice.SMAA;
         public int motionBlur = (int)MotionBlurChoice.Low;
+        public int colorGrade = (int)ColorGradePreset.AlpineCinema;
 
         // Camera & Immersion
         public bool defaultFirstPerson = true;
@@ -297,6 +299,7 @@ namespace Backcountry
             shaderTier = Mathf.Clamp(shaderTier, 0, 2);
             antiAliasing = Mathf.Clamp(antiAliasing, 0, 4);
             motionBlur = Mathf.Clamp(motionBlur, 0, 3);
+            colorGrade = Mathf.Clamp(colorGrade, 0, 4);
             baseFov = Mathf.Clamp(baseFov, 64f, 120f);
             lensCurvature = Mathf.Clamp01(lensCurvature);
             cameraMovement = Mathf.Clamp01(cameraMovement);
@@ -404,6 +407,165 @@ namespace Backcountry
             _ => 0f
         };
 
+        public static string ColorGradeLabel(ColorGradePreset grade) => grade switch {
+            ColorGradePreset.CrispNatural  => "Crisp Natural",
+            ColorGradePreset.GoldenMorning => "Golden Morning",
+            ColorGradePreset.GlacierCold   => "Glacier Cold",
+            ColorGradePreset.KodakFilm     => "Kodak Film",
+            _ => "Alpine Cinema"
+        };
+
+        public string ColorGradeName => ColorGradeLabel((ColorGradePreset)Mathf.Clamp(colorGrade, 0, 4));
+
+        public float ColorGradeVignetteBase => (ColorGradePreset)Mathf.Clamp(colorGrade, 0, 4) switch {
+            ColorGradePreset.CrispNatural  => 0.06f,
+            ColorGradePreset.GoldenMorning => 0.13f,
+            ColorGradePreset.GlacierCold   => 0.14f,
+            ColorGradePreset.KodakFilm     => 0.12f,
+            _ => 0.11f
+        };
+
+        public void ApplyColorGrade(Volume volume, float effAtmos = 1f)
+        {
+            if (volume == null || volume.sharedProfile == null) return;
+            var profile = volume.sharedProfile;
+            var grade = (ColorGradePreset)Mathf.Clamp(colorGrade, 0, 4);
+
+            float agxContrast, agxMidGrey, postExp, contrast, saturation, wbTemp, wbTint;
+            Color splitShadow, splitHi;
+            float splitBal;
+            Vector4 lift, gamma, gain;
+            float bloomThresh, bloomInt, bloomScatter, grainInt;
+
+            switch (grade)
+            {
+                case ColorGradePreset.CrispNatural:
+                    agxContrast = 1.28f; agxMidGrey = 0.162f;
+                    postExp = -0.18f; contrast = 7f; saturation = 6f;
+                    wbTemp = 0f; wbTint = 0f;
+                    splitShadow = new Color(0.488f, 0.500f, 0.520f, 1f);
+                    splitHi     = new Color(0.514f, 0.508f, 0.496f, 1f);
+                    splitBal    = 0f;
+                    lift  = new Vector4(1f, 1f, 1f, 0f);
+                    gamma = new Vector4(1f, 1f, 1f, 0f);
+                    gain  = new Vector4(1f, 1f, 1f, 0f);
+                    bloomThresh = 1.38f; bloomInt = 0.16f; bloomScatter = 0.66f;
+                    grainInt = 0f;
+                    break;
+
+                case ColorGradePreset.GoldenMorning:
+                    agxContrast = 1.32f; agxMidGrey = 0.160f;
+                    postExp = -0.19f; contrast = 14f; saturation = 17f;
+                    wbTemp = 14f; wbTint = 2f;
+                    splitShadow = new Color(0.402f, 0.462f, 0.625f, 1f);
+                    splitHi     = new Color(0.635f, 0.540f, 0.400f, 1f);
+                    splitBal    = 12f;
+                    lift  = new Vector4(0.974f, 0.985f, 1.022f, -0.014f);
+                    gamma = new Vector4(1.004f, 1.000f, 0.993f, 0f);
+                    gain  = new Vector4(1.038f, 1.006f, 0.958f, 0.010f);
+                    bloomThresh = 1.22f; bloomInt = 0.24f; bloomScatter = 0.70f;
+                    grainInt = 0f;
+                    break;
+
+                case ColorGradePreset.GlacierCold:
+                    agxContrast = 1.35f; agxMidGrey = 0.160f;
+                    postExp = -0.22f; contrast = 15f; saturation = 7f;
+                    wbTemp = -10f; wbTint = 1f;
+                    splitShadow = new Color(0.395f, 0.502f, 0.632f, 1f);
+                    splitHi     = new Color(0.486f, 0.516f, 0.556f, 1f);
+                    splitBal    = -10f;
+                    lift  = new Vector4(0.976f, 0.996f, 1.024f, -0.016f);
+                    gamma = new Vector4(0.994f, 1.000f, 1.010f, 0f);
+                    gain  = new Vector4(0.994f, 1.008f, 1.028f, 0.006f);
+                    bloomThresh = 1.32f; bloomInt = 0.18f; bloomScatter = 0.64f;
+                    grainInt = 0f;
+                    break;
+
+                case ColorGradePreset.KodakFilm:
+                    agxContrast = 1.29f; agxMidGrey = 0.163f;
+                    postExp = -0.19f; contrast = 11f; saturation = 15f;
+                    wbTemp = 9f; wbTint = -4f;
+                    splitShadow = new Color(0.440f, 0.515f, 0.542f, 1f);
+                    splitHi     = new Color(0.598f, 0.548f, 0.446f, 1f);
+                    splitBal    = 6f;
+                    lift  = new Vector4(1.010f, 1.016f, 1.020f, 0.012f);
+                    gamma = new Vector4(1.008f, 1.002f, 0.986f, 0f);
+                    gain  = new Vector4(1.024f, 1.008f, 0.974f, 0.006f);
+                    bloomThresh = 1.24f; bloomInt = 0.22f; bloomScatter = 0.70f;
+                    grainInt = 0.11f;
+                    break;
+
+                default: // AlpineCinema (Default!)
+                    agxContrast = 1.33f; agxMidGrey = 0.160f;
+                    postExp = -0.20f; contrast = 13f; saturation = 14f;
+                    wbTemp = 3f; wbTint = 1f;
+                    splitShadow = new Color(0.418f, 0.488f, 0.605f, 1f);
+                    splitHi     = new Color(0.582f, 0.530f, 0.444f, 1f);
+                    splitBal    = 8f;
+                    lift  = new Vector4(0.984f, 0.992f, 1.014f, -0.012f);
+                    gamma = new Vector4(1.002f, 1.000f, 0.998f, 0f);
+                    gain  = new Vector4(1.018f, 1.006f, 0.990f, 0.008f);
+                    bloomThresh = 1.28f; bloomInt = 0.20f; bloomScatter = 0.68f;
+                    grainInt = 0f;
+                    break;
+            }
+
+            if (profile.TryGet<Tonemapping>(out var tone))
+            {
+                tone.active = true;
+                tone.mode.Override(TonemappingMode.AgX);
+                tone.agxContrast.Override(agxContrast);
+                tone.agxMidGrey.Override(agxMidGrey);
+            }
+            if (profile.TryGet<ColorAdjustments>(out var ca))
+            {
+                ca.active = true;
+                ca.postExposure.Override(postExp);
+                ca.contrast.Override(contrast);
+                ca.saturation.Override(saturation);
+            }
+            if (profile.TryGet<WhiteBalance>(out var wb))
+            {
+                wb.active = true;
+                wb.temperature.Override(wbTemp);
+                wb.tint.Override(wbTint);
+            }
+            if (profile.TryGet<SplitToning>(out var split))
+            {
+                split.active = true;
+                split.shadows.Override(splitShadow);
+                split.highlights.Override(splitHi);
+                split.balance.Override(splitBal);
+            }
+            if (profile.TryGet<LiftGammaGain>(out var lgg))
+            {
+                lgg.active = true;
+                lgg.lift.Override(lift);
+                lgg.gamma.Override(gamma);
+                lgg.gain.Override(gain);
+            }
+            if (profile.TryGet<Bloom>(out var bloom))
+            {
+                bloom.active = effAtmos > 0.05f;
+                bloom.threshold.Override(bloomThresh);
+                bloom.intensity.Override(bloomInt * Mathf.Clamp(effAtmos, 0.45f, 1.15f));
+                bloom.scatter.Override(bloomScatter);
+            }
+            if (profile.TryGet<Vignette>(out var vig))
+            {
+                vig.active = true;
+                vig.intensity.Override(ColorGradeVignetteBase);
+                vig.smoothness.Override(0.54f);
+            }
+            if (profile.TryGet<FilmGrain>(out var grain))
+            {
+                grain.active = grainInt > 0.001f;
+                grain.type.Override(FilmGrainLookup.Thin1);
+                grain.intensity.Override(grainInt);
+                grain.response.Override(0.75f);
+            }
+        }
+
         public DisplayPacingInfo ApplyFramePacing(bool automated)
         {
             double refreshHz = QueryDisplayRefreshHz();
@@ -449,12 +611,7 @@ namespace Backcountry
                 }
             }
 
-            if (volume != null && volume.sharedProfile != null && volume.sharedProfile.TryGet<Bloom>(out var bloom))
-            {
-                bloom.active = effAtmos > 0.05f;
-                bloom.intensity.overrideState = true;
-                bloom.intensity.value = 0.18f * Mathf.Clamp(effAtmos, 0.40f, 1.15f);
-            }
+            ApplyColorGrade(volume, effAtmos);
         }
 
         public void ApplyRuntime(Camera cam, VisualsConfig visuals, Volume volume,

@@ -50,16 +50,23 @@ Shader "Backcountry/SkiTopsheet"
                 half shadow = lerp(sun.shadowAttenuation, 1.0, BackcountryShadowFadeMask(dist));
 
                 half3 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, p.uv).rgb;
-                // Natural alpine powder catches along steel edges & ahead of toe piece (matches SnowTerrain!)
-                float2 uv = p.uv * float2(7.0, 92.0) + _PowderOffset;
+                // Dynamic snow accumulation: clean vibrant orange tips on groomers, patchy fluffy snow draping shovels in deep powder!
+                float2 uv = p.uv * float2(6.5, 84.0) + _PowderOffset;
+                half cover = saturate(_SnowCover);
                 half edge = smoothstep(0.24, 0.50, abs(p.uv.x - 0.5));
-                half buildup = edge * 0.31 + 0.18 * saturate(1.0 - abs(p.uv.y - 0.60) * 5.0);
+                half tipShovel = smoothstep(0.52, 0.92, p.uv.y);
+                half toePocket = saturate(1.0 - abs(p.uv.y - 0.62) * 4.8);
+                half buildup = edge * (0.16 + 0.24 * cover) + tipShovel * (0.48 * cover) + toePocket * (0.20 * cover);
                 half coarse = BackcountryNoise(uv);
                 half fine = lerp(BackcountryNoise(uv * 3.85), 0.5, saturate(length(fwidth(uv)) * 1.8));
-                half powder = smoothstep(0.83, 1.09, coarse * 0.63 + fine * 0.37 + buildup + _SnowCover * 0.28);
-                powder *= saturate((9.0 - dist) * 0.25);
+                half snowField = coarse * 0.62 + fine * 0.38 + buildup + cover * 0.22;
+                half powder = smoothstep(0.92, 1.18, snowField);
+                powder *= saturate((11.0 - dist) * 0.25);
 
-                albedo = lerp(albedo, half3(0.925, 0.950, 0.985), powder);
+                // Tactile bright powder pillow tint & subtle crystal normal relief on snow-covered tips
+                half3 snowTint = half3(0.915, 0.945, 0.985) * (0.94 + 0.10 * fine);
+                albedo = lerp(albedo, snowTint, powder);
+                N = normalize(lerp(N, normalize(N + half3((fine - 0.5) * 0.24, 0.18, (coarse - 0.5) * 0.24)), powder * 0.72));
                 // Subtle contact darkening under binding deck
                 albedo *= 1.0 - 0.26 * saturate(1.0 - abs(p.uv.y - 0.48) * 5.2);
 
