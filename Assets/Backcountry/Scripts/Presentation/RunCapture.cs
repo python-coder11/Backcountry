@@ -1131,7 +1131,13 @@ namespace Backcountry
                     break;
                 case 118: Check("rock4k-09-ridgespire-closeup", true); break;
 
-                case 124:
+                case 122:
+                    run.TeleportFreeExplore(-1456f, -664f, 270f);
+                    PlaceEnvCamera(new Vector3(-1456f, H(-1456f, -664f) + 1.45f, -664f),
+                                   new Vector3(-1453f, H(-1453f, -662f) + .2f, -662f), 64f);
+                    break;
+                case 134: Check("rock4k-10-traverse-bedrock", true); break;
+                case 140:
                     Debug.Log(failed ? "ROCKQA FAILED" : "ROCKQA PASSED");
                     Application.Quit(failed ? 1 : 0);
                     break;

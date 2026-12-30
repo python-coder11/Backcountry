@@ -26,7 +26,7 @@ Adjust **Vertical Field of View** from 64° to 120° and **Lens Curvature** from
 | Dynamic Speed FOV | On | Up to 3.5° of additional vertical coverage at 30 m/s, about 2.9° at default movement. |
 | Camera Movement | 70% | Acceleration, impact and flight pitch response, fore-aft inertia and speed effects. The eye still follows posture and the ground at zero. |
 | Turn Banking | 45% | Independent roll. Set it to zero for a level horizon in turns. |
-| Trick Camera | Stabilized | Looks along travel in flight. Follow spin uses skier yaw. Both keep flips upright. |
+| Trick Camera | Stabilized | Holds the takeoff view in flight. Follow spin uses skier yaw. Both keep flips upright. |
 | Goggle Tint | Clear | Optional amber filter on the first-person scene. |
 | Graphics → Motion Blur | Preset dependent | Off through High. Exposure falls to zero on camera cuts and manual looks. |
 | Controls → Free-Look Sensitivity | 1× | Right drag or right stick. Vertical inversion is separate. |
@@ -72,6 +72,6 @@ The recording path starts each shot directly in FreeExplore. Mouse deltas use th
 
 ## Limits
 
-Pressure still comes from one simulated support model. Per-ski contact, flex, powder depth and the pole plant are visual approximations. A sharp terrain break can intersect a shovel or basket. The near eye can still see part of a shoulder during switch travel. Goggle tint is optional. Droplets and screen reflections were omitted to keep the landing visible. No new runtime dependency, third-party footage, resort construction or change to terrain or collision rules is included.
+Pressure still comes from one simulated support model. Per-ski contact, flex, powder depth and the pole plant are visual approximations. A sharp terrain break can intersect a shovel or basket. Goggle tint is optional. Droplets and screen reflections were omitted to keep the landing visible. Both cameras follow skier heading during backward slides. The head and torso stay aligned with the skis without an automatic shoulder check.
 
 Human testing should cover long sessions, narrow FOV, looking back uphill, manual spins, flips, physical haptics, trackpad sensitivity and whether speed and steepness are readable with the HUD off. Automated replays cannot establish comfort.

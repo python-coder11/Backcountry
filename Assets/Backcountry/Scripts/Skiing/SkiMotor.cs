@@ -26,11 +26,37 @@ namespace Backcountry
     }
 
     // SI units. The skis can rotate independently of the direction of travel.
-    public sealed class SkiMotor
+    public sealed class SkiMotor : ISnow
     {
         readonly ISnow snow;
         readonly SkiTuning tuning;
         Vector3 normal;
+        bool ridingRock;
+
+        // Keep the rig on the support plane across a lip instead of bending the ski down the wall.
+        float ISnow.Height(float x, float z)
+        {
+            if (!ridingRock) return snow.Height(x, z);
+            float plane = Position.y - ((x - Position.x) * normal.x + (z - Position.z) * normal.z) / normal.y;
+            return Mathf.Max(plane, snow.Height(x, z));
+        }
+
+        Surface ISnow.SurfaceAt(float x, float z) => ridingRock ? Surface.Rock : snow.SurfaceAt(x, z);
+
+        float Support(Vector3 p, float ceiling, out Vector3 up, out bool rock)
+        {
+            float terrain = snow.Height(p.x, p.z);
+            if (FreeExplore && Obstacles is IRockSurface field &&
+                field.TryRockTop(new Vector3(p.x, ceiling, p.z), out var hit) && hit.point.y > terrain)
+            {
+                rock = true;
+                up = hit.normal;
+                return hit.point.y;
+            }
+            rock = false;
+            up = Normal(p);
+            return terrain;
+        }
 
         /// <summary>
         /// Enables open-world 360-degree fall-line skiing, flat pole-pushing, low-speed pivoting,
@@ -84,7 +110,7 @@ namespace Backcountry
         public float Slip => Vector3.Dot(Velocity, Orientation(normal) * Vector3.right);
         public float Speed => Velocity.magnitude;
         public float Slope => Vector3.Angle(normal, Vector3.up);
-        public Surface Surface => snow.SurfaceAt(Position.x, Position.z);
+        public Surface Surface => ridingRock ? Surface.Rock : snow.SurfaceAt(Position.x, Position.z);
         public float Friction => Grounded ? tuning.For(Surface).friction : 0;
 
         public SkiMotor(ISnow snow, SkiTuning tuning)
@@ -118,7 +144,8 @@ namespace Backcountry
             poleTapBonus = 1f;
             prevTuckHeld = false;
             LastObstacleContact = default;
-            normal = Normal(Position);
+            float y = Support(Position, Position.y + 120f, out normal, out ridingRock);
+            Position = new Vector3(x, y, z);
             Rotation = Orientation(normal);
         }
 
@@ -229,7 +256,7 @@ namespace Backcountry
             Vector3 v = Velocity + downhill * dt;
             float edge = Mathf.Abs(Edge);
             float support = tuning.gravity * normal.y;
-            if (speed > 1)
+            if (speed > 1 && !ridingRock)
             {
                 Vector3 ahead = Position + Velocity / speed;
                 support += Vector3.Dot(Normal(ahead) - normal, -Velocity) * speed;
@@ -681,9 +708,13 @@ namespace Backcountry
 
             Vector3 prevPos = Position;
             Vector3 next = Position + Velocity * dt;
-            float ground = snow.Height(next.x, next.z);
-            Vector3 up = Normal(next);
-            if (Grounded && Mode == TraversalMode.AlpineSkiing && next.y > ground + .0005f && ClearsCrest())
+            // Limit step-up from below, but sweep the full vertical fall when landing.
+            float ceiling = Mathf.Max(prevPos.y, next.y) + .23f;
+            float ground = Support(next, ceiling, out Vector3 up, out bool rock);
+            if (Grounded && ridingRock && next.y - ground > .18f)
+                Grounded = false;
+            else if (Grounded && !rock && !ridingRock && Mode == TraversalMode.AlpineSkiing &&
+                     next.y > ground + .0005f && ClearsCrest())
                 Grounded = false;
             if (Grounded)
             {
@@ -728,8 +759,7 @@ namespace Backcountry
                 LastObstacleContact = hit;
                 LastHitSpeed = hit.ImpactSpeed;
                 next = hit.ResolvedPosition;
-                up = Normal(next);
-                float hitGround = snow.Height(next.x, next.z);
+                float hitGround = Support(next, ceiling, out up, out rock);
                 if (Grounded || next.y <= hitGround)
                 {
                     next.y = hitGround;
@@ -740,8 +770,7 @@ namespace Backcountry
                 if (FreeExplore && Obstacles.ResolveMovement(next, next, Vector3.zero, 0.34f, 1.72f, out var postHit))
                 {
                     next = postHit.ResolvedPosition;
-                    up = Normal(next);
-                    float postGround = snow.Height(next.x, next.z);
+                    float postGround = Support(next, ceiling, out up, out rock);
                     if (Grounded || next.y <= postGround) next.y = postGround;
                 }
 
@@ -758,7 +787,8 @@ namespace Backcountry
                 ResolvePhysicalObstacleImpact(in hit, up);
             }
 
-            Surface nextSurface = snow.SurfaceAt(next.x, next.z);
+            ridingRock = Grounded && rock;
+            Surface nextSurface = ridingRock ? Surface.Rock : snow.SurfaceAt(next.x, next.z);
             if (FreeExplore && Mode == TraversalMode.AlpineSkiing && !wasGrounded && Grounded)
                 Land(up, nextSurface);
 

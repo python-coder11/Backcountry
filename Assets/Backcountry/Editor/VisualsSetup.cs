@@ -142,7 +142,8 @@ namespace Backcountry.Editor
                 imp.importLights = false;
                 imp.importAnimation = false;
                 imp.animationType = isRigged ? ModelImporterAnimationType.Generic : ModelImporterAnimationType.None;
-                imp.isReadable = false;
+                // Runtime MeshCollider cooking needs the seven close rock meshes.
+                imp.isReadable = path.Contains("/Alpine") && path.EndsWith("_LOD0.fbx");
                 imp.SaveAndReimport();
             }
         }

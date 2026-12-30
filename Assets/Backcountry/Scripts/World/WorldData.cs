@@ -291,6 +291,22 @@ namespace Backcountry
             {
                 SampleMasks(x, z, out float gW, out _, out float rW, out byte flags);
                 bool inHubOrPark = flags >= 192;
+                float fade = Smooth(0f, 18f, Mathf.Max(Mathf.Abs(x) - 185f, Mathf.Max(-65f - z, z - 1370f)))
+                    * (1f - Smooth(0f, .05f, mogulW));
+                if (!inHubOrPark && gW < .45f && rW > .09f)
+                {
+                    // Long ribs cut by shorter cross joints, sampled by both skis and terrain vertices.
+                    float strike = .84f * x + .54f * z;
+                    float across = .84f * z - .54f * x;
+                    float fold = TerrainBlueprint.Perlin2D(.018f * strike, .044f * across);
+                    float seam = TerrainBlueprint.Perlin2D(.088f * strike, .032f * across + fold);
+                    float rib = 1f - Mathf.Abs(2f * fold - 1f);
+                    float bed = Smooth(.09f, .68f, rW) * (1f - Smooth(.05f, .45f, gW));
+                    float ledge = TerrainBlueprint.Perlin2D(.052f * strike + seam, .146f * across + fold);
+                    float shelf = Smooth(.37f, .56f, ledge) * Smooth(.24f, .62f, seam);
+                    delta += fade * bed * (.65f + rib * rib * (1.1f + 4.4f * rW)
+                        + 1.6f * Smooth(.34f, .64f, seam) + 1.75f * shelf * rW);
+                }
                 if (!inHubOrPark && gW < 0.65f && rW < 0.45f)
                 {
                     float offMask = (1f - Smooth(0.18f, 0.65f, gW)) * (1f - Smooth(0.18f, 0.45f, rW));
@@ -301,8 +317,7 @@ namespace Backcountry
                     float wind = TerrainBlueprint.Perlin2D(.038f * x - .023f * z, .055f * x + .092f * z + n1);
                     float lip = Smooth(.47f, .81f, wind);
                     float bank = Smooth(.04f, .26f, gW) * (1f - Smooth(.26f, .65f, gW));
-                    float fade = Smooth(0f, 18f, Mathf.Max(Mathf.Abs(x) - 185f, Mathf.Max(-65f - z, z - 1370f)));
-                    delta += fade * (1f - Smooth(0f, .05f, mogulW)) * (
+                    delta += fade * (
                         offMask * bowlBoost * (1.55f * n1 + .74f * n2 + .46f * (lip - .26f))
                         + bank * (.21f + .33f * lip) * (1f - Smooth(.18f, .45f, rW)));
                 }

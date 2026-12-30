@@ -1030,6 +1030,51 @@ def carve_trails_and_villages(h, gx, gz, trail_defs):
 #  STEP 4: COMPUTE BIOME, FOREST, ROCK & REGION MASKS
 # ==============================================================================
 
+def erode_cut_banks(h, gx, gz, shoulder, village, park):
+    """Cut down narrow remnants between trail benches before deriving the surface masks."""
+    cell = WORLD_SPAN / (H_RES - 1)
+    # Propagate the lowest adjoining slope envelope over 160 m. A variable grade
+    # keeps hard ribs between gullies without allowing isolated vertical towers.
+    warp = 46 * (fbm_2d(gx / 123, gz / 164, 3, 381) - .5)
+    strike = gx - .38 * gz + warp
+    ribs = ridged_fbm_2d(strike / 62, (gz + .38 * gx) / 137, 3, 398)
+    rise = cell * (.71 + .58 * ribs)
+    free = 1 - np.maximum.reduce([shoulder, village, park])
+    free *= smoothstep(185, 265, np.maximum(np.abs(gx), np.maximum(120 - gz, gz - 1185)))
+
+    def envelope(surface, step):
+        for _ in range(40):
+            edge = np.pad(surface, 1, mode="edge")
+            sides = np.minimum(np.minimum(edge[2:, 1:-1], edge[:-2, 1:-1]),
+                               np.minimum(edge[1:-1, 2:], edge[1:-1, :-2]))
+            corners = np.minimum(np.minimum(edge[2:, 2:], edge[:-2, :-2]),
+                                 np.minimum(edge[2:, :-2], edge[:-2, 2:]))
+            surface = np.minimum(surface, np.minimum(sides + step, corners + step * 1.4142))
+        return surface
+
+    # Protect high trail benches from undercutting with a second, inverted envelope.
+    cap = envelope(h, rise)
+    floor = -envelope(-h + 320 * free, 1.32 * rise)
+    cap = np.minimum(h, np.maximum(cap, floor))
+
+    # Recut beds across steep faces, feathering to zero on runs and plazas.
+    dz, dx = np.gradient(gaussian_blur_separable(cap, 4), cell)
+    steep = smoothstep(.45, .97, np.hypot(dx, dz))
+    joints = ridged_fbm_2d((gz + .23 * gx + warp) / 24, gx / 54, 2, 407)
+    relief = (ribs - .5) * 19 + (joints - .5) * 6
+    result = h + free * (cap - h + steep * relief)
+    assert np.isfinite(result).all()
+    for edge in (result, result.T):
+        assert np.max(np.abs(edge[[0, -1]] - edge[[1, -2]])) < 10 * cell
+    protected = (shoulder == 1) | (village == 1) | (park == 1)
+    assert np.array_equal(result[protected], h[protected])
+    # Glacier Traverse used to leave a 190 m tower between two ski runs.
+    z = int((-620 - WORLD_MIN_Z) / cell)
+    x = int((-1400 - WORLD_MIN_X) / cell)
+    assert result[z, x] - result[z, x - int(120 / cell)] < 110
+    return result
+
+
 def compute_world_masks(h, gx, gz, groomed_w, trail_shoulder, bowl_mask, village_mask, park_mask):
     """Build elevation-dependent forest ecosystems, exposed granite cliffs, glade spacing,
     treeline transitions, and region ID lookup."""
@@ -1354,6 +1399,8 @@ def main():
     trail_defs = build_trail_definitions()
     h, groomed_w, trail_shoulder, trail_cross, trail_along, trail_id_map, village_mask, park_mask, trail_stats = \
         carve_trails_and_villages(h, gx, gz, trail_defs)
+
+    h = erode_cut_banks(h, gx, gz, trail_shoulder, village_mask, park_mask)
 
     # Record actual generated elevations for peaks, bowls & spawns!
     for pk in PEAKS:

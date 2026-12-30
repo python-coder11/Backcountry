@@ -16,7 +16,6 @@ namespace Backcountry
         public readonly Vector3 Velocity;
         public readonly float Speed, Slip, Acceleration;
         public readonly float Heading;
-        public readonly float Travel;
         public readonly float Edge;
         public readonly float HockeyStop;
         public readonly float Load;
@@ -36,30 +35,29 @@ namespace Backcountry
         public readonly float AirTime;
         public readonly bool Grounded;
         public readonly bool FreeExplore;
-        public readonly bool Switch;
         public readonly TraversalMode Mode;
         public readonly Surface Surface;
 
         public SkierPoseState(
-            Vector3 pos, Quaternion rot, Vector3 vel, float speed, float slip, float acceleration, float heading, float travel,
+            Vector3 pos, Quaternion rot, Vector3 vel, float speed, float slip, float acceleration, float heading,
             float edge, float hockeyStop, float load, float compression, float leftPressure,
             float tuck, float brake, float preload, float grab, float polePush, float poleCycle,
             float aeroTuck, float pumpBoost, float rockScrape, float stumble, float stridePhase,
-            float airTime, bool grounded, bool freeExplore, bool sw, TraversalMode mode, Surface surf)
+            float airTime, bool grounded, bool freeExplore, TraversalMode mode, Surface surf)
         {
-            Position = pos; Rotation = rot; Velocity = vel; Speed = speed; Slip = slip; Acceleration = acceleration; Heading = heading; Travel = travel;
+            Position = pos; Rotation = rot; Velocity = vel; Speed = speed; Slip = slip; Acceleration = acceleration; Heading = heading;
             Edge = edge; HockeyStop = hockeyStop; Load = load; Compression = compression; LeftPressure = leftPressure;
             Tuck = tuck; Brake = brake; Preload = preload; Grab = grab; PolePush = polePush; PoleCycle = poleCycle;
             AeroTuck = aeroTuck; PumpBoost = pumpBoost; RockScrape = rockScrape; Stumble = stumble; StridePhase = stridePhase;
-            AirTime = airTime; Grounded = grounded; FreeExplore = freeExplore; Switch = sw; Mode = mode; Surface = surf;
+            AirTime = airTime; Grounded = grounded; FreeExplore = freeExplore; Mode = mode; Surface = surf;
         }
 
         public static SkierPoseState Capture(SkiMotor m) => new(
-            m.Position, m.Rotation, m.Velocity, m.Speed, m.Slip, m.Acceleration, m.Heading, m.Travel,
+            m.Position, m.Rotation, m.Velocity, m.Speed, m.Slip, m.Acceleration, m.Heading,
             m.Edge, m.HockeyStop, m.Load, m.Compression, m.LeftPressure,
             m.Tuck, m.Brake, m.Preload, m.Grab, m.PolePush, m.PoleCycle,
             m.AeroTuck, m.PumpBoost, m.RockScrape, m.Stumble, m.StridePhase,
-            m.AirTime, m.Grounded, m.FreeExplore, m.Switch, m.Mode, m.Surface);
+            m.AirTime, m.Grounded, m.FreeExplore, m.Mode, m.Surface);
 
         public static SkierPoseState Lerp(in SkierPoseState a, in SkierPoseState b, float t) => new(
             Vector3.Lerp(a.Position, b.Position, t),
@@ -69,7 +67,6 @@ namespace Backcountry
             Mathf.Lerp(a.Slip, b.Slip, t),
             Mathf.Lerp(a.Acceleration, b.Acceleration, t),
             Mathf.LerpAngle(a.Heading, b.Heading, t),
-            Mathf.LerpAngle(a.Travel, b.Travel, t),
             Mathf.Lerp(a.Edge, b.Edge, t),
             Mathf.Lerp(a.HockeyStop, b.HockeyStop, t),
             Mathf.Lerp(a.Load, b.Load, t),
@@ -87,7 +84,7 @@ namespace Backcountry
             Mathf.Lerp(a.Stumble, b.Stumble, t),
             Mathf.Lerp(a.StridePhase, b.StridePhase, t),
             Mathf.Lerp(a.AirTime, b.AirTime, t),
-            b.Grounded, b.FreeExplore, b.Switch, b.Mode, b.Surface);
+            b.Grounded, b.FreeExplore, b.Mode, b.Surface);
 
         static float LerpPhase(float a, float b, float t)
         {
@@ -158,7 +155,7 @@ namespace Backcountry
         static readonly int FlexId = Shader.PropertyToID("_SkiFlex");
         static readonly int SnowId = Shader.PropertyToID("_SnowCover");
         static readonly int OffsetId = Shader.PropertyToID("_PowderOffset");
-        float idleTime, push, recoil, switchLook;
+        float idleTime, push, recoil;
         readonly bool[] planted = new bool[2];
         public float PoleStrike { get; private set; }
         public Vector3 LastPoleTipPos { get; private set; }
@@ -631,15 +628,14 @@ namespace Backcountry
             // balanced over their boots on extreme couloirs & granite faces instead of folding into the cliff!
             pitch -= downhill * Mathf.Lerp(0.38f, 0.82f, Mathf.InverseLerp(22f, 48f, downhill)) * (1f - airBlend);
             pitch += .42f * breath + 4f * (pose.Compression - recoil);
-            switchLook = Mathf.Lerp(switchLook, pose.Switch ? 1f : 0f, softExp);
-            float chestCounterYaw = -lean * 7.5f - hockeyBlend * 15f + switchLook * 38f;
+            float chestCounterYaw = -lean * 7.5f - hockeyBlend * 15f;
             Quaternion inverse = Quaternion.Inverse(rotation);
             // Upper/lower body separation: hips incline boldly into turn, spine & chest counter-level downhill!
             ApplyWorldDelta(hips, rotation * Quaternion.Euler(pitch * 0.34f, -combinedLean * 10f, -combinedLean * 22f + stumbleRoll * 0.4f) * inverse);
             ApplyWorldDelta(spine, rotation * Quaternion.Euler(pitch * 0.38f, -combinedLean * 5f, combinedLean * 9f + stumbleRoll * 0.3f) * inverse);
             ApplyWorldDelta(chest, rotation * Quaternion.Euler(pitch * 0.28f, chestCounterYaw, combinedLean * 12f + stumbleRoll * 0.5f) * inverse);
-            ApplyWorldDelta(head, rotation * Quaternion.Euler(-pitch * 0.88f, combinedLean * 17f + hockeyBlend * 12f + switchLook * 50f, combinedLean * 3f) * inverse);
-            FirstPersonEyePos = head.position + up * .108f + rotation * (Quaternion.Euler(0, switchLook * 95f, 0) * Vector3.forward) * .085f;
+            ApplyWorldDelta(head, rotation * Quaternion.Euler(-pitch * 0.88f, combinedLean * 17f + hockeyBlend * 12f, combinedLean * 3f) * inverse);
+            FirstPersonEyePos = head.position + up * .108f + fwd * .085f;
 
             // Keep the boot soles aligned with the edged skis.
             for (int i = 0; i < 2; i++)

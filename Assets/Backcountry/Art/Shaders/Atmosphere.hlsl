@@ -83,7 +83,7 @@ float BackcountryFbm2(float2 p)
 
 // Folded beds intersect steep runoff channels. Both rock meshes and terrain use the
 // same world coordinates so the large formations continue across their seams.
-float3 AlpineCliffField(float3 world, float dist)
+float4 AlpineCliffField(float3 world, float dist)
 {
     float2 slope = float2(world.x - world.z * .61, world.z + world.x * .47);
     float bed = world.y + dot(slope, float2(.11, -.18));
@@ -100,7 +100,46 @@ float3 AlpineCliffField(float3 world, float dist)
     float ridge = 1.0 - abs(gully * 2.0 - 1.0);
     float relief = ridge * 4.8 + seam * 3.7 + block * 3.4 + detail * .57 + crack * 2.6;
     float shelter = (gully - .5) * 1.35 + (seam - .5) * .87 + (block - .5) * .64 + detail * .24;
-    return float3(relief, shelter, .24 * ridge + .27 * seam + .34 * block + .68 * crack + detail * .28);
+    // Intersect dipping beds with cross joints. Their recesses occlude skylight
+    // as well as direct sun, so the rock keeps its shape on shaded traverses.
+    float cavity = 0;
+    if (dist < 210.0)
+    {
+        float2 bedding = float2(.32 * slope.x + .21 * slope.y, bed + .15 * slope.y);
+        float joint = BackcountryNoise(bedding * float2(.55, 1.24) + float2(block, chips * .14));
+        float split = BackcountryNoise(float2(.71 * slope.y + .27 * bed, .50 * slope.x) + seam);
+        float opening = min(abs(joint - .49), abs(split - .53) * 1.6);
+        float width = max(.012, fwidth(opening));
+        cavity = (1.0 - smoothstep(.006, .052 + width, opening)) * saturate(.055 / width)
+            * (1.0 - smoothstep(68.0, 210.0, dist));
+        relief -= cavity * .075;
+    }
+    return float4(relief, shelter, .24 * ridge + .27 * seam + .34 * block + .68 * crack + detail * .28, cavity);
+}
+
+// Trace the scan's height channel at ski distance. Reuse the incoming gradients
+// so each step samples the same mip, even when neighbouring rays hit different beds.
+float2 GraniteUV(TEXTURE2D_PARAM(scan, scanSampler), float2 uv, float2 ray, float dist, half weight)
+{
+    float2 dx = ddx(uv), dy = ddy(uv);
+    float h = SAMPLE_TEXTURE2D_GRAD(scan, scanSampler, uv, dx, dy).a;
+    float2 offset = uv + ray * (h - .5);
+    if (dist >= 26.0 || weight < .12) return offset;
+    float depth = 0.0;
+    float gap = 1.0 - SAMPLE_TEXTURE2D_GRAD(scan, scanSampler, uv + .5 * ray, dx, dy).a;
+    [unroll] for (int i = 1; i <= 7; ++i)
+    {
+        float t = i / 7.0;
+        float next = 1.0 - t - SAMPLE_TEXTURE2D_GRAD(scan, scanSampler, uv + (.5 - t) * ray, dx, dy).a;
+        if (next <= 0.0)
+        {
+            depth = t - saturate(-next / max(gap - next, .0001)) / 7.0;
+            break;
+        }
+        gap = next;
+    }
+    float fade = (1.0 - smoothstep(12.0, 26.0, dist)) * smoothstep(.12, .42, weight);
+    return lerp(offset, uv + ray * (.5 - depth), fade);
 }
 
 half3 CliffStone(float tone)

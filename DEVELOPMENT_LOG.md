@@ -665,3 +665,12 @@ Following human playtesting focused on core skiing feel (reporting getting rando
 - Replaced the repeating distant granite pattern with world-space gullies and folded beds. Two differently oriented samples retain fractures while subtracting the scan's baked brightness gradient. Snow coverage follows the slope, sheltered channels and ledges. The terrain mesh and skiing collision heights are unchanged.
 - Added Clear, Overcast, Fog, Snowfall and Alpenglow under Settings → Graphics and on Y. Conditions blend over about 1.5 seconds and persist independently of quality presets and color grades. The sky, indirect light, sunlight, height fog and wind-driven flakes share the selected profile.
 - Unity 6000.7.1f1 on Apple M5 Metal passed 46 Edit Mode and 11 Play Mode tests, signed arm64 build, smoke replay, 20 WorldQA views, 30 scenic views including five weather captures and nine RockQA views. Reviewed Glacier Horn and North Star in clear air. Windowed captures measured 1920 × 1018 for weather and 3840 × 1018 for rock close-ups.
+
+## 2026-12-30 · Glacier Traverse terrain, rock contact and camera heading
+
+- Removed the automatic switch-travel camera reversal and shoulder twist in both perspectives. Stabilized flight holds the takeoff view. Free look and deliberate spin following remain available.
+- Replaced the scattered cliff towers with continuous terrain. After trail carving, the generator lowers narrow remnants between benches and protects higher runs from undercutting. At (-1400, -620) the old Glacier Traverse obstruction fell from 708 m to 556 m in world coordinates. The trail data remained byte-identical. A second build reproduced all world files exactly.
+- Added jointed bedrock to the shared 2 m surface and placed smaller debris on benches beneath steep faces. Sharpened distant divides using the surrounding DEM heights. Close granite uses aligned normal and height samples, short parallax traces and recessed joint shading.
+- Pooled nearby collision meshes for all seven rock models. Free Ski uses swept side contacts for impacts and downward support queries for landings, sliding and leaving a lip. The pose uses the same support plane under the boots.
+- Passed 47 Edit Mode and 13 Play Mode tests including upper-mountain height parity, backward travel in both views, a boulder jump and slide, and side impacts.
+- Signed arm64 build on Apple M5 Metal passed smoke replay and image checks, 20 WorldQA views, 10 RockQA views including the ski-height traverse, 8 MechQA views, 6 LodQA views and 30 scenic views.

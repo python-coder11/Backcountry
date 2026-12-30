@@ -9,8 +9,8 @@
   "maskRes": 1025,
   "elevDatumASL": 3120.0,
   "minY": -1372.163,
-  "maxY": 935.87,
-  "verticalReliefMeters": 2308.0,
+  "maxY": 933.906,
+  "verticalReliefMeters": 2306.1,
   "peaks": [
     {
       "id": "glacier_horn",
@@ -42,7 +42,7 @@
       "z": 580.0,
       "targetY": 430.0,
       "desc": "Wild untouched western backcountry peak plunging into Ghost Basin and Pine Hollow.",
-      "elevationY": 249.12,
+      "elevationY": 249.14,
       "elevationASL": 3369.1
     },
     {
@@ -75,8 +75,8 @@
       "z": 2150.0,
       "targetY": -190.0,
       "desc": "Commanding 3 km scenic ridgeline (future Observatory site) plunging into Juniper Valley and Sunridge Bowl.",
-      "elevationY": -192.33,
-      "elevationASL": 2927.7
+      "elevationY": -191.19,
+      "elevationASL": 2928.8
     }
   ],
   "bowls": [

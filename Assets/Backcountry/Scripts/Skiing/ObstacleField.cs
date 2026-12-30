@@ -61,6 +61,11 @@ namespace Backcountry
         public bool IsDirect => ImpactCos >= 0.62f;
     }
 
+    public interface IRockSurface
+    {
+        bool TryRockTop(Vector3 origin, out RaycastHit hit);
+    }
+
     public interface IObstacleField
     {
         bool ResolveMovement(Vector3 from, Vector3 to, Vector3 velocity, float bodyRadius, float bodyHeight,

@@ -8,7 +8,7 @@ namespace Backcountry
     {
         readonly Camera camera;
         float yaw, orbit, pitch, tilt, roll, lookLead, distance = 4.65f;
-        float filteredSpeed, inertia, trickBlend, shoulderCheck;
+        float filteredSpeed, inertia, trickBlend;
         float smoothDynDist = 4.65f, smoothTerrainLift;
         float tactileTime, powderFeel, iceFeel, carveG, yawApexLead, landingDip;
         Vector3 eyeOffset;
@@ -44,7 +44,7 @@ namespace Backcountry
             if (reset)
             {
                 yaw = pose.Heading;
-                inertia = trickBlend = shoulderCheck = 0f;
+                inertia = trickBlend = 0f;
                 orbit = pitch = roll = lookLead = smoothTerrainLift = 0f;
                 tactileTime = powderFeel = iceFeel = carveG = yawApexLead = landingDip = 0f;
                 filteredSpeed = pose.Speed;
@@ -74,21 +74,11 @@ namespace Backcountry
             filteredSpeed = Mathf.Lerp(filteredSpeed, pose.Speed, smooth);
             float speed = Mathf.Clamp01(filteredSpeed / 30f);
             bool touringOrFoot = pose.Mode != TraversalMode.AlpineSkiing;
-            float facing = pose.Heading;
-            if (pose.FreeExplore && pose.Switch) facing += 180;
-            float targetHeading = touringOrFoot
-                ? pose.Heading
-                : Mathf.LerpAngle(pose.Travel, facing, firstPerson ? 0.46f : 0.24f);
-
-            // During a hockey stop keep the camera aligned smoothly along downhill travel instead of whipping sideways!
             float hockeyAmt = Mathf.Abs(pose.HockeyStop);
-            if (!touringOrFoot && hockeyAmt > 0.1f && pose.Speed > 2.2f)
-                targetHeading = Mathf.LerpAngle(targetHeading, pose.Travel, hockeyAmt * 0.65f);
-
             bool inFlight = pose.FreeExplore && !pose.Grounded && pose.Speed > 3f;
             bool steady = !firstPerson || settings == null || settings.stabilizeTricks;
-            if (inFlight) targetHeading = steady ? pose.Travel : pose.Heading;
-            // Interpolation already removes fixed-step quantization. Filter only the body contribution.
+            // Sliding backwards changes travel, never the direction the skier is looking.
+            float targetHeading = inFlight && steady ? yaw : pose.Heading;
             yaw = Mathf.LerpAngle(yaw, targetHeading, firstPerson ? fastSmooth : smooth);
             trickBlend = Mathf.Lerp(trickBlend, inFlight ? 1f : 0f, fastSmooth);
 
@@ -142,7 +132,6 @@ namespace Backcountry
                 Vector3 absorbed = Vector3.ClampMagnitude(eyeOffset - offset, .062f);
                 float accel = Mathf.Clamp(pose.Acceleration / 12f, -1f, 1f);
                 inertia = Mathf.Lerp(inertia, pose.Grounded ? accel : 0f, smooth);
-                shoulderCheck = Mathf.Lerp(shoulderCheck, pose.Switch ? 1f : 0f, fastSmooth);
 
                 // Tactile first-person surface feel: velvety float in powder, crisp hum on corduroy,
                 // sharp chatter on ice, and gritty irregular granite rattle when sliding across rock!
@@ -181,15 +170,14 @@ namespace Backcountry
                 float glance = Mathf.InverseLerp(15f, 60f, pitch);
                 float bodyDipY = -(carveG * 0.032f + landingDip * 0.055f) * camMotion + powBobY + breathWave * 0.009f;
                 Vector3 eyePoint = p + offset + absorbed + forward * (.075f * glance - .044f * inertia * camMotion)
-                    + Vector3.up * bodyDipY
-                    + shoulderCheck * (forward * .115f + Vector3.up * .047f);
+                    + Vector3.up * bodyDipY;
                 eyePoint.y = Mathf.Max(eyePoint.y, field.Height(eyePoint.x, eyePoint.z) + .54f);
                 float bank = touringOrFoot ? 0f : -(pose.Edge + pose.HockeyStop * .42f)
                     * Mathf.Clamp01(pose.Speed / 6.5f) * 7.8f * (settings?.cameraBank ?? .45f) * (1f - trickBlend);
                 roll = Mathf.Lerp(roll, bank, smooth);
 
                 float active = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(pose.Speed / 5f));
-                float neutral = Mathf.Lerp(12f, 22f, active) + tilt * .52f - 4f * shoulderCheck;
+                float neutral = Mathf.Lerp(12f, 22f, active) + tilt * .52f;
                 float response = -1.35f * inertia + 2.25f * landingDip + 2f * trickBlend + 0.9f * carveG;
                 float fpPitch = Mathf.Clamp(neutral + response * camMotion + microPitch + breathWave * 0.28f + pitch, -70f, 81f);
                 float fpRoll = roll + powRoll + microRoll;

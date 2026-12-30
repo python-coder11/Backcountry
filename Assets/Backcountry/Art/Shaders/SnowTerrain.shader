@@ -152,13 +152,13 @@ Shader "Backcountry/SnowTerrain"
                     half pFade = saturate(1.0 - dist / 140.0);
                     if (pFade > 0.02 && _BackcountryShaderTier >= 0.5)
                     {
-                        half phX = SAMPLE_TEXTURE2D(_RockNormal, sampler_RockNormal, uvDX).a;
-                        half phY = SAMPLE_TEXTURE2D(_RockNormal, sampler_RockNormal, uvDY).a;
-                        half phZ = SAMPLE_TEXTURE2D(_RockNormal, sampler_RockNormal, uvDZ).a;
-                        half pAmp = 0.032 * pFade;
-                        uvDX += float2(V.z * axisSign.x, V.y) * ((phX - 0.5) * pAmp);
-                        uvDY += float2(V.x, V.z * axisSign.y) * ((phY - 0.5) * pAmp);
-                        uvDZ += float2(V.x * axisSign.z, V.y) * ((phZ - 0.5) * pAmp);
+                        float3 ray = (V - worldN * dot(V, worldN)) * (.018 * pFade / max(.42, dot(V, worldN)));
+                        float2 rayX = float2(.875 * ray.z - .485 * ray.y, .485 * ray.z + .875 * ray.y);
+                        float2 rayY = float2(.875 * ray.x - .485 * ray.z, .485 * ray.x + .875 * ray.z);
+                        float2 rayZ = float2(.875 * ray.x + .485 * ray.y, -.485 * ray.x + .875 * ray.y);
+                        uvDX = GraniteUV(TEXTURE2D_ARGS(_RockNormal, sampler_RockNormal), uvDX, rayX, dist, blend.x);
+                        uvDY = GraniteUV(TEXTURE2D_ARGS(_RockNormal, sampler_RockNormal), uvDY, rayY, dist, blend.y);
+                        uvDZ = GraniteUV(TEXTURE2D_ARGS(_RockNormal, sampler_RockNormal), uvDZ, rayZ, dist, blend.z);
                     }
 
                     half3 dColX = SAMPLE_TEXTURE2D(_RockAlbedo, sampler_RockAlbedo, uvDX).rgb;
@@ -166,10 +166,10 @@ Shader "Backcountry/SnowTerrain"
                     half3 dColZ = SAMPLE_TEXTURE2D(_RockAlbedo, sampler_RockAlbedo, uvDZ).rgb;
                     midCol = dColX * blend.x + dColY * blend.y + dColZ * blend.z;
 
-                    // Mix diagonal granite fracture normal (_Granite = rock_face_03) with cliff blocks at mid-range!
-                    float4 sdX = SAMPLE_TEXTURE2D(_Granite, sampler_Granite, uvDX);
-                    float4 sdY = SAMPLE_TEXTURE2D(_Granite, sampler_Granite, uvDY);
-                    float4 sdZ = SAMPLE_TEXTURE2D(_Granite, sampler_Granite, uvDZ);
+                    // Keep the fracture normals in the same rotated frame as the color and height.
+                    float4 sdX = SAMPLE_TEXTURE2D(_RockNormal, sampler_RockNormal, uvDX);
+                    float4 sdY = SAMPLE_TEXTURE2D(_RockNormal, sampler_RockNormal, uvDY);
+                    float4 sdZ = SAMPLE_TEXTURE2D(_RockNormal, sampler_RockNormal, uvDZ);
                     half midH = (half)(sdX.a * blend.x + sdY.a * blend.y + sdZ.a * blend.z);
                     rockH = lerp(macroH, midH, 0.50 * midFade);
 
@@ -177,11 +177,10 @@ Shader "Backcountry/SnowTerrain"
                     half3 tdX = UnpackTSNormal(sdX, dStr);
                     half3 tdY = UnpackTSNormal(sdY, dStr);
                     half3 tdZ = UnpackTSNormal(sdZ, dStr);
-                    half3 wnDX = half3(worldN.x, tdX.y + worldN.y, tdX.x * axisSign.x + worldN.z);
-                    half3 wnDY = half3(tdY.x + worldN.x, worldN.y, tdY.y * axisSign.y + worldN.z);
-                    half3 wnDZ = half3(tdZ.x * axisSign.z + worldN.x, tdZ.y + worldN.y, worldN.z);
-                    half3 detailN = normalize(wnDX * blend.x + wnDY * blend.y + wnDZ * blend.z);
-                    rockN = normalize(lerp(rockN, detailN, 0.56 * midFade));
+                    half3 gradient = half3(0, .875 * tdX.y - .485 * tdX.x, .875 * tdX.x + .485 * tdX.y) * blend.x
+                        + half3(.875 * tdY.x + .485 * tdY.y, 0, .875 * tdY.y - .485 * tdY.x) * blend.y
+                        + half3(.875 * tdZ.x - .485 * tdZ.y, .485 * tdZ.x + .875 * tdZ.y, 0) * blend.z;
+                    rockN = normalize(rockN + .84 * (gradient - worldN * dot(worldN, gradient)));
 
                     // 1-Tap Sun-Direction Relief Self-Shadowing: casts crisp dark shadows under cliff ledges & cracks!
                     if (dist < 480.0 && _BackcountryShaderTier >= 0.5)
@@ -213,7 +212,7 @@ Shader "Backcountry/SnowTerrain"
                     half3 wnCX = half3(rockN.x, tcX.y + rockN.y, tcX.x * axisSign.x + rockN.z);
                     half3 wnCY = half3(tcY.x + rockN.x, rockN.y, tcY.y * axisSign.y + rockN.z);
                     half3 wnCZ = half3(tcZ.x * axisSign.z + rockN.x, tcZ.y + rockN.y, rockN.z);
-                    rockN = normalize(lerp(rockN, normalize(wnCX * blend.x + wnCY * blend.y + wnCZ * blend.z), 0.52 * closeFade));
+                    rockN = normalize(lerp(rockN, normalize(wnCX * blend.x + wnCY * blend.y + wnCZ * blend.z), 0.76 * closeFade));
                 }
 
                 // Natural lifted cool Teton slate-gray matching AlpineRock.shader seamlessly (zero tone seam with 3D buttresses!)
@@ -261,7 +260,7 @@ Shader "Backcountry/SnowTerrain"
                 {
                     float ribs = BackcountryFbm2(float2(p.world.x * 0.82 - p.world.z * 0.57, p.world.y * 0.52) * 0.0085);
                     float fineRib = BackcountryNoise(float2(p.world.x + p.world.z * 0.35, p.world.y * 0.9) * 0.022);
-                    half steepCliff = smoothstep(0.82, 0.50, geoN.y);
+                    half steepCliff = 1.0 - smoothstep(.56, .92, geoN.y);
                     rockW = saturate(steepCliff * (0.68 + 0.55 * ribs) + (fineRib - 0.45) * 0.24 + explicitRock);
                 }
 
@@ -444,7 +443,7 @@ Shader "Backcountry/SnowTerrain"
                 rockW = max(rockW, (1.0 - smoothstep(.52, .79, geoN.y)) * farWall * (1.0 - groomedW));
                 if (rockW > .035)
                 {
-                    float3 field = AlpineCliffField(p.world, dist);
+                    float4 field = AlpineCliffField(p.world, dist);
                     half3 reliefN = CliffReliefNormal(p.world, geoN, field.x);
                     half3 stone = CliffStone(field.z);
                     // Isolate fractures from the scan's baked light gradient. Two oblique
@@ -469,7 +468,7 @@ Shader "Backcountry/SnowTerrain"
                         SampleTriplanarAlpineGranite(p.world, geoN, V, L, dist, rockCol, rockN, rockRough, ledgeSnowMask, rockMicroShadow);
                         half mixField = .22 + .78 * farWall;
                         rockCol = lerp(rockCol, stone, mixField);
-                        rockN = normalize(lerp(rockN, reliefN, mixField));
+                        rockN = normalize(lerp(rockN + .48 * (reliefN - geoN), reliefN, farWall));
                         rockRough = lerp(rockRough, .86, farWall);
                         rockMicroShadow = lerp(rockMicroShadow, 1.0, farWall);
                         ledgeSnowMask *= 1.0 - farWall;
@@ -482,9 +481,18 @@ Shader "Backcountry/SnowTerrain"
                     half channel = smoothstep(.12, .55, field.y) * smoothstep(.13, .68, geoN.y);
                     half exposure = rockW - .45 - field.y * .62 + fracture.g * .84 + (.59 - up) * .26;
                     exposure -= .27 * shelf + .30 * channel + .13 * ledgeSnowMask;
+                    // Keep skiable bedrock visible even where snow collects on horizontal faces.
+                    half bedrock = explicitRock - .42 - .23 * field.y + .51 * fracture.g;
+                    exposure = max(exposure, bedrock - .08 * ledgeSnowMask);
+                    // Drifted seams follow upward-facing breaks in the bed, including on fully exposed walls.
+                    half catchment = smoothstep(.44, .82, up) * smoothstep(.06, .36, field.y + .18 * ledgeSnowMask);
+                    exposure -= .58 * catchment;
+                    half cleft = saturate(.48 - field.z + .28 * field.y);
+                    rockCol *= (1.0 - .84 * cleft) * (1.0 - .56 * field.w);
                     half solid = smoothstep(-.15, .15, exposure);
                     effectiveRock = solid * smoothstep(.035, .28, rockW);
                     half rime = 1.0 - smoothstep(.03, .21, abs(exposure));
+                    rockCol *= 1.0 - .24 * rime;
                     albedo = lerp(snowAlbedo, lerp(rockCol, snowAlbedo, .18 * rime), effectiveRock);
                     N = normalize(lerp(snowN, rockN, effectiveRock));
                     roughness = lerp(snowRoughness, rockRough, effectiveRock);

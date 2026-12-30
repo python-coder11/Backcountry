@@ -285,11 +285,8 @@ namespace Backcountry
             StartIndex = -1;
             MountainSpawnIndex = Mathf.Clamp(Settings.lastSpawnIndex, 0, TerrainBlueprint.Spawns.Length - 1);
             Restart();
-            Motor.Reset(Settings.lastX, Settings.lastZ, Settings.lastHeading);
+            ResetOnMountain(Settings.lastX, Settings.lastZ, Settings.lastHeading);
             Motor.SetMode((TraversalMode)Mathf.Clamp(Settings.lastTraversalMode, 0, 2));
-            mountain?.WarmupStreaming(Motor.Position,
-                Quality != null ? Quality.EffectiveShadowDistance : 225f,
-                Quality != null ? Quality.LodBias : 1f);
             prevPose = currPose = SkierPoseState.Capture(Motor);
             RunDistanceMeters = 0f;
             RunVerticalDropMeters = 0f;
@@ -356,6 +353,14 @@ namespace Backcountry
             Restart();
         }
 
+        void ResetOnMountain(float x, float z, float heading)
+        {
+            mountain.WarmupStreaming(new Vector3(x, mountain.Snow.Height(x, z), z),
+                Quality != null ? Quality.EffectiveShadowDistance : 225f,
+                Quality != null ? Quality.LodBias : 1f);
+            Motor.Reset(x, z, heading);
+        }
+
         public void TeleportFreeExplore(float x, float z, float heading = 0f)
         {
             menu?.Close();
@@ -369,10 +374,7 @@ namespace Backcountry
             }
             Motor.Obstacles = mountain.Obstacles;
             Motor.FreeExplore = true;
-            Motor.Reset(x, z, heading);
-            mountain.WarmupStreaming(Motor.Position,
-                Quality != null ? Quality.EffectiveShadowDistance : 225f,
-                Quality != null ? Quality.LodBias : 1f);
+            ResetOnMountain(x, z, heading);
             tracks.Clear();
             spray.Clear();
             prevPose = currPose = SkierPoseState.Capture(Motor);
@@ -421,10 +423,7 @@ namespace Backcountry
             if (StartIndex < 0)
             {
                 var sp = TerrainBlueprint.Spawns[MountainSpawnIndex];
-                Motor.Reset(sp.x, sp.z, sp.heading);
-                mountain.WarmupStreaming(Motor.Position,
-                    Quality != null ? Quality.EffectiveShadowDistance : 225f,
-                    Quality != null ? Quality.LodBias : 1f);
+                ResetOnMountain(sp.x, sp.z, sp.heading);
             }
             else
             {
@@ -754,7 +753,7 @@ namespace Backcountry
 
                 t0 = Stopwatch.GetTimestamp();
                 float canopy = mountain != null ? mountain.CanopyDensityAt(p) : 0f;
-                skier.Pose(in interp, mountain.Snow, snap ? 1f : Time.deltaTime);
+                skier.Pose(in interp, Motor, snap ? 1f : Time.deltaTime);
 
                 bool drag = !MenuOpen && actions["Drag"].IsPressed();
                 Vector2 stick = !MenuOpen ? actions["Look"].ReadValue<Vector2>() : Vector2.zero;

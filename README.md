@@ -82,7 +82,9 @@ At any resolution, use **F3** for live Developer Diagnostics and **F7** to recor
 
 ## Free ski movement
 
-Exposed rock stops skis. Press **E** to walk back to snow or **R** to restart after a crash.
+In Free Ski you can land on a boulder or slide over exposed granite. Expect more friction and less edge grip. Steep rock faces deflect the skier. Press **E** to walk or **R** to restart after a crash.
+
+Both cameras follow the direction you face, even when you slide backward. Use free look to check behind you.
 
 Try **W** to push off, then release and hold a traverse. Feather **S** while steering for a skid. Hold **Left Shift** to pivot faster, then release it to set the edges. For a switch landing, hold Shift for a third of a second, tap Space, then steer hard for just under half a second in the air. Let go and let the spin coast. Keep W held through takeoff for a flat spin. To flip, release W first and press it again in the air with Shift. Slow below 5.5 m/s on the ground to change equipment.
 

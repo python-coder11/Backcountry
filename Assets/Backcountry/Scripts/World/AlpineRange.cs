@@ -54,9 +54,8 @@ namespace Backcountry
 
         static void BuildTetonPanorama(Transform parent, Material material, ushort[] dem)
         {
-            // 4x4 frustum-culled quadrant chunks over 400x400 grid (~320K total tris -> ~95K visible in frustum vs
-            // legacy single 640x640 819K-tri un-cullable mesh: saves ~720K vertex-shaded triangles every frame!)
-            const int res = 400;
+            // Preserve the DEM's ridge detail before partitioning into culled chunks.
+            const int res = 512;
             const int chunksPerSide = 4;
             const int chunkQuads = res / chunksPerSide;
             const float span = 42000f;
@@ -95,8 +94,17 @@ namespace Backcountry
 
                     float ridgeA = TerrainBlueprint.RidgedFbm(wx * 0.00042f + 13.7f, wz * 0.00042f - 8.3f, 4, 29f);
                     float ridgeB = TerrainBlueprint.RidgedFbm(wx * 0.00125f - 4.1f, wz * 0.00125f + 19.2f, 3, 53f);
-                    float sharpRidge = Mathf.Pow(Mathf.Clamp01(ridgeA), 1.35f) * 0.74f + ridgeB * 0.26f;
-                    float cragBoost = sharpRidge * Smooth(0.14f, 0.65f, elev01);
+                    float sharpRidge = Mathf.Pow(Mathf.Clamp01(ridgeA), 1.65f) * .66f + ridgeB * .34f;
+                    // Sharpen actual divides and cut their drainages instead of lifting every slope.
+                    float convexity = 0f;
+                    if (dem != null)
+                    {
+                        float u = .08f + ux * .84f, v = .08f + vz * .84f;
+                        const float d = 5f / DemSize;
+                        convexity = elev01 - .25f * (SampleDem(dem, u - d, v) + SampleDem(dem, u + d, v)
+                            + SampleDem(dem, u, v - d) + SampleDem(dem, u, v + d));
+                    }
+                    float cragBoost = (sharpRidge + 1.65f * convexity) * Smooth(.06f, .57f, elev01);
 
                     float relZ = wz - centerZ;
                     float ang = Mathf.Atan2(wx, relZ);
@@ -113,7 +121,7 @@ namespace Backcountry
                                                  Mathf.Clamp(wz, WorldData.WorldMinZ, WorldData.WorldMaxZ)) - 6f
                         : (wz < 1200f ? -650f : -1180f);
                     float baseSkirt = Mathf.Lerp(-620f, -1220f, Smooth(300f, 2100f, wz));
-                    float rawRelief = (elev01 * 2180f + cragBoost * 680f) * farScale * sunCorridor * valleyOpen;
+                    float rawRelief = (elev01 * 2180f + cragBoost * 870f) * farScale * sunCorridor * valleyOpen;
                     float farY = Mathf.Lerp(baseSkirt - 180f, baseSkirt + rawRelief, outerMask);
                     float y = Mathf.Lerp(edgeY, farY, innerMask);
 
@@ -121,7 +129,7 @@ namespace Backcountry
                     float distantForest = Smooth(-220f, -920f, y) * Smooth(0.15f, 0.55f, 1f - ridgeA) * 0.58f;
                     allUvs[idx] = new Vector4(wx * 0.005f, wz * 0.005f, distantForest, -1f);
 
-                    float highRock = Smooth(0.62f, 0.94f, elev01 * 0.58f + ridgeA * 0.42f) * 0.28f;
+                    float highRock = Smooth(.38f, .85f, elev01 * .52f + sharpRidge * .48f + convexity) * .57f;
                     float var = Mathf.Clamp01(0.45f + 0.45f * elev01);
                     allColors[idx] = new Color(0f, 0f, highRock, var);
                     idx++;

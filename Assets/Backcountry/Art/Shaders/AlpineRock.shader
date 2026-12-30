@@ -137,14 +137,11 @@ Shader "Backcountry/AlpineRock"
                 half rockH = 0.5;
                 if (parallaxFade > 0.02 && _BackcountryShaderTier >= 0.5)
                 {
-                    half hX = SAMPLE_TEXTURE2D(_NormalMap, sampler_NormalMap, uvX).a;
-                    half hY = SAMPLE_TEXTURE2D(_NormalMap, sampler_NormalMap, uvY).a;
-                    half hZ = SAMPLE_TEXTURE2D(_NormalMap, sampler_NormalMap, uvZ).a;
-                    half pAmp = 0.036 * parallaxFade;
-                    half3 axisSign = half3(geoN.x < 0 ? -1.0 : 1.0, geoN.y < 0 ? -1.0 : 1.0, geoN.z < 0 ? -1.0 : 1.0);
-                    uvX += float2(V.z * axisSign.x, V.y) * ((hX - 0.5) * pAmp);
-                    uvY += float2(V.x, V.z * axisSign.y) * ((hY - 0.5) * pAmp);
-                    uvZ += float2(V.x * axisSign.z, V.y) * ((hZ - 0.5) * pAmp);
+                    float3 ray = (V - geoN * dot(V, geoN)) * (.021 * parallaxFade / max(.42, dot(V, geoN)));
+                    float bedRay = ray.y + .14 * ray.x - .09 * ray.z;
+                    uvX = GraniteUV(TEXTURE2D_ARGS(_NormalMap, sampler_NormalMap), uvX, float2(ray.z, bedRay), dist, blend.x);
+                    uvY = GraniteUV(TEXTURE2D_ARGS(_NormalMap, sampler_NormalMap), uvY, ray.xz, dist, blend.y);
+                    uvZ = GraniteUV(TEXTURE2D_ARGS(_NormalMap, sampler_NormalMap), uvZ, float2(ray.x, bedRay), dist, blend.z);
                 }
 
                 // Sample 2K photographic granite albedo & macro scale variation (eliminates any tiling on 27 m buttresses!)
@@ -170,7 +167,7 @@ Shader "Backcountry/AlpineRock"
                 half detailCav = 0.72;
                 if (dist < 420.0)
                 {
-                    half nStr = isGranite ? lerp(.86, 1.24, nearFade) : 1.15;
+                    half nStr = isGranite ? lerp(.86, 1.55, nearFade) : 1.15;
                     rockN = SampleTriplanarNormalHeight(TEXTURE2D_ARGS(_NormalMap, sampler_NormalMap),
                         uvX, uvY, uvZ, geoN, blend, nStr, rockH);
 
@@ -185,7 +182,7 @@ Shader "Backcountry/AlpineRock"
                             p.world.xz * dScale + 0.41,
                             float2(p.world.x, p.world.y) * dScale + 0.17,
                             rockN, blend, 0.78 * nearFade, detailCav);
-                        rockN = normalize(lerp(rockN, fineN, 0.52 * nearFade));
+                        rockN = normalize(lerp(rockN, fineN, 0.72 * nearFade));
                     }
                 }
 
@@ -204,10 +201,11 @@ Shader "Backcountry/AlpineRock"
                     rockRough = lerp(0.94, 0.60, saturate(rockH * 0.65 + edgeWear * 0.45));
                 }
 
-                float3 field = AlpineCliffField(p.world, dist);
+                float4 field = AlpineCliffField(p.world, dist);
                 half farWall = isGranite ? smoothstep(55.0, 330.0, dist) : 0.0;
                 half3 stone = CliffStone(field.z);
                 rockCol = lerp(rockCol, stone * tint, farWall);
+                if (isGranite) rockCol *= 1.0 - .56 * field.w;
                 rockN = normalize(lerp(rockN, CliffReliefNormal(p.world, geoN, field.x), farWall * .68));
 
                 // 1. Realistic ledge-only snow shelves (thick snow on flat horizontal benches & strata pockets;

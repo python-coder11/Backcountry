@@ -1083,6 +1083,24 @@ namespace Backcountry.Tests
         }
 
         [Test]
+        public void UpperMountainBedrockHasRideableRelief()
+        {
+            var snow = new Snowfield(false);
+            var world = snow.World;
+            int samples = 0;
+            for (int z = -1200; z < -100; z += 32)
+            for (int x = -3000; x < 3000; x += 32)
+            {
+                world.SampleMasks(x, z, out float groomed, out _, out float rock, out byte flags);
+                if (rock < .68f || groomed > .05f || flags >= 192 || WorldData.EvaluateMogulMask(x, z) > 0) continue;
+                Assert.Greater(snow.Height(x, z) - world.SampleBaseHeight(x, z), .60f);
+                Assert.AreEqual(world.SampleVertexHeight(x, z), snow.Height(x, z), .001f);
+                samples++;
+            }
+            Assert.Greater(samples, 10);
+        }
+
+        [Test]
         public void WeatherWrapsAndSurvivesQualityAndSaveChanges()
         {
             var settings = new GameSettings();

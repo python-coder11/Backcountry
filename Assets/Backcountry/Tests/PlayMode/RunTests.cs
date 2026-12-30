@@ -241,6 +241,45 @@ namespace Backcountry.Tests
         }
 
         [UnityTest]
+        public IEnumerator RollingBackwardsDoesNotReverseEitherCamera()
+        {
+            run.TeleportFreeExplore(0, 100, 180);
+            run.ApplyPerspective(true);
+            InputSystem.QueueStateEvent(pad, new GamepadState { rightTrigger = 1 });
+            yield return new WaitForSeconds(.08f);
+            InputSystem.QueueStateEvent(pad, new GamepadState());
+            yield return new WaitForSeconds(1.4f);
+            Assert.IsTrue(run.Motor.Switch);
+            Assert.Less(Mathf.Abs(Mathf.DeltaAngle(run.CompassHeading, run.Motor.Heading)), 5f);
+            run.ApplyPerspective(false);
+            yield return new WaitForSeconds(.4f);
+            Assert.IsTrue(run.Motor.Switch);
+            Assert.Less(Mathf.Abs(Mathf.DeltaAngle(run.CompassHeading, run.Motor.Heading)), 5f);
+        }
+
+        [UnityTest]
+        public IEnumerator BoulderTopSupportsLandingAndSliding()
+        {
+            run.EnableEnvTestArea();
+            var m = run.Motor;
+            m.FreeExplore = true;
+            m.Reset(-22f, 1345f);
+            Assert.AreEqual(Surface.Rock, m.Surface);
+            Assert.Greater(m.Position.y, run.MainSnow.Height(-22, 1345) + .25f);
+            const float dt = 1f / 120;
+            m.Step(new SkiInput { Jump = true }, dt);
+            Assert.IsFalse(m.Grounded);
+            for (int i = 0; i < 180 && !m.Grounded; i++) m.Step(default, dt);
+            Assert.IsTrue(m.Grounded);
+            Assert.AreEqual(Surface.Rock, m.Surface);
+            Vector3 start = m.Position;
+            for (int i = 0; i < 25; i++) m.Step(new SkiInput { Tuck = 1 }, dt);
+            Assert.Greater(Vector3.Distance(start, m.Position), .01f);
+            Assert.Greater(m.RockScrape, 0f);
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator SeededTrunkStopsRun()
         {
             run.Motor.Reset(-103.6993f, -30.5595f);
