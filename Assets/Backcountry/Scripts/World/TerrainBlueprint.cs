@@ -67,7 +67,7 @@ namespace Backcountry
             new("Cedar Crest Glades",  1480f,   1380f, -10f,  "FOREST MOUNTAIN  •  GLADES",      "Heavily forested mid-mountain hub packed with long technical glades & winding forest runs."),
             new("Northwind Spire",    -2660f,   620f,   14f,  "BACKCOUNTRY PEAK",     "Wild remote backcountry peak above Ghost Basin, tree chutes & Pine Hollow Valley.", 6700f),
             new("Sunridge Overlook",  -985f,    2226f,  42f,  "OBSERVATORY SITE  •  PANORAMA",   "Panoramic ridge overlooking three valleys; plunge east down Eagle Ridge or west into Sunridge Bowl."),
-            new("Cascade Terrain Park",440f,    2460f,  0f,   "FREESTYLE  •  JUMPS & ROLLERS",   "Dedicated freestyle snow park with 3 progression tabletop kickers, rollers & halfpipe gully."),
+            new("Cascade Terrain Park",440f,    2460f,  0f,   "FREESTYLE  •  STEEP PRO PARK",   "Steep 4-lane pro park: 14 grindable rails & boxes, 5 big-air jumps, hip & 22-ft Olympic superpipe."),
             new("Juniper Base",120f,    5060f,  180f, "FORGOTTEN VILLAGE  •  VALLEY FLOOR",   "Look uphill from the open valley runout where the main mountain descents converge."),
             new("Glacier Backside", -1650f, -995f, -133f, "BLACK  •  BEHIND THE HORN", "Drop northwest into Hidden Fork and follow Lost Creek into the woods."),
             new("Lost Creek", -3150f, -1110f, -44f, "BLUE  •  HIDDEN FORK", "Bank around the west wall into a sheltered forest valley."),
@@ -251,7 +251,9 @@ namespace Backcountry
             }
 
             bool isVillage = flags >= 224;
-            bool isPark = flags >= 192 && flags < 224;
+            bool inCascadeParkBounds = z > 2430f && z < 3275f && Mathf.Abs(x - WorldData.CascadeParkCenterX(z)) < 82f;
+            bool inSilverhornParkBounds = z > 2580f && z < 3220f && Mathf.Abs(x - WorldData.SilverhornParkCenterX(z)) < 58f;
+            bool isPark = (flags >= 192 && flags < 224) || inCascadeParkBounds || inSilverhornParkBounds;
             bool isBowl = flags >= 128 && flags < 192;
             bool isWindIce = flags >= 64 && flags < 128;
 

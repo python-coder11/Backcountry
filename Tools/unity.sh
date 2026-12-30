@@ -105,6 +105,17 @@ mechqa_run() {
     grep -q '^MECHQA PASSED' Logs/mechqa.log
 }
 
+parkqa_run() {
+    local out="${2:-$PWD/Captures/Park4K}"
+    local w="${3:-3840}"
+    local h="${4:-2160}"
+    mkdir -p "$out"
+    Builds/Backcountry.app/Contents/MacOS/Backcountry -screen-fullscreen 0 -screen-width "$w" -screen-height "$h" \
+        -logFile "$PWD/Logs/parkqa.log" -backcountryCapture "$out" -backcountryParkQA > Logs/parkqa-startup.log
+    grep -E '^Capture |^PARKQA' Logs/parkqa.log
+    grep -q '^PARKQA PASSED' Logs/parkqa.log
+}
+
 lodqa_run() {
     local out="${2:-$PWD/Captures/LodQA}"
     mkdir -p "$out"
@@ -189,6 +200,7 @@ case "${1:-}" in
     envqa) envqa_run "$@" ;;
     rockqa) rockqa_run "$@" ;;
     mechqa) mechqa_run "$@" ;;
+    parkqa) parkqa_run "$@" ;;
     lodqa) lodqa_run "$@" ;;
     worldqa) worldqa_run "$@" ;;
     bench) bench_run "$@" ;;

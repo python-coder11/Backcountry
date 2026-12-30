@@ -79,10 +79,13 @@ namespace Backcountry
             float speed = Mathf.Clamp01(filteredSpeed / 30f);
             bool touringOrFoot = pose.Mode != TraversalMode.AlpineSkiing;
             float hockeyAmt = Mathf.Abs(pose.HockeyStop);
-            bool inFlight = pose.FreeExplore && !pose.Grounded && pose.Speed > 3f;
+            bool inFlight = pose.FreeExplore && !pose.Grounded && !pose.Grinding && pose.Speed > 3f;
             bool steady = !firstPerson || settings == null || settings.stabilizeTricks;
-            // Sliding backwards changes travel, never the direction the skier is looking.
-            float targetHeading = inFlight && steady ? yaw : pose.Heading;
+            // While grinding a rail/box, align camera smoothly along the rail travel line (even on 90 deg Boardslides!).
+            float railTravelYaw = pose.Velocity.sqrMagnitude > 0.5f
+                ? Mathf.Atan2(pose.Velocity.x, pose.Velocity.z) * Mathf.Rad2Deg
+                : yaw;
+            float targetHeading = pose.Grinding ? railTravelYaw : (inFlight && steady ? yaw : pose.Heading);
             yaw = Mathf.LerpAngle(yaw, targetHeading, firstPerson ? fastSmooth : smooth);
             trickBlend = Mathf.Lerp(trickBlend, inFlight ? 1f : 0f, fastSmooth);
 

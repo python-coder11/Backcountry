@@ -102,6 +102,19 @@ namespace Backcountry
                 pendingPoleClick = touring ? .42f : .35f;
             }
 
+            // Distinct metallic steel-rail ring & slick plastic box slide while grinding Terrain Park rails/boxes!
+            if (m.Grinding)
+            {
+                float gPace = Mathf.Clamp01(m.Speed / 16f);
+                targetTourSwish = 0f;
+                targetPowder = 0f;
+                targetPlume = 0f;
+                targetScrape = (0.55f + 0.75f * gPace) * (m.GrindIsBox ? 0.78f : 1.05f);
+                targetEdgeRing = (0.45f + 0.85f * gPace) * (m.GrindIsBox ? 0.35f : 1.35f);
+                targetBrightness = m.GrindIsBox ? 0.52f : 0.96f;
+                return;
+            }
+
             if (!m.Grounded || onFoot)
             {
                 targetScrape = 0f;

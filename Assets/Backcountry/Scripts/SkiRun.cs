@@ -69,6 +69,7 @@ namespace Backcountry
         public GraphicsQuality Quality { get; private set; }
         public GameSettings Settings { get; private set; }
         public PerformanceMonitor Perf { get; private set; }
+        public TrickTracker Tricks { get; } = new();
 
         public (int lod0, int lod1, int lod2, int rocks, int chunks, int towers) ForestStats => mountain?.Forest != null
             ? (mountain.Forest.VisibleLod0Trees, mountain.Forest.VisibleLod1Trees, mountain.Forest.VisibleLod2Trees,
@@ -375,8 +376,10 @@ namespace Backcountry
                 Motor = new SkiMotor(mountain.Snow, Lab.Live);
             }
             Motor.Obstacles = mountain.Obstacles;
+            Motor.Rails = mountain.Rails;
             Motor.FreeExplore = true;
             ResetOnMountain(x, z, heading);
+            Tricks.Reset();
             tracks.Clear();
             spray.Clear();
             prevPose = currPose = SkierPoseState.Capture(Motor);
@@ -420,8 +423,9 @@ namespace Backcountry
                 Motor = new SkiMotor(mountain.Snow, Lab.Live);
             }
             Motor.Obstacles = mountain.Obstacles;
+            Motor.Rails = mountain.Rails;
             // Keep scripted smoke/playmode/lab baselines deterministic while allowing WorldQA/MechQA/PerfBench full 8.2 km FreeExplore!
-            Motor.FreeExplore = capture == null || capture.WorldQaMode || capture.MechQaMode || capture.PerfBenchMode || capture.EnduranceMode;
+            Motor.FreeExplore = capture == null || capture.WorldQaMode || capture.MechQaMode || capture.ParkQaMode || capture.PerfBenchMode || capture.EnduranceMode;
 
             if (StartIndex < 0)
             {
@@ -433,6 +437,7 @@ namespace Backcountry
                 int z = Practice.Starts[StartIndex].z;
                 Motor.Reset(Snowfield.Trail(z), z);
             }
+            Tricks.Reset();
             tracks.Clear();
             spray.Clear();
             prevPose = currPose = SkierPoseState.Capture(Motor);
@@ -451,13 +456,74 @@ namespace Backcountry
         SkiInput ReadLiveControls(bool includeJumpPress)
         {
             float steerMult = steeringSensitivity * (Settings != null ? Settings.steeringSensitivity : 1f);
+            float tuck = actions["Tuck"].ReadValue<float>();
+            float turn = Mathf.Clamp(actions["Steer"].ReadValue<float>() * steerMult, -1, 1);
+            float brake = actions["Brake"].ReadValue<float>();
+            bool free = Motor.FreeExplore;
+            bool tech = free && actions[Settings.swapTrickButtons ? "Grab" : "Technical"].IsPressed();
+            bool baseGrab = free && actions[Settings.swapTrickButtons ? "Technical" : "Grab"].IsPressed();
+
+            // Effortless Keyboard + Gamepad Freestyle Controls:
+            // - Hold Space / Gamepad A on snow to crouch & charge big air; release at the lip to pop!
+            //   (Quick taps still pop right away; grinding pops instantly on press!)
+            var jumpAct = actions["Jump"];
+            bool preloadHold = free && Motor.Grounded && !Motor.Grinding && jumpAct.IsPressed();
+            bool jumpTriggered = false;
+            if (includeJumpPress)
+            {
+                if (!free || Motor.Grinding) jumpTriggered = jumpAct.WasPressedThisFrame();
+                else jumpTriggered = jumpAct.WasReleasedThisFrame();
+            }
+
+            // Mid-air pitch (Frontflip / Backflip / Cork) from W/S OR Gamepad Left Stick Y
+            float stickY = actions["StickY"] != null ? actions["StickY"].ReadValue<float>() : 0f;
+            float airPitch = Mathf.Abs(stickY) > 0.12f ? stickY : (tuck - brake);
+
+            // 6 Distinct Grabs: dedicated 1-key keyboard grabs (Q, F/K, Z/I, J, L, X), Mouse Left-Click, or Gamepad RB + Stick!
+            GrabStyle grabStyle = GrabStyle.None;
+            bool anyGrab = baseGrab;
+            if (free)
+            {
+                bool gTail   = actions["GrabTail"]?.IsPressed() == true;
+                bool gNose   = actions["GrabNose"]?.IsPressed() == true;
+                bool gMute   = actions["GrabMute"]?.IsPressed() == true;
+                bool gIndy   = actions["GrabIndy"]?.IsPressed() == true;
+                bool gSpread = actions["GrabSpread"]?.IsPressed() == true;
+                bool gMouse  = !Lab.Open && !MenuOpen && actions["QuickGrab"]?.IsPressed() == true;
+
+                if (gSpread || (baseGrab && tech)) grabStyle = GrabStyle.SpreadEagle;
+                else if (gTail) grabStyle = GrabStyle.Tail;
+                else if (gNose) grabStyle = GrabStyle.Nose;
+                else if (gMute) grabStyle = GrabStyle.Mute;
+                else if (gIndy) grabStyle = GrabStyle.Indy;
+                else if (baseGrab || gMouse)
+                {
+                    // Directional combo with Q / Mouse Click / Gamepad RB + WASD or Left Stick!
+                    if (airPitch > 0.35f) grabStyle = GrabStyle.Nose;
+                    else if (airPitch < -0.35f) grabStyle = GrabStyle.Tail;
+                    else if (turn < -0.35f) grabStyle = GrabStyle.Mute;
+                    else if (turn > 0.35f) grabStyle = GrabStyle.Indy;
+                    else grabStyle = GrabStyle.Safety;
+                }
+                anyGrab = baseGrab || grabStyle != GrabStyle.None;
+            }
+
+            // On-Snow Nose / Tail Butter: hold Shift (or Gamepad LB) + W/S (or Stick Y) while gliding!
+            float butterCmd = free && tech && Motor.Grounded && Mathf.Abs(airPitch) > 0.25f
+                ? Mathf.Clamp(airPitch, -1f, 1f)
+                : 0f;
+
             return new SkiInput {
-                Tuck = actions["Tuck"].ReadValue<float>(),
-                Turn = Mathf.Clamp(actions["Steer"].ReadValue<float>() * steerMult, -1, 1),
-                Brake = actions["Brake"].ReadValue<float>(),
-                Technical = Motor.FreeExplore && actions[Settings.swapTrickButtons ? "Grab" : "Technical"].IsPressed(),
-                Grab = Motor.FreeExplore && actions[Settings.swapTrickButtons ? "Technical" : "Grab"].IsPressed(),
-                Jump = includeJumpPress && actions["Jump"].WasPressedThisFrame()
+                Tuck = tuck,
+                Turn = turn,
+                Brake = brake,
+                Technical = tech,
+                Grab = anyGrab,
+                Jump = jumpTriggered,
+                PreloadHold = preloadHold,
+                AirPitch = airPitch,
+                GrabType = grabStyle,
+                ButterCmd = butterCmd
             };
         }
 
@@ -595,12 +661,12 @@ namespace Backcountry
         {
             // Release cleanly into live gravity skiing when pushing off (W), turning skis (A/D), or hopping in (Space)
             if (State == Phase.Ready && (input.Tuck > .1f
-                || (Motor.FreeExplore && (Mathf.Abs(input.Turn) > .25f || input.Jump))
+                || (Motor.FreeExplore && (Mathf.Abs(input.Turn) > .25f || input.Jump || input.PreloadHold))
                 || (Mathf.Abs(input.Turn) > .3f && Motor.Mode != TraversalMode.AlpineSkiing)))
                 State = Phase.Skiing;
             if (State != Phase.Skiing) return;
             Controls = input;
-            if (input.Jump) jumpWindow = .1f;
+            if (input.Jump) jumpWindow = .14f;
         }
 
         void OnApplicationFocus(bool focused)
@@ -648,10 +714,14 @@ namespace Backcountry
             Motor.LandingAssist = Settings.assistLandings ? 1 : 0;
 
             Vector3 beforePos = Motor.Position;
+            bool wasGrinding = Motor.Grinding;
             Motor.Step(input, Time.fixedDeltaTime);
-            // A single render can span several steps. Latch touchdown before Impact clears.
+            Tricks.Step(Motor, Time.fixedDeltaTime);
+            // A single render can span several steps. Latch touchdown & rail lock-on clanks!
             if (!prevPose.Grounded && Motor.Grounded)
                 landing = Mathf.Max(landing, Mathf.Clamp01(Motor.Impact / 7f));
+            if (!wasGrinding && Motor.Grinding)
+                sound?.TriggerObstacleImpact(Motor.GrindIsBox ? ObstacleKind.FallenLog : ObstacleKind.LiftTower, Mathf.Max(6f, Motor.Speed), 0.7f);
             currPose = SkierPoseState.Capture(Motor);
             frameFixedSteps++;
             TotalFixedSteps++;

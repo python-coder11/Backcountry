@@ -919,7 +919,7 @@ namespace Backcountry.Tests
         [Test]
         public void NormalCarvingAndCasualJumpsPreventContinuousSpinning()
         {
-            // 1. Holding full Turn at speed without Shift carves/brushes smoothly without helicopter spinning
+            // 1. Holding full Turn at speed on snow without Shift carves smoothly without helicopter spinning
             skier.FreeExplore = true;
             skier.Reset(0f, 0f, 0f);
             Ride(240, new SkiInput { Tuck = 1f });
@@ -932,18 +932,19 @@ namespace Backcountry.Tests
             }
             Assert.Less(maxDrift, 65f, "Normal steering on snow must not spin detached from travel");
 
-            // 2. Casual jump without Shift allows subtle ski trim without endless 360 spinning
+            // 2. Effortless no-Shift freestyle air steering: A/D spins cleanly past 180 deg without needing Shift,
+            //    while Shift adds pro turbo spin speed!
             skier.Reset(0f, 0f, 0f);
-            Ride(180, new SkiInput { Tuck = 1f });
+            Ride(240, new SkiInput { Tuck = 1f });
+            Ride(50, new SkiInput { PreloadHold = true, Tuck = 1f });
             Ride(1, new SkiInput { Jump = true });
-            float peakCasualSpin = 0f;
-            for (int i = 0; i < 120 && !skier.Grounded; i++)
+            float peakNoShiftSpin = 0f;
+            for (int i = 0; i < 140 && !skier.Grounded; i++)
             {
                 Ride(1, new SkiInput { Turn = 1f });
-                peakCasualSpin = Mathf.Max(peakCasualSpin, Mathf.Abs(skier.Spin));
+                peakNoShiftSpin = Mathf.Max(peakNoShiftSpin, Mathf.Abs(skier.Spin));
             }
-            Assert.Greater(peakCasualSpin, 10f, "Casual air steering should still allow natural alignment trim");
-            Assert.Less(peakCasualSpin, 90f, "Casual jump without Shift must not spin continuously");
+            Assert.Greater(peakNoShiftSpin, 175f, "Preloaded jump + A/D without Shift must easily throw 180-360 spins");
         }
 
         [Test]
@@ -1391,6 +1392,141 @@ namespace Backcountry.Tests
             motor.Step(new SkiInput { Tuck = 0.5f }, Dt);
             Assert.IsFalse(obs.HitObstacle(motor.Position, motor.Position),
                 "Guaranteed escape solver must cleanly eject skier even if dropped inside a huge rock buttress");
+        }
+
+        [Test]
+        public void CascadeTerrainParkIsSteepWithSuperpipeAndPlayableRails()
+        {
+            var field = new Snowfield(false);
+            var park = TerrainPark.CreateForTests(field);
+            Assert.GreaterOrEqual(park.RailCount, 16, "Cascade + Silverhorn parks must expose >= 16 grindable 3D rails & boxes");
+
+            // 1. Verify Cascade Terrain Park is genuinely steep (not the old flat 13 deg bench!)
+            float topY = field.Height(WorldData.CascadeParkCenterX(2480f), 2480f);
+            float botY = field.Height(WorldData.CascadeParkCenterX(3220f), 3220f);
+            float drop = topY - botY;
+            float avgSlopeDeg = Mathf.Atan2(drop, 740f) * Mathf.Rad2Deg;
+            TestContext.WriteLine($"Cascade Park drop={drop:F1} m over 740 m (avg {avgSlopeDeg:F1} deg)");
+            Assert.Greater(drop, 250f, "Rebuilt Cascade Terrain Park must drop >250 m over its 740 m canyon");
+            Assert.Greater(avgSlopeDeg, 18.5f, "Cascade Terrain Park average pitch must be genuinely steep (>18.5 deg)");
+
+            // 2. Verify symmetric 22-foot (6.9 m) Olympic Superpipe wall relief along Lane D (lx = +44 m)
+            float pipeZ = 2780f;
+            float pipeCx = WorldData.CascadeParkCenterX(pipeZ) + 44f;
+            float pipeFloorY = field.Height(pipeCx, pipeZ);
+            float pipeRightY = field.Height(pipeCx + 13.5f, pipeZ);
+            float pipeLeftY  = field.Height(pipeCx - 13.5f, pipeZ);
+            float pipeDepth = Mathf.Min(pipeRightY, pipeLeftY) - pipeFloorY;
+            TestContext.WriteLine($"Cascade Olympic Superpipe wall heights at z={pipeZ}: L={pipeLeftY - pipeFloorY:F2} m, R={pipeRightY - pipeFloorY:F2} m");
+            Assert.Greater(pipeDepth, 6.0f, "Both symmetric Olympic Superpipe walls must tower ~6.8 m (22 ft) above the pipe floor");
+            Assert.Less(Mathf.Abs(pipeRightY - pipeLeftY), 0.35f, "Left & right Superpipe coping lips must be level with each other");
+
+            // 3. Verify magnetic 3D rail/box grinding on Lane A Ride-On Funbox (lock-on, Boardslide, Nose Press, Space pop-off!)
+            var motor = new SkiMotor(field, tuning) { FreeExplore = true, Rails = park };
+            float x0 = WorldData.CascadeParkCenterX(2498f) - 40f;
+            float x1 = WorldData.CascadeParkCenterX(2536f) - 40f;
+            float hdg = Mathf.Atan2(x1 - x0, 38f) * Mathf.Rad2Deg;
+            motor.Reset(x0, 2498f, hdg);
+
+            var tracker = new TrickTracker();
+            bool everGrinded = false;
+            float peakBoardslide = 0f, peakPress = 0f;
+            int grindTicks = 0;
+            bool poppedOff = false;
+            for (int i = 0; i < 600 && motor.Position.z < 2575f; i++)
+            {
+                bool doPop = grindTicks == 42;
+                var inp = new SkiInput {
+                    Tuck = 0.85f,
+                    Turn = motor.Grinding ? 1f : 0f,
+                    AirPitch = motor.Grinding ? 1f : 0f,
+                    Jump = doPop
+                };
+                motor.Step(inp, Dt);
+                tracker.Step(motor, Dt);
+                if (motor.Grinding)
+                {
+                    everGrinded = true;
+                    grindTicks++;
+                    peakBoardslide = Mathf.Max(peakBoardslide, Mathf.Abs(motor.GrindAngle));
+                    peakPress = Mathf.Max(peakPress, Mathf.Abs(motor.GrindPress));
+                }
+                else if (doPop && !motor.Grounded)
+                {
+                    poppedOff = true;
+                }
+            }
+            TestContext.WriteLine($"Rail grind ticks={grindTicks}, peakBoardslide={peakBoardslide:F1} deg, peakPress={peakPress:F2}, lastCallout='{tracker.BannerTitle}' / '{tracker.LiveTitle}'");
+            Assert.IsTrue(everGrinded, "Skiing onto Cascade Lane A Ride-On Funbox must magnetically lock into a grind");
+            Assert.Greater(grindTicks, 20, "Grind must hold cleanly along the box spline");
+            Assert.Greater(peakBoardslide, 45f, "Steering A/D while grinding must pivot smoothly into a 90 deg Boardslide");
+            Assert.Greater(peakPress, 0.4f, "Holding W/S while grinding must engage Nose/Tail Press");
+            Assert.IsTrue(poppedOff, "Pressing Space while grinding must pop cleanly off the rail into the air");
+            Assert.IsFalse(string.IsNullOrEmpty(tracker.BannerTitle) && string.IsNullOrEmpty(tracker.LiveTitle),
+                "TrickTracker must name the rail/box grind");
+        }
+
+        [Test]
+        public void FreestyleControlsSpinFlipCorkGrabButterAndTrackTricks()
+        {
+            skier.FreeExplore = true;
+            var tracker = new TrickTracker();
+
+            // 1. Hold Space (PreloadHold) to charge pop, then release into a no-Shift Backflip (S) even out of a W tuck!
+            skier.Reset(0f, 0f, 0f);
+            Ride(240, new SkiInput { Tuck = 1f });
+            Ride(54, new SkiInput { Tuck = 1f, PreloadHold = true });
+            Assert.Greater(skier.Load, 0.8f, "Holding Space on snow must charge big-air jump preload");
+            Ride(1, new SkiInput { Jump = true, Tuck = 1f });
+            Assert.IsFalse(skier.Grounded);
+            float peakBackflip = 0f;
+            for (int i = 0; i < 120 && !skier.Grounded; i++)
+            {
+                // Holding S (AirPitch = -1) immediately throws a Backflip even right after holding W on snow!
+                skier.Step(new SkiInput { Brake = 1f, AirPitch = -1f, Grab = true, GrabType = GrabStyle.Tail }, Dt);
+                tracker.Step(skier, Dt);
+                peakBackflip = Mathf.Min(peakBackflip, skier.Flip);
+            }
+            Assert.Less(peakBackflip, -160f, "Pressing S in air must immediately throw a Backflip without needing Shift");
+
+            // 2. Diagonal Cork (W + D) + Spread Eagle grab builds true 3D off-axis Roll and TrickTracker names Cork + Grab!
+            skier.Reset(0f, 0f, 0f);
+            tracker.Reset();
+            Ride(300, new SkiInput { Tuck = 1f });
+            Ride(55, new SkiInput { PreloadHold = true });
+            Ride(1, new SkiInput { Jump = true });
+            float peakRoll = 0f, peakSpin = 0f;
+            bool sawGrab = false;
+            for (int i = 0; i < 150 && !skier.Grounded; i++)
+            {
+                var airIn = new SkiInput {
+                    Turn = 1f, Tuck = 1f, AirPitch = 1f,
+                    Grab = true, GrabType = GrabStyle.SpreadEagle
+                };
+                skier.Step(airIn, Dt);
+                tracker.Step(skier, Dt);
+                peakRoll = Mathf.Max(peakRoll, Mathf.Abs(skier.Roll));
+                peakSpin = Mathf.Max(peakSpin, Mathf.Abs(skier.Spin));
+                if (skier.ActiveGrab == GrabStyle.SpreadEagle) sawGrab = true;
+            }
+            TestContext.WriteLine($"Cork test: peakSpin={peakSpin:F1}, peakRoll={peakRoll:F1}, liveText='{tracker.LiveTitle}' banner='{tracker.BannerTitle}'");
+            Assert.Greater(peakRoll, 18f, "Simultaneous spin + pitch in air must produce true 3D off-axis Cork roll");
+            Assert.Greater(peakSpin, 180f, "Cork spin without Shift must cleanly rotate past 180 deg");
+            Assert.IsTrue(sawGrab, "Dedicated GrabStyle.SpreadEagle must activate cleanly");
+
+            // 3. On-Snow Nose Butter (Shift + W + D) pitches skis onto tips and registers a Butter!
+            skier.Reset(0f, 0f, 0f);
+            tracker.Reset();
+            Ride(240, new SkiInput { Tuck = 1f });
+            float peakButter = 0f;
+            for (int i = 0; i < 100; i++)
+            {
+                skier.Step(new SkiInput { Tuck = 1f, Technical = true, Turn = 1f, ButterCmd = 1f }, Dt);
+                tracker.Step(skier, Dt);
+                peakButter = Mathf.Max(peakButter, skier.Butter);
+            }
+            Assert.Greater(peakButter, 0.7f, "Holding Shift + W on snow must engage a Nose Butter");
+            StringAssert.Contains("BUTTER", tracker.LiveTitle, "TrickTracker must call out an active Nose Butter");
         }
     }
 }

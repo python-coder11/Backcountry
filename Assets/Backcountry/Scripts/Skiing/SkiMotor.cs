@@ -19,10 +19,25 @@ namespace Backcountry
         OnFoot = 2
     }
 
+    public enum GrabStyle : byte
+    {
+        None = 0,
+        Safety = 1,
+        Mute = 2,
+        Indy = 3,
+        Nose = 4,
+        Tail = 5,
+        SpreadEagle = 6
+    }
+
     public struct SkiInput
     {
         public float Turn, Brake, Tuck;
         public bool Jump, Technical, Grab;
+        public bool PreloadHold;
+        public float AirPitch;
+        public GrabStyle GrabType;
+        public float ButterCmd;
     }
 
     // SI units. The skis can rotate independently of the direction of travel.
@@ -70,6 +85,7 @@ namespace Backcountry
         /// Enables continuous swept collision detection & physically plausible deflection/recovery.
         /// </summary>
         public IObstacleField Obstacles { get; set; }
+        public IRailField Rails { get; set; }
         public ObstacleContact LastObstacleContact { get; private set; }
 
         public TraversalMode Mode { get; private set; } = TraversalMode.AlpineSkiing;
@@ -83,6 +99,12 @@ namespace Backcountry
         public float Compression { get; private set; }
         public float Acceleration { get; private set; }
         public bool Grounded { get; private set; }
+        public bool Grinding { get; private set; }
+        public bool GrindIsBox { get; private set; }
+        public string ActiveRailName { get; private set; }
+        public float GrindAngle { get; private set; }
+        public float GrindPress { get; private set; }
+        public float GrindDistance { get; private set; }
         public Quaternion Rotation { get; private set; }
         public float StridePhase { get; private set; }
         public float PolePush { get; private set; }
@@ -91,21 +113,27 @@ namespace Backcountry
         public float PumpBoost { get; private set; }
         public float RockScrape { get; private set; }
         public float Stumble { get; private set; }
+        public float Butter { get; private set; }
         public float JumpCooldown { get; private set; }
-        public bool CanJump => Grounded && (!FreeExplore || JumpCooldown <= 0f);
+        public bool CanJump => (Grounded || Grinding) && (!FreeExplore || JumpCooldown <= 0f);
         public float Preload { get; private set; }
         public float Grab { get; private set; }
+        public GrabStyle ActiveGrab { get; private set; }
         public float Flip { get; private set; }
         public float Spin { get; private set; }
+        public float Roll { get; private set; }
         public float HockeyStop { get; private set; }
         public float AirTime { get; private set; }
         public bool Switch => Speed > .5f && Vector3.Dot(Velocity, Orientation(normal) * Vector3.forward) < 0;
         public bool Crash { get; private set; }
         public float LastHitSpeed { get; private set; }
         public float LandingAssist { get; set; } = 1;
-        float spinRate, flipRate, hockeySide;
+        float spinRate, flipRate, rollRate, hockeySide;
         float jumpFatigue, poleStrokeTime, poleStrokeDur, poleTapBonus, crestMemory, carveEnergy, prevAbsEdge;
-        bool pitchArmed, prevTuckHeld;
+        float prewindTurn, railLockoutTimer;
+        int activeRailIndex = -1, lastRailIndex = -1;
+        float railDistAlong, railSpeed, railSpinYaw;
+        bool pitchArmed, prevTuckHeld, tookOffFromPipe;
         Vector3 takeoffUp, airUp;
         public float Slip => Vector3.Dot(Velocity, Orientation(normal) * Vector3.right);
         public float Speed => Velocity.magnitude;
@@ -137,7 +165,17 @@ namespace Backcountry
             PumpBoost = 0;
             RockScrape = 0;
             Stumble = 0;
+            Butter = 0;
             JumpCooldown = 0;
+            Grinding = false;
+            GrindIsBox = false;
+            ActiveRailName = null;
+            GrindAngle = GrindPress = GrindDistance = 0f;
+            ActiveGrab = GrabStyle.None;
+            Roll = rollRate = prewindTurn = railLockoutTimer = 0f;
+            activeRailIndex = lastRailIndex = -1;
+            railDistAlong = railSpeed = railSpinYaw = 0f;
+            tookOffFromPipe = false;
             jumpFatigue = crestMemory = carveEnergy = prevAbsEdge = 0;
             poleStrokeTime = -1f;
             poleStrokeDur = 0.80f;
@@ -151,8 +189,17 @@ namespace Backcountry
 
         public void Stop()
         {
-            spinRate = flipRate = Flip = Spin = Grab = Preload = HockeyStop = AirTime = hockeySide = 0;
-            AeroTuck = PumpBoost = RockScrape = Stumble = JumpCooldown = 0;
+            spinRate = flipRate = rollRate = Flip = Spin = Roll = Grab = Preload = HockeyStop = AirTime = hockeySide = 0;
+            AeroTuck = PumpBoost = RockScrape = Stumble = Butter = JumpCooldown = 0;
+            Grinding = false;
+            GrindIsBox = false;
+            ActiveRailName = null;
+            GrindAngle = GrindPress = GrindDistance = 0f;
+            ActiveGrab = GrabStyle.None;
+            prewindTurn = railLockoutTimer = 0f;
+            activeRailIndex = lastRailIndex = -1;
+            railDistAlong = railSpeed = railSpinYaw = 0f;
+            tookOffFromPipe = false;
             jumpFatigue = crestMemory = carveEnergy = prevAbsEdge = 0;
             poleStrokeTime = -1f;
             prevTuckHeld = false;
@@ -558,29 +605,133 @@ namespace Backcountry
 
         void RotateInAir(SkiInput input, float turn, float dt)
         {
-            float targetSpin;
-            if (input.Technical)
-            {
-                targetSpin = turn * tuning.spinRate;
-            }
-            else
-            {
-                // Natural mid-air ski alignment / subtle shifty without continuous helicopter spinning
-                // unless the player deliberately commits with the spin/trick modifier (Shift / LB).
-                float casualMax = tuning.airTurnRate * 1.15f;
-                float trimAllow = turn * Spin > 0f ? 1f - Mathf.InverseLerp(45f, 75f, Mathf.Abs(Spin)) : 1f;
-                targetSpin = turn * casualMax * trimAllow;
-            }
-            float spinAccel = input.Technical || Mathf.Abs(targetSpin) < Mathf.Abs(spinRate) ? 2600f : 1100f;
-            spinRate = Mathf.MoveTowards(spinRate, targetSpin, spinAccel * dt);
-            // A held tuck or stop at the lip must not start a somersault.
-            if (input.Tuck < .1f && input.Brake < .1f) pitchArmed = true;
-            float pitch = input.Technical && pitchArmed ? input.Tuck - input.Brake : 0;
-            flipRate = Mathf.MoveTowards(flipRate, Mathf.Clamp(pitch, -1, 1) * tuning.flipRate, 3000 * dt);
+            // Effortless freestyle air control on BOTH Keyboard & Gamepad:
+            // - A / D (Left Stick X) spins smoothly right away (320 deg/s) with ZERO Shift needed!
+            // - Holding Shift / LB boosts rotation speed to full pro spinRate (384 deg/s, exact test parity!)
+            // - W / S (Left Stick Y) pitches smooth Frontflips & Backflips; combining with A/D produces 3D off-axis Corks/Rodeos!
+            float baseSpinSpeed = input.Technical ? tuning.spinRate : tuning.spinRate * 0.84f;
+            float targetSpin = turn * baseSpinSpeed;
+            spinRate = Mathf.MoveTowards(spinRate, targetSpin, 2400f * dt);
+
+            // Smart pitch arming:
+            // - A held W tuck across the lip won't accidentally frontflip you on tick 1 until you release & press W,
+            // - Pressing S (or Stick Down) ALWAYS arms immediately so Backflips out of a full-speed tuck are effortless!
+            float rawPitch = Mathf.Abs(input.AirPitch) > 0.05f ? input.AirPitch : (input.Tuck - input.Brake);
+            if (input.Tuck < .1f && input.Brake < .1f && Mathf.Abs(input.AirPitch) < .1f) pitchArmed = true;
+            if (rawPitch < -0.15f) pitchArmed = true;
+            float pitch = pitchArmed ? Mathf.Clamp(rawPitch, -1f, 1f) : 0f;
+            float maxFlipSpeed = input.Technical ? tuning.flipRate : tuning.flipRate * 0.84f;
+            flipRate = Mathf.MoveTowards(flipRate, pitch * maxFlipSpeed, 3000f * dt);
+
+            // Stylish 3D off-axis Cork / Misty / Rodeo roll when combining Spin + Flip!
+            bool corking = Mathf.Abs(turn) > 0.25f && Mathf.Abs(pitch) > 0.25f;
+            float targetRoll = corking ? -Mathf.Sign(turn) * (pitch > 0f ? 38f : 44f) : 0f;
+            float rollSpeed = corking ? 220f : 165f;
+            Roll = Mathf.MoveTowards(Roll, targetRoll, rollSpeed * dt);
+
             Spin += spinRate * dt;
             Heading = WrapAngle(Heading + spinRate * dt);
             Flip += flipRate * dt;
-            Grab = Mathf.MoveTowards(Grab, input.Grab ? 1 : 0, 6 * dt);
+
+            // Distinct grab style selection (Q / F / Z / X / I / J / K / L / Mouse / Gamepad RB + Stick)
+            GrabStyle wantStyle = input.GrabType;
+            if (wantStyle == GrabStyle.None && input.Grab)
+                wantStyle = GrabStyle.Safety;
+            bool grabbing = wantStyle != GrabStyle.None;
+            if (grabbing) ActiveGrab = wantStyle;
+            Grab = Mathf.MoveTowards(Grab, grabbing ? 1f : 0f, 6f * dt);
+            if (Grab < 0.04f && !grabbing) ActiveGrab = GrabStyle.None;
+        }
+
+        void StepRailGrind(SkiInput input, float turn, float dt)
+        {
+            if (Rails == null || !Rails.SampleRail(activeRailIndex, railDistAlong, out var snap))
+            {
+                ExitRail(false, 0f);
+                return;
+            }
+
+            float gravAlong = Vector3.Dot(Vector3.down * tuning.gravity, snap.Tangent);
+            float railFriction = snap.IsBox ? 0.022f : 0.014f;
+            railSpeed = Mathf.Max(3.4f, railSpeed + (gravAlong - railFriction * tuning.gravity) * dt);
+            float step = railSpeed * dt;
+            railDistAlong += step;
+            GrindDistance += step;
+
+            float railYaw = Mathf.Atan2(snap.Tangent.x, snap.Tangent.z) * Mathf.Rad2Deg;
+            float stanceTurnRate = input.Technical ? 290f : 195f;
+            if (Mathf.Abs(turn) > 0.1f)
+            {
+                railSpinYaw = WrapAngle(railSpinYaw + turn * stanceTurnRate * dt);
+            }
+            else
+            {
+                float nearest = Mathf.Round(railSpinYaw / 90f) * 90f;
+                railSpinYaw = WrapAngle(Mathf.MoveTowardsAngle(railSpinYaw, nearest, 220f * dt));
+            }
+            Heading = WrapAngle(railYaw + railSpinYaw);
+            GrindAngle = Mathf.Abs(Mathf.DeltaAngle(0f, railSpinYaw));
+
+            float wantPress = Mathf.Abs(input.AirPitch) > 0.1f ? input.AirPitch : (input.Tuck - input.Brake);
+            GrindPress = Mathf.MoveTowards(GrindPress, Mathf.Clamp(wantPress, -1f, 1f), dt * 7f);
+
+            if (input.Jump)
+            {
+                ExitRail(jumpedOff: true, turn: turn, snap: snap);
+                return;
+            }
+
+            if (railDistAlong >= snap.TotalLength - 0.05f)
+            {
+                ExitRail(jumpedOff: false, turn: turn, snap: snap);
+                return;
+            }
+
+            Rails.SampleRail(activeRailIndex, railDistAlong, out snap);
+            Position = snap.Position;
+            Velocity = snap.Tangent * railSpeed;
+            normal = snap.Up;
+            Grounded = false;
+            AirTime = 0f;
+            Load = 1.0f;
+            Edge = turn * 0.35f;
+            AeroTuck = 0f;
+            PolePush = 0f;
+            RockScrape = 0f;
+            Butter = 0f;
+            GrindIsBox = snap.IsBox;
+            ActiveRailName = snap.Name;
+            Rotation = Quaternion.Slerp(Rotation, Orientation(snap.Up), 1f - Mathf.Exp(-24f * dt));
+        }
+
+        void ExitRail(bool jumpedOff, float turn, RailSnap snap = default)
+        {
+            lastRailIndex = activeRailIndex;
+            activeRailIndex = -1;
+            Grinding = false;
+            GrindPress = 0f;
+            railLockoutTimer = 0.26f;
+            Grounded = false;
+            AirTime = 0f;
+            Spin = 0f;
+            Flip = 0f;
+            Roll = 0f;
+            pitchArmed = true;
+            takeoffUp = normal;
+            airUp = Vector3.up;
+
+            if (jumpedOff)
+            {
+                float pop = tuning.jumpSpeed * 0.96f;
+                Vector3 railRight = Vector3.Cross(Vector3.up, snap.Tangent.sqrMagnitude > 0.1f ? snap.Tangent : Vector3.forward).normalized;
+                Velocity += Vector3.up * pop + railRight * (turn * 1.45f);
+                spinRate = turn * 180f;
+                JumpCooldown = 0.25f;
+            }
+            else
+            {
+                Velocity += Vector3.up * Mathf.Max(1.25f, Velocity.y * 0.35f);
+            }
         }
 
         void Land(Vector3 up, Surface landSurface)
@@ -589,17 +740,20 @@ namespace Backcountry
             Vector3 flat = Vector3.ProjectOnPlane(Velocity, up);
             float across = Mathf.Abs(Vector3.Dot(flat, Orientation(up) * Vector3.right));
             float pitchError = Mathf.Abs(WrapAngle(Flip));
+            float rollError = Mathf.Abs(WrapAngle(Roll));
             float allowance = Mathf.Clamp01(LandingAssist);
             float rockHarshness = landSurface == Surface.Rock ? Impact * 0.25f : 0f;
-            float imbalance = Mathf.Max(0, across - 2 - allowance * 2)
-                + Mathf.Max(0, pitchError - 12 - allowance * 18) * .13f + Grab * 2 + rockHarshness;
-            Crash = Impact > (landSurface == Surface.Rock ? 10.5f : 13f) || pitchError > 75 || imbalance > 12;
+            float imbalance = Mathf.Max(0, across - 2.2f - allowance * 2.6f)
+                + Mathf.Max(0, pitchError - 14 - allowance * 22) * .13f
+                + Mathf.Max(0, rollError - 18 - allowance * 24) * .08f
+                + Grab * 1.5f + rockHarshness;
+            Crash = Impact > (landSurface == Surface.Rock ? 10.5f : 14.5f) || pitchError > 75 || imbalance > 12;
             Compression = Mathf.Clamp01((Impact + imbalance) / 8);
             // Landing compression absorbs vertical drop energy and scrubs a realistic fraction of glide speed
-            float impactScrub = Mathf.Max(0f, Impact - 1.0f) * (landSurface == Surface.Powder ? 0.022f : 0.016f);
+            float impactScrub = Mathf.Max(0f, Impact - 1.0f) * (landSurface == Surface.Powder ? 0.022f : 0.015f);
             Velocity = Crash ? Vector3.zero : flat * Mathf.Exp(-(.065f * imbalance + impactScrub));
             // Real knee-absorption recovery prevents pogo-stick jump spamming on tick 1 of landing!
-            JumpCooldown = 0.38f + Compression * 0.24f;
+            JumpCooldown = 0.36f + Compression * 0.22f;
             if (landSurface == Surface.Rock && Impact > 3.2f)
             {
                 LastObstacleContact = new ObstacleContact {
@@ -607,7 +761,9 @@ namespace Backcountry
                     Normal = up, ImpactSpeed = Impact, ImpactCos = 0.75f
                 };
             }
-            flipRate = spinRate = Flip = Grab = 0;
+            flipRate = spinRate = rollRate = Flip = Roll = Grab = 0;
+            ActiveGrab = GrabStyle.None;
+            tookOffFromPipe = false;
         }
 
         public void Step(SkiInput input, float dt)
@@ -618,6 +774,11 @@ namespace Backcountry
             LastObstacleContact = default;
             Compression = Mathf.MoveTowards(Compression, 0, dt / tuning.recoverySeconds);
             Stumble = Mathf.MoveTowards(Stumble, 0f, dt * 2.2f);
+            if (railLockoutTimer > 0f)
+            {
+                railLockoutTimer = Mathf.Max(0f, railLockoutTimer - dt);
+                if (railLockoutTimer <= 0f) lastRailIndex = -1;
+            }
             if (Grounded)
             {
                 JumpCooldown = Mathf.Max(0f, JumpCooldown - dt);
@@ -633,10 +794,18 @@ namespace Backcountry
             Tuck = Mathf.MoveTowards(Tuck, rawTuck * (1 - Brake), dt * 5);
             float turn = Mathf.Clamp(input.Turn, -1, 1);
 
+            if (FreeExplore && Grinding)
+            {
+                StepRailGrind(input, turn, dt);
+                Acceleration = (Speed - speed) / Mathf.Max(dt, 1e-4f);
+                return;
+            }
+
             if (Mode != TraversalMode.AlpineSkiing)
             {
                 AeroTuck = 0f;
                 PumpBoost = 0f;
+                Butter = 0f;
                 if (Grounded)
                     StepTouringOrFoot(input, dt);
                 else
@@ -651,10 +820,21 @@ namespace Backcountry
                 Edge = Mathf.MoveTowards(Edge, Grounded ? turn : 0, dt * edgeRate);
                 if (Grounded)
                 {
-                    Glide(speed, dt, input.Technical, rawTuck, tuckTapped);
+                    float targetButter = FreeExplore && speed > 1.8f && Surface != Surface.Rock
+                        ? Mathf.Clamp(input.ButterCmd, -1f, 1f)
+                        : 0f;
+                    Butter = Mathf.MoveTowards(Butter, targetButter, dt * 7.5f);
+                    bool butterActive = Mathf.Abs(Butter) > 0.25f;
+
+                    Glide(speed, dt, input.Technical || butterActive, butterActive ? 0f : rawTuck, !butterActive && tuckTapped);
                     if (FreeExplore)
                     {
-                        Preload = Mathf.MoveTowards(Preload, input.Technical ? 1 : 0, 3 * dt);
+                        bool loading = input.Technical || input.PreloadHold;
+                        Preload = Mathf.MoveTowards(Preload, loading ? 1 : 0, 3 * dt);
+                        if (loading && Mathf.Abs(turn) > 0.15f)
+                            prewindTurn = Mathf.MoveTowards(prewindTurn, turn, dt * 4.5f);
+                        else if (!loading)
+                            prewindTurn = Mathf.MoveTowards(prewindTurn, 0f, dt * 5f);
                         Compression = Mathf.Max(Compression, Mathf.Clamp01((Load - 1) * .22f));
                     }
                     bool jumpAccepted = input.Jump && CanJump;
@@ -665,10 +845,18 @@ namespace Backcountry
                             // Pure gravity-opposed vertical pop + stamina fatigue:
                             // eliminates the slope-normal downhill speed exploit while keeping preloaded jumps & kickers crisp!
                             float fatigueMult = Mathf.Lerp(1f, 0.44f, jumpFatigue);
-                            float popSpeed = tuning.jumpSpeed * (0.94f + (tuning.loadBoost + 0.02f) * Preload) * fatigueMult;
-                            Velocity += Vector3.up * popSpeed;
-                            // Slight ski-base flex check on quick unloaded flat/slope hops
-                            if (speed > 2.5f && Preload < 0.2f)
+                            float popSpeed = tuning.jumpSpeed * (0.94f + (tuning.loadBoost + 0.04f) * Preload) * fatigueMult;
+                            Vector3 popDir = Vector3.up;
+                            if (Slope > 34f && Mathf.Abs(normal.x) > 0.45f)
+                            {
+                                popDir = (Vector3.up * 0.88f + new Vector3(normal.x, 0f, 0f).normalized * 0.34f).normalized;
+                                popSpeed *= 1.18f;
+                                tookOffFromPipe = true;
+                            }
+                            Velocity += popDir * popSpeed;
+                            if (Mathf.Abs(prewindTurn) > 0.2f)
+                                spinRate = prewindTurn * tuning.spinRate * 0.45f;
+                            if (speed > 2.5f && Preload < 0.2f && !tookOffFromPipe)
                             {
                                 Vector3 hVel = new(Velocity.x, 0f, Velocity.z);
                                 float hMag = hVel.magnitude;
@@ -681,6 +869,8 @@ namespace Backcountry
                             jumpFatigue = Mathf.Clamp01(jumpFatigue + 0.52f);
                             poleStrokeTime = -1f;
                             AeroTuck = 0f;
+                            Butter = 0f;
+                            prewindTurn = 0f;
                         }
                         else
                         {
@@ -694,6 +884,7 @@ namespace Backcountry
                 {
                     AeroTuck = Mathf.MoveTowards(AeroTuck, 0f, dt * 6f);
                     PumpBoost = Mathf.MoveTowards(PumpBoost, 0f, dt * 5f);
+                    Butter = Mathf.MoveTowards(Butter, 0f, dt * 8f);
                     if (FreeExplore)
                     {
                         RotateInAir(input, turn, dt);
@@ -712,6 +903,40 @@ namespace Backcountry
 
             Vector3 prevPos = Position;
             Vector3 next = Position + Velocity * dt;
+
+            // Check magnetic 3D Terrain Park Rail & Box lock-on BEFORE terrain floor check!
+            if (FreeExplore && Mode == TraversalMode.AlpineSkiing && Rails != null && speed > 2.2f
+                && Rails.TryAcquireRail(prevPos, next, Velocity, lastRailIndex, out var railSnap))
+            {
+                Grinding = true;
+                activeRailIndex = railSnap.RailIndex;
+                railDistAlong = railSnap.DistanceAlong;
+                railSpeed = Mathf.Max(4.2f, Vector3.Dot(Velocity, railSnap.Tangent));
+                float railYaw = Mathf.Atan2(railSnap.Tangent.x, railSnap.Tangent.z) * Mathf.Rad2Deg;
+                float relYaw = WrapAngle(Heading - railYaw);
+                railSpinYaw = Mathf.Round(relYaw / 90f) * 90f;
+                Heading = WrapAngle(railYaw + railSpinYaw);
+                GrindAngle = Mathf.Abs(Mathf.DeltaAngle(0f, railSpinYaw));
+                GrindPress = 0f;
+                GrindDistance = 0f;
+                GrindIsBox = railSnap.IsBox;
+                ActiveRailName = railSnap.Name;
+                Position = railSnap.Position;
+                Velocity = railSnap.Tangent * railSpeed;
+                normal = railSnap.Up;
+                Grounded = false;
+                ridingRock = false;
+                AirTime = 0f;
+                Flip = Roll = Grab = 0f;
+                ActiveGrab = GrabStyle.None;
+                spinRate = flipRate = rollRate = 0f;
+                Impact = Mathf.Clamp(speed * 0.25f, 1.5f, 4.5f);
+                Compression = Mathf.Clamp01(Impact / 9f);
+                Rotation = Orientation(railSnap.Up);
+                Acceleration = (Speed - speed) / Mathf.Max(dt, 1e-4f);
+                return;
+            }
+
             // Limit step-up from below, but sweep the full vertical fall when landing.
             float ceiling = Mathf.Max(prevPos.y, next.y) + .23f;
             float ground = Support(next, ceiling, out Vector3 up, out bool rock);
@@ -719,7 +944,14 @@ namespace Backcountry
                 Grounded = false;
             else if (Grounded && !rock && !ridingRock && Mode == TraversalMode.AlpineSkiing &&
                      next.y > ground + .0005f && ClearsCrest())
+            {
                 Grounded = false;
+                if (FreeExplore && Slope > 34f && Mathf.Abs(normal.x) > 0.45f)
+                {
+                    Velocity += (Vector3.up * 0.72f + new Vector3(normal.x, 0f, 0f).normalized * 0.45f) * Mathf.Clamp(speed * 0.14f, 0.8f, 2.8f);
+                    tookOffFromPipe = true;
+                }
+            }
             if (Grounded)
             {
                 Velocity = Quaternion.FromToRotation(normal, up) * Velocity;
@@ -742,7 +974,7 @@ namespace Backcountry
                 AirTime = 0f;
                 HockeyStop = 0f;
                 hockeySide = 0f;
-                Spin = Preload = 0;
+                Spin = Preload = Roll = 0;
                 Crash = false;
             }
             if (!Grounded)
@@ -838,10 +1070,10 @@ namespace Backcountry
             if (FreeExplore && !Grounded && Mode == TraversalMode.AlpineSkiing)
             {
                 // Smoothly level the airborne reference frame toward the upcoming landing slope
-                // instead of locking the body rigidly at the launch ramp angle throughout flight.
+                // while applying crisp 3D Flip + off-axis Cork Roll!
                 Vector3 desiredAirUp = Vector3.Slerp(up, Vector3.up, 0.35f).normalized;
                 airUp = Vector3.Slerp(airUp, desiredAirUp, 1f - Mathf.Exp(-3.2f * dt));
-                Rotation = Orientation(airUp) * Quaternion.Euler(Flip, 0, 0);
+                Rotation = Orientation(airUp) * Quaternion.Euler(Flip, 0, Roll);
             }
             else
                 Rotation = Quaternion.Slerp(Rotation, Orientation(targetUp), 1 - Mathf.Exp(-24 * dt));

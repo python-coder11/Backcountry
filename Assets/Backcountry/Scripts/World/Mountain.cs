@@ -10,6 +10,7 @@ namespace Backcountry
         public Snowfield Snow { get; }
         public GameObject Root { get; }
         readonly InstancedForest forest;
+        readonly TerrainPark park;
         readonly Material distantPines;
         readonly WorldTerrainStreamer terrainStreamer;
 
@@ -27,6 +28,7 @@ namespace Backcountry
 
             if (field.IsOpenWorld)
             {
+                park = new TerrainPark(field, rootT, propMaterial);
                 distantPines = new Material(propMaterial);
                 distantPines.EnableKeyword("DISTANT_PINES");
                 BuildDistantPines(rootT, field.World);
@@ -270,6 +272,7 @@ namespace Backcountry
         }
 
         public IObstacleField Obstacles => forest;
+        public IRailField Rails => park;
         public InstancedForest Forest => forest;
         public int ActiveTerrainChunks => terrainStreamer != null ? terrainStreamer.ActiveDrawChunks : 0;
         public int PendingTerrainJobs => terrainStreamer != null ? terrainStreamer.PendingJobCount : 0;

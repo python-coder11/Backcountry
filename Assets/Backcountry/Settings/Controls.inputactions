@@ -21,6 +21,41 @@
           "expectedControlType": "Button"
         },
         {
+          "name": "GrabTail",
+          "type": "Button",
+          "expectedControlType": "Button"
+        },
+        {
+          "name": "GrabNose",
+          "type": "Button",
+          "expectedControlType": "Button"
+        },
+        {
+          "name": "GrabMute",
+          "type": "Button",
+          "expectedControlType": "Button"
+        },
+        {
+          "name": "GrabIndy",
+          "type": "Button",
+          "expectedControlType": "Button"
+        },
+        {
+          "name": "GrabSpread",
+          "type": "Button",
+          "expectedControlType": "Button"
+        },
+        {
+          "name": "QuickGrab",
+          "type": "Button",
+          "expectedControlType": "Button"
+        },
+        {
+          "name": "StickY",
+          "type": "Value",
+          "expectedControlType": "Axis"
+        },
+        {
           "name": "Technical",
           "type": "Button",
           "expectedControlType": "Button"
@@ -158,6 +193,43 @@
         {
           "action": "Grab",
           "path": "<Gamepad>/rightShoulder"
+        },
+        {
+          "action": "GrabTail",
+          "path": "<Keyboard>/f"
+        },
+        {
+          "action": "GrabTail",
+          "path": "<Keyboard>/k"
+        },
+        {
+          "action": "GrabNose",
+          "path": "<Keyboard>/z"
+        },
+        {
+          "action": "GrabNose",
+          "path": "<Keyboard>/i"
+        },
+        {
+          "action": "GrabMute",
+          "path": "<Keyboard>/j"
+        },
+        {
+          "action": "GrabIndy",
+          "path": "<Keyboard>/l"
+        },
+        {
+          "action": "GrabSpread",
+          "path": "<Keyboard>/x"
+        },
+        {
+          "action": "QuickGrab",
+          "path": "<Mouse>/leftButton"
+        },
+        {
+          "action": "StickY",
+          "path": "<Gamepad>/leftStick/y",
+          "processors": "axisDeadzone(min=0.18,max=0.96)"
         },
         {
           "action": "Technical",

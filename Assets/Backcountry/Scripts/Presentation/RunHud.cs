@@ -297,11 +297,41 @@ namespace Backcountry
                 if (run.State == Phase.Ready && !run.Lab.Open)
                 {
                     const float left = 28;
-                    Box(left, h - 110, 640, 84, Ink);
-                    Box(left, h - 110, 3, 84, Ice);
-                    Text(left + 16, h - 103, 610, 24, "W / RT  Tap to double-pole (hold at speed to tuck)   A D  Carve   S  Brake", 14, Color.white);
-                    Text(left + 16, h - 77, 610, 20, "Space  Jump (Shift to preload)   B  Skins   E  Bootpack   C  Camera   G  Color", 13, Ice);
-                    Text(left + 16, h - 54, 610, 18, $"Esc  Pause   M  {units.Distance(WorldData.WorldSpan):F1} {units.DistanceUnit} Trail Map   1–9, 0  Quick Drops   Right Drag  Free Look", 12, Muted, TextAnchor.MiddleLeft, bold: false);
+                    Box(left, h - 116, 668, 90, Ink);
+                    Box(left, h - 116, 3, 90, Ice);
+                    Text(left + 16, h - 110, 640, 22, "W  Double-pole / Tuck    A D  Carve (Air: Spin)    S  Brake (Air: Backflip)", 14, Color.white);
+                    Text(left + 16, h - 85, 640, 20, "Hold Space  Load & Pop    Q F Z X / I J K L / Click  Grabs    Shift+W/S  Butter", 13, Ice);
+                    Text(left + 16, h - 61, 640, 18, $"M  {units.Distance(WorldData.WorldSpan):F1} {units.DistanceUnit} Trail Map & Pro Park   B  Skins   E  Walk   C  Camera   G  Color   Y  Weather", 12, Muted, TextAnchor.MiddleLeft, bold: false);
+                }
+
+                // Live Freestyle Trick & Combo Callout (only shown while throwing or landing tricks!)
+                var tr = run.Tricks;
+                if (tr != null && !run.Lab.Open && run.State == Phase.Skiing)
+                {
+                    if (tr.IsActive && !string.IsNullOrEmpty(tr.LiveTitle))
+                    {
+                        const float bw = 420f, bh = 54f;
+                        float bx = (w - bw) * 0.5f, by = h - 126f;
+                        Box(bx, by, bw, bh, InkDeep);
+                        Box(bx, by, bw, 2f, Ice);
+                        Text(bx + 14, by + 6, bw - 28, 22, tr.LiveTitle, 14, Color.white, TextAnchor.MiddleCenter);
+                        string sub = tr.ComboCount > 0
+                            ? $"+{tr.LivePoints:N0} PTS   •   LINE COMBO ×{tr.ComboCount + 1}"
+                            : $"+{tr.LivePoints:N0} PTS";
+                        Text(bx + 14, by + 29, bw - 28, 18, sub, 11, Amber, TextAnchor.MiddleCenter);
+                    }
+                    else if (tr.BannerTimer > 0f && !string.IsNullOrEmpty(tr.BannerTitle))
+                    {
+                        float alpha = Mathf.Clamp01(tr.BannerTimer * 1.8f);
+                        const float bw = 430f, bh = 58f;
+                        float bx = (w - bw) * 0.5f, by = h - 128f;
+                        Color accent = tr.BannerStomped ? Ice : Amber;
+                        Box(bx, by, bw, bh, new Color(InkDeep.r, InkDeep.g, InkDeep.b, 0.88f * alpha));
+                        Box(bx, by, bw, 3f, new Color(accent.r, accent.g, accent.b, alpha));
+                        string badge = tr.BannerStomped ? $"{tr.BannerBadge}   +{tr.BannerPoints:N0}" : tr.BannerBadge;
+                        Text(bx + 14, by + 7, bw - 28, 22, tr.BannerTitle, 14, new Color(1f, 1f, 1f, alpha), TextAnchor.MiddleCenter);
+                        Text(bx + 14, by + 31, bw - 28, 19, badge, 12, new Color(accent.r, accent.g, accent.b, alpha), TextAnchor.MiddleCenter);
+                    }
                 }
 
                 if (!string.IsNullOrEmpty(toastText) && Time.unscaledTime < toastUntil)

@@ -628,20 +628,20 @@ namespace Backcountry
                 Box(rx, refY, rw, 230, new Color(0.04f, 0.075f, 0.12f, 0.72f));
                 Text(rx + 18, refY + 10, rw - 36, 22, "CONTROLS REFERENCE  (KEYBOARD / MOUSE  &  GAMEPAD)", 12, Amber);
                 string[] leftLines = {
-                    "W / RT              Tap: double-pole • Hold fast: aero tuck",
-                    "A D / Left Stick    Carve turns (release tuck to carve tighter)",
-                    "S / LT              Brake, hockey stop & tight skids",
-                    "Space / A           Jump (hold Shift to preload big air)",
-                    "Right Drag / R-Stick Free-look",
-                    "T / X   Practice with free ski controls"
+                    "W / RT              Pole • Tuck • Air: Frontflip / Rail: Nose Press",
+                    "A D / Left Stick    Carve • Air: Spin 360–1080 • Rail: Boardslide",
+                    "S / LT              Brake • Air: Backflip • Rail: Tail Press",
+                    "Hold Space / A      Charge jump & release to pop (Rail: Pop off)",
+                    "W/S + A/D in Air    Off-Axis Cork, Misty & Rodeo Rotations",
+                    "Shift + W/S (Snow)  Nose Butter & Tail Butter (LB + Stick Y)"
                 };
                 string[] rightLines = {
-                    $"{pivot}    Load, spin + tap W/S or RT/LT to flip",
-                    $"{grab}    Air grab • S + steer to sidestep",
-                    "B / B   Tour     E / L3   Bootpack",
-                    "C / R3              Switch First-Person / Third-Person",
-                    "H / G / Y / Esc   HUD / Color Grade / Weather / Pause",
-                    "1–9, 0 / R / F2 / F3 / F7  Drops / Reset / Lab / Perf / CSV"
+                    "Q / Click / RB      Grab (+ WASD/Stick: Mute, Indy, Nose, Tail)",
+                    "F/K · Z/I · J · L · X  Japan Tail · Nose · Mute · Indy · Spread Eagle",
+                    $"{pivot}    Fast Turbo Cork Spin (Air) • Sidestep / Pivot",
+                    "B / E / C           Skins Tour  ·  Bootpack  ·  1st/3rd Camera",
+                    "M / H / G / Y / F8  Trail Map & Park · HUD · Color · Weather · Film",
+                    "1–9, 0 / R / Esc    Quick Drops  ·  Restart  ·  Pause"
                 };
                 for (int i = 0; i < rightLines.Length; i++)
                 {

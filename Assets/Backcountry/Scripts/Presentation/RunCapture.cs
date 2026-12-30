@@ -83,6 +83,7 @@ namespace Backcountry
                 envQaMode = Array.IndexOf(args, "-backcountryEnvQA") >= 0;
                 rockQaMode = Array.IndexOf(args, "-backcountryRockQA") >= 0;
                 mechQaMode = Array.IndexOf(args, "-backcountryMechQA") >= 0;
+                parkQaMode = Array.IndexOf(args, "-backcountryParkQA") >= 0;
                 lodQaMode = Array.IndexOf(args, "-backcountryLodQA") >= 0;
                 worldQaMode = Array.IndexOf(args, "-backcountryWorldQA") >= 0;
                 Time.captureFramerate = 30;
@@ -92,6 +93,7 @@ namespace Backcountry
         public bool ScenicMode { get; }
         public bool WorldQaMode => worldQaMode;
         public bool MechQaMode => mechQaMode;
+        public bool ParkQaMode => parkQaMode;
         public bool BenchMode => benchMode;
         public bool PerfBenchMode => perfBenchMode;
         public bool EnduranceMode => enduranceMode;
@@ -99,6 +101,7 @@ namespace Backcountry
         readonly bool envQaMode;
         readonly bool rockQaMode;
         readonly bool mechQaMode;
+        readonly bool parkQaMode;
         readonly bool lodQaMode;
         readonly bool worldQaMode;
         readonly bool benchMode;
@@ -1241,6 +1244,274 @@ namespace Backcountry
             InputSystem.QueueStateEvent(Pointer, mouse);
         }
 
+        int parkStage = -1;
+        int parkStageTick;
+        int parkActionTicks;
+        bool parkTriggered;
+
+        void ParkQaTour()
+        {
+            // Native 4K (3840x2160) Pro Terrain Park, Rail Grinding, Freestyle Tricks & Olympic Superpipe QA Tour!
+            if (frame < 14) return;
+            var snow = run.MainSnow;
+            float H(float x, float z) => snow.Height(x, z);
+            float LaneA(float z) => WorldData.CascadeParkCenterX(z) - 40f;
+            float LaneB(float z) => WorldData.CascadeParkCenterX(z) - 18f;
+            float LaneD(float z) => WorldData.CascadeParkCenterX(z) + 44f;
+
+            var keys = new KeyboardState();
+            var mouse = new MouseState();
+
+            if (parkStage < 0)
+            {
+                parkStage = 0;
+                parkStageTick = 0;
+                parkActionTicks = 0;
+                parkTriggered = false;
+            }
+            parkStageTick++;
+
+            void NextStage()
+            {
+                parkStage++;
+                parkStageTick = 0;
+                parkActionTicks = 0;
+                parkTriggered = false;
+            }
+
+            switch (parkStage)
+            {
+                // 1. Elevated 4K vista from top of steep Cascade Park Drop-In Arch looking down all 4 lanes!
+                case 0:
+                    if (parkStageTick == 1)
+                    {
+                        run.EnterFreeSki(12);
+                        if (run.Settings != null) run.Settings.hideHud = true;
+                        float cx = WorldData.CascadeParkCenterX(2455f);
+                        PlaceEnvCamera(
+                            new Vector3(cx + 8f, H(cx + 8f, 2442f) + 25f, 2442f),
+                            new Vector3(WorldData.CascadeParkCenterX(2820f) - 2f, H(WorldData.CascadeParkCenterX(2820f), 2820f) + 4f, 2820f),
+                            62f);
+                    }
+                    else if (parkStageTick == 10)
+                    {
+                        Check("park4k-01-overview-dropin", true);
+                        NextStage();
+                    }
+                    break;
+
+                // 2. Close-up 4K inspection of Lane A 3D Steel Rails, Rainbow Rail, Battleship Kink & A-Frame Box!
+                case 1:
+                    if (parkStageTick == 1)
+                    {
+                        float xCam = LaneA(2644f) + 14f;
+                        float xLook = LaneA(2744f) - 1f;
+                        PlaceEnvCamera(
+                            new Vector3(xCam, H(xCam, 2644f) + 7.2f, 2644f),
+                            new Vector3(xLook, H(xLook, 2744f) + 2.0f, 2744f),
+                            54f);
+                    }
+                    else if (parkStageTick == 10)
+                    {
+                        Check("park4k-02-rails-garden-closeup", true);
+                        NextStage();
+                    }
+                    break;
+
+                // 3. LIVE 3rd-person Boardslide + Nose Press grind on Cascade Ride-On Funbox with sparks & Trick HUD!
+                case 2:
+                    if (parkStageTick == 1)
+                    {
+                        run.EnvCameraOverride = false;
+                        if (run.Settings != null) run.Settings.hideHud = false;
+                        float x0 = LaneA(2498f);
+                        float x1 = LaneA(2536f);
+                        float hdg = Mathf.Atan2(x1 - x0, 38f) * Mathf.Rad2Deg;
+                        run.TeleportFreeExplore(x0, 2498f, hdg);
+                        run.ApplyPerspective(false);
+                    }
+                    keys.Set(Key.W, true);
+                    if (run.Motor.Grinding)
+                    {
+                        parkTriggered = true;
+                        parkActionTicks++;
+                        keys.Set(Key.D, true); // 90-deg Boardslide!
+                        keys.Set(Key.W, true); // Nose Press!
+                        if (parkActionTicks <= 7)
+                        {
+                            mouse = mouse.WithButton(MouseButton.Right);
+                            mouse.delta = new Vector2(18f, 0f);
+                        }
+                    }
+                    if ((parkTriggered && parkActionTicks == 10) || parkStageTick > 160)
+                    {
+                        Check("park4k-03-rail-grind-3rd", parkTriggered && run.Motor.Grinding);
+                        NextStage();
+                    }
+                    break;
+
+                // 4. LIVE 1st-person grind on Cascade Pro Down Rail (steel pipe + sparks + Trick HUD)!
+                case 3:
+                    if (parkStageTick == 1)
+                    {
+                        float x0 = LaneA(2634f);
+                        float x1 = LaneA(2672f);
+                        float hdg = Mathf.Atan2(x1 - x0, 38f) * Mathf.Rad2Deg;
+                        run.TeleportFreeExplore(x0, 2634f, hdg);
+                        run.ApplyPerspective(true);
+                    }
+                    keys.Set(Key.W, true);
+                    if (run.Motor.Grinding)
+                    {
+                        parkTriggered = true;
+                        parkActionTicks++;
+                    }
+                    if ((parkTriggered && parkActionTicks == 7) || parkStageTick > 190)
+                    {
+                        Check("park4k-04-rail-grind-1st", run.FirstPerson && parkTriggered);
+                        NextStage();
+                    }
+                    break;
+
+                // 5. LIVE 3rd-person Big Air Cork + Japan Tail Grab off Lane B Pro Tabletop #2!
+                case 4:
+                    if (parkStageTick == 1)
+                    {
+                        float x0 = LaneB(2634f);
+                        float x1 = LaneB(2715f);
+                        float hdg = Mathf.Atan2(x1 - x0, 81f) * Mathf.Rad2Deg;
+                        run.TeleportFreeExplore(x0, 2634f, hdg);
+                        run.ApplyPerspective(false);
+                    }
+                    if (run.Motor.Grounded)
+                    {
+                        keys.Set(Key.W, true);
+                        // Preload Space approaching the steep kicker lip at z = 2705 and release right at takeoff!
+                        if (run.Motor.Position.z > 2690f && run.Motor.Position.z < 2703f)
+                            keys.Set(Key.Space, true);
+                    }
+                    else
+                    {
+                        parkTriggered = true;
+                        parkActionTicks++;
+                        // No-Shift Cork Backflip + Japan Tail Grab (S + D + F)!
+                        keys.Set(Key.S, true);
+                        keys.Set(Key.D, true);
+                        keys.Set(Key.F, true);
+                        if (parkActionTicks <= 8)
+                        {
+                            mouse = mouse.WithButton(MouseButton.Right);
+                            mouse.delta = new Vector2(14f, 0f);
+                        }
+                    }
+                    if ((parkTriggered && parkActionTicks == 15) || parkStageTick > 210)
+                    {
+                        Check("park4k-05-bigair-cork-grab-3rd", !run.Motor.Grounded && run.Motor.ActiveGrab == GrabStyle.Tail);
+                        NextStage();
+                    }
+                    break;
+
+                // 6. LIVE 3rd-person 22-ft Olympic Superpipe wall launch + Spread Eagle above the coping!
+                case 5:
+                    if (parkStageTick == 1)
+                    {
+                        float xStart = LaneD(2635f) - 10.5f;
+                        run.TeleportFreeExplore(xStart, 2635f, 18f); // build speed steeply down pipe wall, then carve up right wall!
+                        run.ApplyPerspective(false);
+                    }
+                    if (run.Motor.Grounded)
+                    {
+                        keys.Set(Key.W, true);
+                        float lxPipe = run.Motor.Position.x - LaneD(run.Motor.Position.z);
+                        if (run.Motor.Position.z > 2685f && lxPipe < 10f) keys.Set(Key.D, true);
+                        if (lxPipe > 5f && lxPipe < 12.2f) keys.Set(Key.Space, true);
+                    }
+                    else
+                    {
+                        parkTriggered = true;
+                        parkActionTicks++;
+                        keys.Set(Key.A, true);
+                        keys.Set(Key.X, true); // Spread Eagle high above the 22-ft coping!
+                    }
+                    if ((parkTriggered && parkActionTicks == 10) || parkStageTick > 210)
+                    {
+                        Check("park4k-06-superpipe-air-3rd", parkTriggered && !run.Motor.Grounded);
+                        NextStage();
+                    }
+                    break;
+
+                // 7. Wide scenic 4K vista looking steeply down the symmetric 660 m / 22-ft Olympic Superpipe trench!
+                case 6:
+                    if (parkStageTick == 1)
+                    {
+                        if (run.Settings != null) run.Settings.hideHud = true;
+                        float cx = LaneD(2545f);
+                        float lookX = LaneD(2880f);
+                        PlaceEnvCamera(
+                            new Vector3(cx, H(cx, 2545f) + 14.5f, 2545f),
+                            new Vector3(lookX, H(lookX, 2880f) + 3.5f, 2880f),
+                            62f);
+                    }
+                    else if (parkStageTick == 10)
+                    {
+                        Check("park4k-07-superpipe-vista", true);
+                        NextStage();
+                    }
+                    break;
+
+                // 8. LIVE 3rd-person On-Snow Nose Butter (Shift + W + D) with tilted skis & live Trick Callout!
+                case 7:
+                    if (parkStageTick == 1)
+                    {
+                        run.EnvCameraOverride = false;
+                        if (run.Settings != null) run.Settings.hideHud = false;
+                        run.TeleportFreeExplore(LaneB(2495f), 2495f, 0f);
+                        run.ApplyPerspective(false);
+                    }
+                    keys.Set(Key.W, true);
+                    if (parkStageTick > 22)
+                    {
+                        keys.Set(Key.LeftShift, true);
+                        keys.Set(Key.D, true);
+                        if (parkStageTick <= 34)
+                        {
+                            mouse = mouse.WithButton(MouseButton.Right);
+                            mouse.delta = new Vector2(18f, 0f);
+                        }
+                    }
+                    if (parkStageTick == 44)
+                    {
+                        Check("park4k-08-nose-butter-3rd", run.Motor.Butter > 0.4f);
+                        NextStage();
+                    }
+                    break;
+
+                // 9. Elevated 4K vista down the upgraded steep Silverhorn Progression Park (Drop-In Arch + kickers + 5 rails/boxes)!
+                case 8:
+                    if (parkStageTick == 1)
+                    {
+                        if (run.Settings != null) run.Settings.hideHud = true;
+                        float sx = WorldData.SilverhornParkCenterX(2596f);
+                        float lookSx = WorldData.SilverhornParkCenterX(2920f);
+                        run.TeleportFreeExplore(sx, 2608f, 0f);
+                        PlaceEnvCamera(
+                            new Vector3(sx + 6f, H(sx + 6f, 2596f) + 21f, 2596f),
+                            new Vector3(lookSx, H(lookSx, 2920f) + 3f, 2920f),
+                            60f);
+                    }
+                    else if (parkStageTick == 12)
+                    {
+                        Check("park4k-09-silverhorn-park", true);
+                        Debug.Log(failed ? "PARKQA FAILED" : "PARKQA PASSED");
+                        Application.Quit(failed ? 1 : 0);
+                    }
+                    break;
+            }
+
+            InputSystem.QueueStateEvent(Keys, keys);
+            InputSystem.QueueStateEvent(Pointer, mouse);
+        }
+
         // Six continuous POV shots at 30 Hz. Render the game's stereo mix on the same clock as the PNGs.
         void FilmInput()
         {
@@ -1453,6 +1724,7 @@ namespace Backcountry
             InputSystem.QueueStateEvent(Pointer, mouse);
         }
 
+
         void Profile()
         {
             var pad = new GamepadState { rightTrigger = .85f };
@@ -1569,6 +1841,11 @@ namespace Backcountry
             if (mechQaMode)
             {
                 MechQaTour();
+                return;
+            }
+            if (parkQaMode)
+            {
+                ParkQaTour();
                 return;
             }
             if (lodQaMode)

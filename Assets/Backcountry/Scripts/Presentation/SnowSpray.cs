@@ -220,6 +220,31 @@ namespace Backcountry
             AdvanceSlides(snow, pose.Position, Mathf.Min(dt, .2f));
             if (bootStrike >= 0 && density > 0f && contacts[bootStrike].Surface != Surface.Rock)
                 PolePuff(contacts[bootStrike].Point, pose.Velocity * .25f, contacts[bootStrike].Surface == Surface.Powder);
+            // Grinding steel park rails & boxes emits crisp steel frost/spark flecks off ski edges!
+            if (pose.Grinding)
+            {
+                PowderPlumeIntensity = Mathf.Lerp(PowderPlumeIntensity, 0f, 1f - Mathf.Exp(-8f * clampedDt));
+                float sparkRate = Mathf.InverseLerp(2.5f, 16f, pose.Speed) * (pose.GrindIsBox ? 32f : 64f);
+                grainRemainder += density * (clampedDt * sparkRate);
+                int sparkCount = Mathf.Min(14, (int)grainRemainder);
+                grainRemainder -= sparkCount;
+                Color sparkCol = pose.GrindIsBox ? new Color(0.92f, 0.96f, 1f, 0.72f) : new Color(1.0f, 0.88f, 0.62f, 0.95f);
+                for (int i = 0; i < sparkCount; i++)
+                {
+                    ref readonly var ski = ref contacts[i & 1];
+                    float side = (i & 1) == 0 ? -1f : 1f;
+                    sprayGrains.Emit(new ParticleSystem.EmitParams {
+                        position = pose.Position + ski.Right * (side * Random.Range(0.05f, 0.18f)) + Vector3.up * 0.04f,
+                        velocity = pose.Velocity * 0.45f + ski.Right * (side * Random.Range(0.8f, 2.4f))
+                                 + Vector3.up * Random.Range(0.45f, 1.55f),
+                        startLifetime = Random.Range(0.12f, 0.26f),
+                        startSize = Random.Range(0.06f, 0.13f),
+                        startColor = sparkCol
+                    }, 1);
+                }
+                return;
+            }
+
             if (!pose.Grounded || pose.Mode == TraversalMode.OnFoot)
             {
                 PowderPlumeIntensity = Mathf.Lerp(PowderPlumeIntensity, 0f, 1f - Mathf.Exp(-6f * clampedDt));

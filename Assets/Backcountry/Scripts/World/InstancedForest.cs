@@ -451,36 +451,7 @@ namespace Backcountry
 
             if (visuals.liftTower && visuals.alpineBuilding)
             {
-                void AddParkGate(float cx, float z, float halfSpan)
-                {
-                    AddLandmark(cx - halfSpan, z, 20, 0f, 1.0f);
-                    AddLandmark(cx + halfSpan, z, 20, 0f, 1.0f);
-                }
-                // Cascade Terrain Park: 3 progression tabletop kickers + rollers + halfpipe coping walls
-                float[] cascadeKickerZ = { 2595f, 2785f, 3010f };
-                float[] cascadeKickerW = { 10.6f, 11.2f, 12.2f };
-                for (int k = 0; k < cascadeKickerZ.Length; k++)
-                {
-                    float kz = cascadeKickerZ[k];
-                    float tz = Mathf.Clamp01((kz - 2480f) / 760f);
-                    float c = 440f + 22f * Mathf.Sin(tz * Mathf.PI * 1.5f);
-                    AddParkGate(c - 22f, kz, cascadeKickerW[k]);        // Launch lip gate
-                    AddParkGate(c - 22f, kz + 14f, cascadeKickerW[k]);  // Landing zone gate
-                }
-                for (float pz = 2620f; pz <= 3060f; pz += 110f)
-                {
-                    float tz = Mathf.Clamp01((pz - 2480f) / 760f);
-                    float c = 440f + 22f * Mathf.Sin(tz * Mathf.PI * 1.5f);
-                    AddParkGate(c + 40f, pz, 12.5f);                    // Halfpipe deck wall poles
-                }
-                // Silverhorn Progression Park: 2 tabletop kickers
-                foreach (float kz in new[] { 2715f, 2910f })
-                {
-                    float tz = Mathf.Clamp01((kz - 2620f) / 560f);
-                    float c = 2020f + 22f * Mathf.Sin(tz * Mathf.PI * 1.5f);
-                    AddParkGate(c - 15f, kz, 9.2f);
-                }
-
+                // TerrainPark now builds all pro kicker flags, 3D rails, boxes, drop-in arch & 22-ft superpipe coping!
                 chairMesh = BuildChair();
                 if (snow.World?.Plan.lifts != null)
                     foreach (var lift in snow.World.Plan.lifts) BuildLift(lift, parent, props);

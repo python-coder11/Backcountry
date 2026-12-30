@@ -275,12 +275,12 @@ namespace Backcountry
                 delta += mogulW * (roll + 0.80f * m1 + 0.46f * m2);
             }
 
-            // 2. Cascade Main Terrain Park (x in [330..560], z in [2460..3260])
-            if (x > 335f && x < 555f && z > 2470f && z < 3250f)
+            // 2. Cascade Main Terrain Park (Steep 21-26 deg 4-Lane Pro Slopestyle, Rail Garden & Symmetric 22-ft Superpipe!)
+            if (x > 295f && x < 605f && z > 2300f && z < 3460f)
                 delta += EvaluateCascadePark(x, z);
 
-            // 3. Silverhorn Progression Park (x in [1935..2115], z in [2610..3190])
-            if (x > 1940f && x < 2110f && z > 2615f && z < 3185f)
+            // 3. Silverhorn Progression Park (Steep 21-24 deg 2-Lane Kickers + Rails/Boxes!)
+            if (x > 1900f && x < 2150f && z > 2460f && z < 3320f)
                 delta += EvaluateSilverhornPark(x, z);
 
             // 4. Natural Alpine Snow Swells & Wind-Drifted Pillows (off-piste bowls, ridges & woods)
@@ -359,7 +359,7 @@ namespace Backcountry
         }
 
         // Sculpted snow tabletop kicker matching SkiMotor.ClearsCrest() physics cleanly:
-        // smooth upward transition lip launching airborne at dz=0, dipped safety knuckle, and smooth landing ramp!
+        // crisp steep upward transition lip launching airborne at dz=0, dipped safety knuckle, and steep landing ramp!
         static float TabletopJump(float dx, float dz, float halfW, float rampLen, float deckLen, float landLen, float height)
         {
             float wx = 1f - Smooth(halfW * 0.72f, halfW + 4.5f, Mathf.Abs(dx));
@@ -369,67 +369,145 @@ namespace Backcountry
             float up = Smooth(-rampLen, 0f, dz);
             float down = 1f - Smooth(0f, deckLen, dz);
             float lip = up * down;
-            // Subtle landing knuckle mound beyond the gap so players land smoothly onto a sloped down-ramp
+            // Steep landing deck drop-off beyond the knuckle for smooth high-speed big-air landings
             float deckEnd = deckLen + landLen;
             float knuckle = Smooth(deckLen * 0.35f, deckLen * 0.75f, dz) * (1f - Smooth(deckLen * 0.85f, deckEnd, dz)) * 0.32f;
             return wx * Mathf.Max(lip, knuckle) * height;
         }
 
-        static float EvaluateCascadePark(float x, float z)
+        public static float CascadeParkCenterX(float z)
         {
-            float tz = Mathf.Clamp01((z - 2480f) / 760f);
-            float center = 440f + 22f * Mathf.Sin(tz * Mathf.PI * 1.5f);
+            float tz = Mathf.Clamp01((z - 2460f) / 800f);
+            return 440f + 18f * Mathf.Sin(tz * Mathf.PI * 1.25f);
+        }
+
+        public static float SilverhornParkCenterX(float z)
+        {
+            float tz = Mathf.Clamp01((z - 2600f) / 600f);
+            return 2020f + 16f * Mathf.Sin(tz * Mathf.PI * 1.25f);
+        }
+
+        float EvaluateCascadePark(float x, float z)
+        {
+            float center = CascadeParkCenterX(z);
             float lx = x - center;
+
+            // 1. SUPER-STEEP PRO SLOPESTYLE GRADE + LEVEL CROSS-TERRACE:
+            // Raises the upper drop-in ridge (+92 m at z=2462) and pitches smoothly down to -4 m at z=3250,
+            // creating a consistent, exhilarating 21-26 deg steep park with ZERO uphill exit shelf!
+            // Cross-leveling across |lx| <= 62 m removes underlying sidehill tilt so every rail, jump lip,
+            // landing deck, and BOTH walls of the 22-foot Olympic Superpipe are razor-level side-to-side!
+            float latPitchMask = 1f - Smooth(70f, 128f, Mathf.Abs(lx));
             float h = 0f;
-
-            // Lane A (lx ~ -22 m): 3-Jump Progression Kicker Line (Small -> Medium -> Large)
-            h += TabletopJump(lx + 22f, z - 2595f, 10.0f, 11f, 13f, 20f, 2.65f);
-            h += TabletopJump(lx + 22f, z - 2785f, 10.5f, 13f, 15f, 24f, 3.25f);
-            h += TabletopJump(lx + 22f, z - 3010f, 11.5f, 15f, 18f, 28f, 4.00f);
-
-            // Lane B (lx ~ +8 m): Flow Rollers & Banked Slalom Berms
-            if (Mathf.Abs(lx - 8f) < 15f && z > 2530f && z < 3160f)
+            if (latPitchMask > 0.001f)
             {
-                float env = (1f - Smooth(9f, 15f, Mathf.Abs(lx - 8f)))
-                          * Smooth(2530f, 2575f, z) * (1f - Smooth(3115f, 3160f, z));
-                float rollers = 1.15f * Mathf.Sin((z - 2530f) * 0.135f);
-                float bankSide = Mathf.Sin((z - 2530f) * 0.068f);
-                float berm = Mathf.Max(0f, (lx - 8f) * bankSide * 0.18f);
-                h += env * (rollers + berm);
+                float entryRamp = Smooth(2308f, 2462f, z);
+                float exitBlend = 1f - Smooth(3250f, 3445f, z);
+                float parkT = Mathf.Clamp01((z - 2462f) / 788f);
+                float pitchOffset = Mathf.Lerp(92f, -4f, parkT);
+                h += latPitchMask * entryRamp * exitBlend * pitchOffset;
+
+                // Level out natural mountain sidehill tilt inside the 4-lane park footprint
+                float terraceMask = (1f - Smooth(60f, 98f, Mathf.Abs(lx)))
+                                  * Smooth(2385f, 2470f, z) * (1f - Smooth(3225f, 3365f, z));
+                if (terraceMask > 0.001f)
+                {
+                    float baseCenter = SampleBaseHeight(center, z);
+                    float baseHere = SampleBaseHeight(x, z);
+                    h += terraceMask * (baseCenter - baseHere);
+                }
             }
 
-            // Lane C (lx ~ +40 m): Wide Snow Halfpipe / Natural Quarterpipe Gully!
-            if (Mathf.Abs(lx - 40f) < 20f && z > 2560f && z < 3120f)
+            if (z < 2475f || z > 3255f || Mathf.Abs(lx) > 95f) return h;
+
+            // 2. LANE A (lx = -40 m): Dense Street Rail & Box Garden (smooth ride-on entry lips!)
+            h += TabletopJump(lx + 40f, z - 2653f, 5.8f, 7f, 4f, 8f, 0.78f);   // Smooth entry lip onto Pro Down Rail
+            h += TabletopJump(lx + 40f, z - 2807f, 5.8f, 7f, 4f, 8f, 0.85f);   // Smooth entry lip onto Battleship Kink
+            h += TabletopJump(lx + 40f, z - 3035f, 6.0f, 8f, 4f, 9f, 0.90f);   // Smooth entry lip onto Cannon Up-Rail
+
+            // 3. LANE B (lx = -18 m): PRO BIG-AIR & TABLETOP LINE (5 Huge Steep Jumps!)
+            h += TabletopJump(lx + 18f, z - 2595f, 11.0f, 12f, 14f, 24f, 3.80f); // Jump 1: Warmup Pro Tabletop
+            h += TabletopJump(lx + 18f, z - 2705f, 11.8f, 14f, 17f, 28f, 4.80f); // Jump 2: Large Slopestyle Table
+            h += TabletopJump(lx + 18f, z - 2830f, 12.6f, 16f, 20f, 32f, 5.65f); // Jump 3: Mega Step-Down Kicker
+            h += TabletopJump(lx + 18f, z - 2965f, 12.2f, 15f, 18f, 28f, 5.10f); // Jump 4: Steep Hip / Spine Kicker
+            h += TabletopJump(lx + 18f, z - 3100f, 13.5f, 18f, 22f, 36f, 6.45f); // Jump 5: X-Games Super-Boot Big Air!
+
+            // 4. LANE C (lx = +12 m): HYBRID SLOPESTYLE FLOW LINE (Gap Kickers, Berms, Rollers & Quarterpipe!)
+            h += TabletopJump(lx - 12f, z - 2644f, 6.4f, 8f, 7f, 10f, 2.15f);    // Gap-On Kicker straight onto Down Rail!
+            h += TabletopJump(lx - 12f, z - 2975f, 10.8f, 14f, 16f, 26f, 4.65f); // Hybrid Big Slopestyle Kicker
+            if (Mathf.Abs(lx - 12f) < 15f && z > 2705f && z < 2830f)
             {
-                float envZ = Smooth(2560f, 2610f, z) * (1f - Smooth(3070f, 3120f, z));
-                float u = Mathf.Abs(lx - 40f);
-                // Concave pipe floor (-1.6 m) rising into smooth 3.0 m coping walls at u = 11 m, tapering out at u = 19 m
-                float wall = u < 11f
-                    ? Mathf.Lerp(-1.55f, 2.35f, Mathf.Pow(u / 11f, 2.3f))
-                    : Mathf.Lerp(2.35f, 0f, Smooth(11f, 19.5f, u));
+                float env = (1f - Smooth(8.5f, 15f, Mathf.Abs(lx - 12f)))
+                          * Smooth(2705f, 2730f, z) * (1f - Smooth(2805f, 2830f, z));
+                float rollers = 1.45f * Mathf.Sin((z - 2705f) * 0.145f);
+                float berm = Mathf.Max(0f, (lx - 12f) * Mathf.Sin((z - 2705f) * 0.075f) * 0.24f);
+                h += env * (rollers + berm);
+            }
+            // Big Finish Quarterpipe / Wall-Hit Lip at z = 3195!
+            h += TabletopJump(lx - 12f, z - 3195f, 12.2f, 14f, 10f, 20f, 5.10f);
+
+            // 5. LANE D (lx = +44 m): RAZOR-SYMMETRIC 22-FOOT (6.8 m) OLYMPIC SUPERPIPE!! (660 m continuous pipe!)
+            if (Mathf.Abs(lx - 44f) < 23f && z > 2520f && z < 3210f)
+            {
+                float envZ = Smooth(2520f, 2565f, z) * (1f - Smooth(3165f, 3210f, z));
+                float u = Mathf.Abs(lx - 44f);
+                // 3.8 m flat bottom (-3.45 m deep) -> true quarter-circle transition up to +3.55 m coping deck (7.0 m / 23 ft wall!)
+                float wall;
+                if (u <= 3.8f)
+                {
+                    wall = -3.45f;
+                }
+                else if (u <= 13.2f)
+                {
+                    float wt = (u - 3.8f) / (13.2f - 3.8f);
+                    float curve = 1f - Mathf.Sqrt(Mathf.Max(0f, 1f - wt * wt));
+                    wall = Mathf.Lerp(-3.45f, 3.55f, curve);
+                }
+                else if (u <= 15.2f)
+                {
+                    // Flat 2 m Olympic coping deck so the 2 m terrain mesh holds full crisp 7.0 m wall height!
+                    wall = 3.55f;
+                }
+                else
+                {
+                    wall = Mathf.Lerp(3.55f, 0f, Smooth(15.2f, 23.5f, u));
+                }
                 h += envZ * wall;
             }
             return h;
         }
 
-        static float EvaluateSilverhornPark(float x, float z)
+        float EvaluateSilverhornPark(float x, float z)
         {
-            float tz = Mathf.Clamp01((z - 2620f) / 560f);
-            float center = 2020f + 22f * Mathf.Sin(tz * Mathf.PI * 1.5f);
+            float center = SilverhornParkCenterX(z);
             float lx = x - center;
+
+            // Steep 21-24 deg Silverhorn Progression Park pitch (+58 m drop-in -> 0 m smooth runout!) + level cross-terrace
+            float latMask = 1f - Smooth(46f, 92f, Mathf.Abs(lx));
             float h = 0f;
-
-            // Progression mini/medium tabletop kickers on left lane
-            h += TabletopJump(lx + 15f, z - 2715f, 8.0f, 15f, 10f, 18f, 1.75f);
-            h += TabletopJump(lx + 15f, z - 2910f, 9.0f, 19f, 14f, 24f, 2.65f);
-
-            // Flowing banked rollers on right lane
-            if (Mathf.Abs(lx - 14f) < 14f && z > 2670f && z < 3120f)
+            if (latMask > 0.001f)
             {
-                float env = (1f - Smooth(8.5f, 14f, Mathf.Abs(lx - 14f)))
-                          * Smooth(2670f, 2715f, z) * (1f - Smooth(3075f, 3120f, z));
-                h += env * (1.05f * Mathf.Sin((z - 2670f) * 0.14f) + 0.55f * Mathf.Cos((lx - 14f) * 0.25f));
+                float entry = Smooth(2468f, 2605f, z);
+                float exit = 1f - Smooth(3190f, 3315f, z);
+                float t = Mathf.Clamp01((z - 2605f) / 585f);
+                h += latMask * entry * exit * Mathf.Lerp(58f, -2f, t);
+
+                float terrace = (1f - Smooth(40f, 72f, Mathf.Abs(lx)))
+                              * Smooth(2540f, 2615f, z) * (1f - Smooth(3170f, 3285f, z));
+                if (terrace > 0.001f)
+                    h += terrace * (SampleBaseHeight(center, z) - SampleBaseHeight(x, z));
             }
+
+            if (z < 2610f || z > 3200f || Mathf.Abs(lx) > 65f) return h;
+
+            // 3 Steep Progression Tabletop Kickers on left lane (lx = -16 m)
+            h += TabletopJump(lx + 16f, z - 2695f, 9.8f, 13f, 13f, 22f, 3.25f);
+            h += TabletopJump(lx + 16f, z - 2855f, 10.8f, 15f, 16f, 26f, 4.25f);
+            h += TabletopJump(lx + 16f, z - 3030f, 11.8f, 17f, 19f, 30f, 5.20f);
+
+            // Entry lips for Silverhorn right-lane rails/boxes (lx = +16 m)
+            h += TabletopJump(lx - 16f, z - 2768f, 5.5f, 6f, 6f, 10f, 1.35f);
+            h += TabletopJump(lx - 16f, z - 3108f, 8.5f, 11f, 8f, 16f, 3.40f); // Finish quarterpipe lip!
             return h;
         }
 
