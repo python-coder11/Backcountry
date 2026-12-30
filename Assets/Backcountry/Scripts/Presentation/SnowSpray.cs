@@ -82,8 +82,8 @@ namespace Backcountry
                         + ski.Up * (lift * Random.Range(.65f, grain ? 1.95f : 1f)),
                     startLifetime = grain ? Random.Range(.12f, .28f) : Random.Range(.28f, .62f),
                     startSize = size * (soft ? 1.55f : ski.Surface == Surface.Ice ? .6f : 1f),
-                    startColor = grain && Random.value < .52f
-                        ? new Color(.44f, .56f, .74f, .97f) : new Color(.96f, .98f, 1f, .82f)
+                    startColor = grain && Random.value < .48f
+                        ? new Color(.84f, .90f, .96f, .80f) : new Color(.97f, .985f, 1f, .82f)
                 }, 1);
             }
         }

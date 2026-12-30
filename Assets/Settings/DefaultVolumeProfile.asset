@@ -37,13 +37,13 @@ MonoBehaviour:
   active: 1
   shadows:
     m_OverrideState: 1
-    m_Value: {r: 0.47, g: 0.5, b: 0.56, a: 1}
+    m_Value: {r: 0.488, g: 0.5, b: 0.52, a: 1}
   highlights:
     m_OverrideState: 1
-    m_Value: {r: 0.58, g: 0.52, b: 0.44, a: 1}
+    m_Value: {r: 0.514, g: 0.508, b: 0.496, a: 1}
   balance:
     m_OverrideState: 1
-    m_Value: 8
+    m_Value: 0
 --- !u!114 &-8104416584915340131
 MonoBehaviour:
   m_ObjectHideFlags: 3
@@ -97,16 +97,16 @@ MonoBehaviour:
   active: 1
   mode:
     m_OverrideState: 1
-    m_Value: 0
+    m_Value: 1
   quality:
     m_OverrideState: 1
     m_Value: 2
   intensity:
     m_OverrideState: 1
-    m_Value: 0.18
+    m_Value: 0.065
   clamp:
     m_OverrideState: 1
-    m_Value: 0.016
+    m_Value: 0.014
 --- !u!114 &-7274224791359825572
 MonoBehaviour:
   m_ObjectHideFlags: 3
@@ -164,7 +164,7 @@ MonoBehaviour:
     m_Value: -0.18
   contrast:
     m_OverrideState: 1
-    m_Value: 5
+    m_Value: 7
   colorFilter:
     m_OverrideState: 1
     m_Value: {r: 1, g: 1, b: 1, a: 1}
@@ -173,7 +173,7 @@ MonoBehaviour:
     m_Value: 0
   saturation:
     m_OverrideState: 1
-    m_Value: -4
+    m_Value: 6
 --- !u!114 &-6288072647309666549
 MonoBehaviour:
   m_ObjectHideFlags: 3
@@ -214,7 +214,7 @@ MonoBehaviour:
   active: 1
   mode:
     m_OverrideState: 1
-    m_Value: 2
+    m_Value: 3
   neutralHDRRangeReductionMode:
     m_OverrideState: 1
     m_Value: 2
@@ -223,10 +223,10 @@ MonoBehaviour:
     m_Value: 3
   agxContrast:
     m_OverrideState: 1
-    m_Value: 1.193
+    m_Value: 1.28
   agxMidGrey:
     m_OverrideState: 1
-    m_Value: 0.18
+    m_Value: 0.162
   hueShiftAmount:
     m_OverrideState: 1
     m_Value: 0
@@ -369,13 +369,13 @@ MonoBehaviour:
     m_Value: 1
   threshold:
     m_OverrideState: 1
-    m_Value: 1.14
+    m_Value: 1.38
   intensity:
     m_OverrideState: 1
-    m_Value: 0.28
+    m_Value: 0.16
   scatter:
     m_OverrideState: 1
-    m_Value: 0.72
+    m_Value: 0.66
   clamp:
     m_OverrideState: 1
     m_Value: 65472
@@ -1080,10 +1080,10 @@ MonoBehaviour:
     m_Value: {x: 0.5, y: 0.5}
   intensity:
     m_OverrideState: 1
-    m_Value: 0.1
+    m_Value: 0.06
   smoothness:
     m_OverrideState: 1
-    m_Value: 0.48
+    m_Value: 0.52
   rounded:
     m_OverrideState: 1
     m_Value: 0

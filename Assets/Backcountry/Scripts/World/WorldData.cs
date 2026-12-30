@@ -443,13 +443,130 @@ namespace Backcountry
         public void SampleTrailData(float x, float z, out float trailCross, out float trailAlong,
             out byte trailId, out byte regionId)
         {
-            int ix = Mathf.Clamp(Mathf.RoundToInt((x - WorldMinX) * invSpanM), 0, mRes - 1);
-            int iz = Mathf.Clamp(Mathf.RoundToInt((z - WorldMinZ) * invSpanM), 0, mRes - 1);
-            int o = (iz * mRes + ix) * 4;
-            trailCross = (trailGrid[o] * (1f / 255f)) * 80f - 40f;
-            trailAlong = trailGrid[o + 1];
-            trailId = trailGrid[o + 2];
-            regionId = trailGrid[o + 3];
+            SampleTrailData(x, z, out trailCross, out trailAlong, out trailId, out regionId, out _);
+        }
+
+        public void SampleTrailData(float x, float z, out float trailCross, out float trailAlong,
+            out byte trailId, out byte regionId, out float trailCoherence)
+        {
+            float fx = Mathf.Clamp((x - WorldMinX) * invSpanM, 0f, mRes - 1.0001f);
+            float fz = Mathf.Clamp((z - WorldMinZ) * invSpanM, 0f, mRes - 1.0001f);
+            int nx = Mathf.Clamp(Mathf.RoundToInt(fx), 0, mRes - 1);
+            int nz = Mathf.Clamp(Mathf.RoundToInt(fz), 0, mRes - 1);
+            int oNear = (nz * mRes + nx) * 4;
+            trailId = trailGrid[oNear + 2];
+            regionId = trailGrid[oNear + 3];
+
+            // Smooth wrap-safe bilinear interpolation with symmetric matching-trailId de-quantization
+            // eliminates both 8 m block seams and 8-bit trailCross wobble across all 60 curved runs.
+            int i0 = (int)fx;
+            int j0 = (int)fz;
+            float tx = fx - i0;
+            float ty = fz - j0;
+            int i1 = Mathf.Min(i0 + 1, mRes - 1);
+            int j1 = Mathf.Min(j0 + 1, mRes - 1);
+            int o00 = (j0 * mRes + i0) * 4;
+            int o10 = (j0 * mRes + i1) * 4;
+            int o01 = (j1 * mRes + i0) * 4;
+            int o11 = (j1 * mRes + i1) * 4;
+
+            byte id00 = trailGrid[o00 + 2];
+            byte id10 = trailGrid[o10 + 2];
+            byte id01 = trailGrid[o01 + 2];
+            byte id11 = trailGrid[o11 + 2];
+
+            // Symmetric cardinal filter preserves exact linear gradients while removing 8-bit byte stair-steps.
+            // Only a neighbor with a DIFFERENT nonzero trailId marks a multi-trail Y-junction conflict!
+            float SmoothCross(int ci, int cj, byte id, out float pure)
+            {
+                int oc = (cj * mRes + ci) * 4;
+                float cc = (trailGrid[oc] * (1f / 255f)) * 80f - 40f;
+                if (id == 0) { pure = 1f; return cc; }
+                float acc = cc * 2f;
+                float w = 2f;
+                int conflicts = 0;
+
+                if (ci > 0 && ci < mRes - 1)
+                {
+                    int oL = oc - 4, oR = oc + 4;
+                    byte idL = trailGrid[oL + 2];
+                    byte idR = trailGrid[oR + 2];
+                    if (idL != 0 && idL != id) conflicts++;
+                    if (idR != 0 && idR != id) conflicts++;
+                    if (idL == id && idR == id)
+                    {
+                        float cL = (trailGrid[oL] * (1f / 255f)) * 80f - 40f;
+                        float cR = (trailGrid[oR] * (1f / 255f)) * 80f - 40f;
+                        if (Mathf.Abs(cL - cc) < 16f && Mathf.Abs(cR - cc) < 16f)
+                        {
+                            acc += (cL + cR) * 0.5f;
+                            w += 1f;
+                        }
+                    }
+                }
+                if (cj > 0 && cj < mRes - 1)
+                {
+                    int stride = mRes * 4;
+                    int oD = oc - stride, oU = oc + stride;
+                    byte idD = trailGrid[oD + 2];
+                    byte idU = trailGrid[oU + 2];
+                    if (idD != 0 && idD != id) conflicts++;
+                    if (idU != 0 && idU != id) conflicts++;
+                    if (idD == id && idU == id)
+                    {
+                        float cD = (trailGrid[oD] * (1f / 255f)) * 80f - 40f;
+                        float cU = (trailGrid[oU] * (1f / 255f)) * 80f - 40f;
+                        if (Mathf.Abs(cD - cc) < 16f && Mathf.Abs(cU - cc) < 16f)
+                        {
+                            acc += (cD + cU) * 0.5f;
+                            w += 1f;
+                        }
+                    }
+                }
+                pure = conflicts == 0 ? 1f : 0f;
+                return acc / w;
+            }
+
+            float c00 = SmoothCross(i0, j0, id00, out float p00);
+            float c10 = SmoothCross(i1, j0, id10, out float p10);
+            float c01 = SmoothCross(i0, j1, id01, out float p01);
+            float c11 = SmoothCross(i1, j1, id11, out float p11);
+
+            byte refId = id00 != 0 ? id00 : (id10 != 0 ? id10 : (id01 != 0 ? id01 : id11));
+            bool noConflict = (id00 == 0 || id00 == refId) && (id10 == 0 || id10 == refId)
+                           && (id01 == 0 || id01 == refId) && (id11 == 0 || id11 == refId);
+            if (noConflict && Mathf.Abs(c10 - c00) < 16f && Mathf.Abs(c01 - c00) < 16f && Mathf.Abs(c11 - c00) < 16f)
+            {
+                float c0 = c00 + (c10 - c00) * tx;
+                float c1 = c01 + (c11 - c01) * tx;
+                trailCross = c0 + (c1 - c0) * ty;
+
+                float p0 = p00 + (p10 - p00) * tx;
+                float p1 = p01 + (p11 - p01) * tx;
+                trailCoherence = p0 + (p1 - p0) * ty;
+
+                // Unwrap trailAlong (stored mod 256 m in a byte) relative to a00 before interpolating
+                float a00 = trailGrid[o00 + 1];
+                float Unwrap(float v)
+                {
+                    float d = v - a00;
+                    if (d > 128f) d -= 256f;
+                    else if (d < -128f) d += 256f;
+                    return a00 + d;
+                }
+                float a10 = Unwrap(trailGrid[o10 + 1]);
+                float a01 = Unwrap(trailGrid[o01 + 1]);
+                float a11 = Unwrap(trailGrid[o11 + 1]);
+                float a0 = a00 + (a10 - a00) * tx;
+                float a1 = a01 + (a11 - a01) * tx;
+                trailAlong = a0 + (a1 - a0) * ty;
+            }
+            else
+            {
+                trailCross = (trailGrid[oNear] * (1f / 255f)) * 80f - 40f;
+                trailAlong = trailGrid[oNear + 1];
+                trailCoherence = 0f;
+            }
         }
     }
 }

@@ -153,15 +153,15 @@ Shader "Backcountry/AlpineBuilding"
                 // Subtle frost/snow dusting on upward horizontal ledges (balcony rails, timber sills, crossarms)
                 if (matClass < 0.90 && N.y > 0.65)
                 {
-                    half frost = smoothstep(0.68, 0.94, N.y) * 0.62;
-                    baseCol = lerp(baseCol, half3(0.82, 0.85, 0.90), frost);
+                    half frost = smoothstep(0.68, 0.94, N.y) * 0.68;
+                    baseCol = lerp(baseCol, half3(0.925, 0.950, 0.985), frost);
                     roughness = lerp(roughness, 0.64, frost);
                 }
 
                 half NdotL = saturate(dot(N, L));
-                half direct = saturate((dot(N, L) + 0.08) / 1.08) * lerp(0.14, 1.0, shadow);
+                half direct = saturate((dot(N, L) + 0.08) / 1.08) * lerp(0.10, 1.0, shadow);
                 half spec = GGXSpecular(N, V, L, roughness, f0) * NdotL * shadow;
-                half3 ambient = EvaluateAlpineAmbient(N) + half3(0.10, 0.13, 0.17) * (1.0 - abs(N.y));
+                half3 ambient = EvaluateAlpineAmbientRich(N, L, 0.92);
                 half3 rgb = baseCol * (ambient + AlpineSun * direct) + AlpineSun * spec + emissive;
                 rgb = ApplyAlpineAtmosphere(rgb, p.world, L);
                 return half4(rgb, 1.0);

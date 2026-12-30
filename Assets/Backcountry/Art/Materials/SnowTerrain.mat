@@ -44,15 +44,15 @@ Material:
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _SnowAlbedo:
-        m_Texture: {fileID: 2800000, guid: 4bcf373f42a1f4293a34399ee880bbea, type: 3}
+        m_Texture: {fileID: 2800000, guid: 95b374049166e4cbcbbdb29b9d594b9b, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _SnowMacroNormal:
-        m_Texture: {fileID: 2800000, guid: b8820b9b29c2545e4ab2887789bbc817, type: 3}
+        m_Texture: {fileID: 2800000, guid: 0b19b913f531140da9eccdcb1fbddf81, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _SnowMicroNormal:
-        m_Texture: {fileID: 2800000, guid: d47cd03e6918a4cb8b7b2671a8da8bd2, type: 3}
+        m_Texture: {fileID: 2800000, guid: 95b374049166e4cbcbbdb29b9d594b9b, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
     - _SparkleNoise:
@@ -62,8 +62,8 @@ Material:
     m_Ints: []
     m_Floats:
     - _ShadowFadeRange: 45
-    - _ShadowFadeStart: 112.5
-    - _SparkleStrength: 1.55
+    - _ShadowFadeStart: 110
+    - _SparkleStrength: 1.5
     m_Colors: []
   m_BuildTextureStacks: []
   m_AllowLocking: 1

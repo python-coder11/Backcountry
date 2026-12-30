@@ -5,10 +5,10 @@ Shader "Backcountry/ConiferFoliage"
         _BaseMap ("Branch Albedo (RGBA)", 2D) = "white" {}
         _NormalMap ("Branch Normal", 2D) = "bump" {}
         _SnowMask ("Branch Snow Mask (R=Clump, GB=Slope, A=AO)", 2D) = "black" {}
-        _SnowNormal ("CC0 Snow Micro Normal", 2D) = "bump" {}
+        _SnowNormal ("Alpine Snow Micro Normal", 2D) = "bump" {}
         _Cutoff ("Alpha Cutoff", Range(0.1, 0.9)) = 0.40
         _WindStrength ("Wind Sway", Range(0, 0.3)) = 0.055
-        _SnowStrength ("Foliage Snow Load", Range(0, 1.6)) = 1.05
+        _SnowStrength ("Foliage Snow Load", Range(0, 1.6)) = 1.08
     }
     SubShader
     {
@@ -73,7 +73,7 @@ Shader "Backcountry/ConiferFoliage"
                 UNITY_TRANSFER_INSTANCE_ID(v, o);
                 float3 world = TransformObjectToWorld(v.pos.xyz);
                 float3 toCamV = _WorldSpaceCameraPos - world;
-                if (dot(toCamV, toCamV) < 21025.0) // Skip vertex wind sway beyond 145 m!
+                if (dot(toCamV, toCamV) < 21025.0) // Skip vertex wind sway beyond 145 m
                 {
                     float phase = _Time.y * 1.15 + world.x * 0.17 + world.z * 0.13;
                     float gust = sin(phase) + 0.42 * sin(phase * 2.3 + world.y * 0.35);
@@ -108,56 +108,67 @@ Shader "Backcountry/ConiferFoliage"
                 half3 V = half3(toCam / max(dist, 1e-4));
                 half nearFade = saturate(1.0 - dist / 80.0);
 
-                // Distance-gate high-frequency tangent normal & grain fetches (>80 m LOD1/LOD2 skip 2 texture fetches!)
+                // Distance-gate high-frequency tangent normal & snow micro-grain fetches past 80 m
                 half3 needleN = isFrontFace ? baseN : -baseN;
-                half3 snowN = normalize(baseN + half3(0.0, 0.14, 0.0));
-                half pocket = 0.54;
+                half3 snowN = normalize(baseN + half3(0.0, 0.22, 0.0));
                 if (nearFade > 0.01)
                 {
                     half3 T = normalize(p.tangent.xyz);
                     half3 B = cross(baseN, T) * p.tangent.w;
-                    half2 needleSlope = SAMPLE_TEXTURE2D(_NormalMap, sampler_NormalMap, p.uv).xy * 2 - 1;
-                    needleN = normalize(baseN + (T * needleSlope.x - B * needleSlope.y) * (0.32 * nearFade));
+                    half2 needleSlope = SAMPLE_TEXTURE2D(_NormalMap, sampler_NormalMap, p.uv).xy * 2.0 - 1.0;
+                    needleN = normalize(baseN + (T * needleSlope.x - B * needleSlope.y) * (0.34 * nearFade));
                     if (!isFrontFace) needleN = -needleN;
 
-                    pocket = BackcountryNoise(p.world.xz * 6.2 + p.world.y * 3.4);
-                    half2 slope = mask.gb * 2 - 1;
-                    half2 grain = SAMPLE_TEXTURE2D(_SnowNormal, sampler_SnowNormal, p.world.xz * 0.72).xy * 2 - 1;
-                    snowN = normalize(baseN + half3(0, 0.14, 0) + (T * slope.x + B * slope.y) * (0.95 * nearFade)
-                                    + half3(grain.x, 0, grain.y) * (0.12 * nearFade));
+                    half2 slope = mask.gb * 2.0 - 1.0;
+                    half2 grain = SAMPLE_TEXTURE2D(_SnowNormal, sampler_SnowNormal, p.world.xz * 0.65).xy * 2.0 - 1.0;
+                    snowN = normalize(baseN + half3(0.0, 0.20, 0.0) + (T * slope.x + B * slope.y) * (0.85 * nearFade)
+                                    + half3(grain.x, 0.0, grain.y) * (0.10 * nearFade));
                 }
 
-                // Shelter and slope determine snow coverage even when the camera moves under a limb.
-                half drift = BackcountryNoise(p.world.xz * 1.65 + p.world.y * 0.83);
-                half exposure = p.color.b * instSnow * _SnowStrength * (0.75 + 0.5 * drift);
-                half top = isFrontFace ? smoothstep(0.04, 0.80, baseN.y) : 0;
-                half load = mask.r * exposure * top * (0.26 + 0.92 * pocket);
-                half snowW = smoothstep(0.27, 0.92, load);
-                half frost = smoothstep(0.04, 0.47, load) * (1.0 - snowW);
-                half3 pineCol = (tex.rgb * half3(1.36, 1.22, 1.32) + half3(0.029, 0.045, 0.041))
-                              * treeTint * (0.64 + 0.42 * p.color.a);
-                pineCol += half3(0.19, 0.23, 0.26) * frost;
-                half3 snowCol = half3(0.81, 0.85, 0.90) * (0.85 + 0.15 * mask.r);
+                // Broad, organic snow cushions along inner boughs (replaces polka-dot 6.2/m noise holes!)
+                // while keeping spiky dark spruce needle tips & branch undersides cleanly exposed!
+                half drift = nearFade > 0.01 ? BackcountryNoise(p.world.xz * 0.95 + p.world.y * 0.55) : 0.52;
+                half exposure = p.color.b * instSnow * _SnowStrength * (0.78 + 0.36 * drift);
+                half top = isFrontFace ? smoothstep(0.02, 0.72, baseN.y) : 0.0;
+                half load = mask.r * exposure * top;
+                half snowW = smoothstep(0.24, 0.74, load);
+                half frost = smoothstep(0.06, 0.36, load) * (1.0 - snowW);
+
+                // Authentic subalpine Engelmann spruce / subalpine fir needle coloration:
+                // rich living deep conifer green with natural warm sun-touched foliage variation (never crushed black-teal!)
+                half3 pineCol = (tex.rgb * half3(1.18, 1.38, 1.06) + half3(0.018, 0.036, 0.024))
+                              * treeTint * (0.72 + 0.38 * p.color.a);
+                pineCol += half3(0.16, 0.20, 0.24) * frost;
+
+                // Match calibrated alpine snow reflectance cleanly across terrain, rocks, and conifers
+                half3 snowCol = half3(0.875, 0.900, 0.935) * (0.91 + 0.09 * mask.r);
                 half3 albedo = lerp(pineCol, snowCol, snowW);
                 half3 N = normalize(lerp(needleN, snowN, snowW));
-                half ao = lerp(0.48, 1.0, p.color.g) * lerp(0.67, 1.0, mask.a);
+                half ao = lerp(0.56, 1.0, p.color.g) * lerp(0.74, 1.0, mask.a);
 
                 Light sun = GetMainLight(TransformWorldToShadowCoord(p.world));
                 half3 L = normalize(sun.direction);
-                half shadow = lerp(sun.shadowAttenuation, lerp(0.50, 0.78, snowW), BackcountryShadowFadeMask(dist));
+                half shadow = lerp(sun.shadowAttenuation, lerp(0.46, 0.78, snowW), BackcountryShadowFadeMask(dist));
 
                 half3 sunColor = AlpineSun;
-                half wrap = lerp(0.28, 0.34, snowW);
+                half wrap = lerp(0.32, 0.28, snowW);
                 half ndotl = saturate((dot(N, L) + wrap) / (1.0 + wrap));
-                half direct = ndotl * lerp(0.22, 1.0, shadow);
+                half direct = ndotl * lerp(0.16, 1.0, shadow);
 
-                // Warm backlit translucency: green spruce glow through thin needles + bright snowy rim SSS!
-                half backAmt = pow(saturate(dot(V, -L + N * 0.32)), 2.8) * shadow;
-                half3 transCol = lerp(half3(0.18, 0.26, 0.14) * 0.24, half3(0.90, 0.92, 0.96) * 0.19, snowW) * backAmt * ao;
-                half spec = GGXSpecular(N, V, L, lerp(0.80, 0.60, snowW), 0.038) * saturate(dot(N, L)) * shadow * snowW;
+                // Luminous backlit translucency: warm sunlit conifer needle glow + bright soft snow rim SSS!
+                half backAmt = dist < 160.0 ? pow(saturate(dot(V, -L + N * 0.30)), 2.6) * shadow : 0.0;
+                half3 needleTrans = half3(0.14, 0.24, 0.09) * (0.34 * backAmt * ao);
+                half3 snowSss     = half3(0.92, 0.94, 0.98) * (0.20 * backAmt * ao);
+                half3 transCol    = lerp(needleTrans, snowSss, snowW);
 
-                half3 ambient = (EvaluateAlpineAmbient(N) + half3(0.11, 0.14, 0.18)) * ao;
-                half3 rgb = albedo * (ambient + sunColor * direct) + sunColor * (transCol + spec);
+                half spec = dist < 130.0
+                    ? GGXSpecular(N, V, L, lerp(0.76, 0.58, snowW), 0.038) * saturate(dot(N, L)) * shadow * lerp(0.28, 0.95, snowW) * saturate((130.0 - dist) * 0.03)
+                    : 0.0;
+
+                // Strong upward snowpack indirect bounce keeps foliage undersides natural & atmospheric!
+                half3 ambient = EvaluateAlpineAmbientRich(N, L, ao);
+                half3 snowShadowTint = lerp(half3(1.0, 1.0, 1.0), half3(0.94, 0.99, 1.06), (1.0 - shadow) * snowW * 0.45);
+                half3 rgb = albedo * (ambient * snowShadowTint + sunColor * direct) + sunColor * (transCol + spec);
                 rgb = ApplyAlpineAtmosphere(rgb, p.world, L);
                 return half4(rgb, coverage);
             }
@@ -190,7 +201,6 @@ Shader "Backcountry/ConiferFoliage"
                 UNITY_SETUP_INSTANCE_ID(v);
                 UNITY_TRANSFER_INSTANCE_ID(v, o);
                 float3 world = TransformObjectToWorld(v.pos.xyz);
-                // Align shadow-pass phase cleanly with forward wind sway (damped amplitude prevents shadow shimmer)
                 float phase = _Time.y * 1.15 + world.x * 0.17 + world.z * 0.13;
                 float gust = sin(phase);
                 world.x += gust * (_WindStrength * 0.35) * v.color.r;

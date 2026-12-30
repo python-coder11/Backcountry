@@ -162,6 +162,7 @@ namespace Backcountry
                 {
                     smr.sharedMaterial = equipMat;
                     smr.updateWhenOffscreen = true;
+                    smr.motionVectorGenerationMode = MotionVectorGenerationMode.Object;
                     if (smr.name.Contains("Head")) headRenderer = smr;
                     else bodyRenderer = smr;
                 }
@@ -214,6 +215,7 @@ namespace Backcountry
                     mr.sharedMaterials = visuals.freerideSki.subMeshCount > 1
                         ? new[] { topMat, equipMat }
                         : new[] { topMat };
+                    mr.motionVectorGenerationMode = MotionVectorGenerationMode.Object;
                     skiRenderers[i] = mr;
                 }
                 skis[i] = skiGo.transform;
@@ -225,6 +227,7 @@ namespace Backcountry
                     poleGo.AddComponent<MeshFilter>().sharedMesh = visuals.freeridePole;
                     var mr = poleGo.AddComponent<MeshRenderer>();
                     mr.sharedMaterial = equipMat;
+                    mr.motionVectorGenerationMode = MotionVectorGenerationMode.Object;
                     poleRenderers.Add(mr);
                 }
                 poles[i] = poleGo.transform;

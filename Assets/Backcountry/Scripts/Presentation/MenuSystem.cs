@@ -576,7 +576,7 @@ namespace Backcountry
                 SliderRow(3, "Vegetation Distance", ref s.vegetationLodBias, 0.55f, 1.35f, "F0", 100f, "%", isGraphics: true, marksCustom: true);
                 SliderRow(4, "Atmospheric Effects", ref s.atmosphericEffects, 0f, 1.25f, "F0", 100f, "%", isGraphics: true, marksCustom: true);
                 CycleRow("Ambient Occlusion (SSAO)", s.ssaoEnabled ? "On" : "Off", _ => { s.ssaoEnabled = !s.ssaoEnabled; }, isGraphics: true, marksCustom: true);
-                CycleRow("Anti-Aliasing", ((AntiAliasingChoice)s.antiAliasing).ToString(), d => { s.antiAliasing = (s.antiAliasing + d + 4) % 4; }, isGraphics: true, marksCustom: true);
+                CycleRow("Anti-Aliasing", ((AntiAliasingChoice)s.antiAliasing).ToString(), d => { s.antiAliasing = (s.antiAliasing + d + 5) % 5; }, isGraphics: true, marksCustom: true);
                 CycleRow("Motion Blur", ((MotionBlurChoice)s.motionBlur).ToString(), d => { s.motionBlur = (s.motionBlur + d + 4) % 4; }, isGraphics: true, marksCustom: true);
             }
             else if (settingsTab == 1) // CAMERA

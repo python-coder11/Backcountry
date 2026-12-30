@@ -149,66 +149,85 @@ def dilate_rgb_by_alpha(rgba: np.ndarray, iterations: int = 10) -> np.ndarray:
     return np.clip(out, 0, 255).astype(np.uint8)
 
 
+def height_to_normal_rgba(height: np.ndarray, alpha: np.ndarray, strength: float = 2.0) -> np.ndarray:
+    """Convert periodic heightmap in [0, 1] to uint8 tangent-space normal RGBA (A = auxiliary mask/height)."""
+    nrm = height_to_normal(height, strength=strength)
+    a = np.clip(alpha * 255.0, 0, 255).astype(np.uint8)
+    return np.concatenate([nrm, a[:, :, None]], axis=-1)
+
+
 def generate_snow_textures():
-    # 1. SnowMicroNormal (512): crisp fine granular snow crystals + delicate wind micro-ripples
-    size = 512
-    grain = tileable_fbm(size, 32, 4, 0.62, seed=101)
-    fine = tileable_fbm(size, 96, 3, 0.55, seed=102)
-    ripple = tileable_fbm(size, 12, 3, 0.5, seed=103, stretch_y=0.35)
-    h_micro = 0.42 * grain + 0.33 * fine + 0.25 * ripple
-    save_rgb(height_to_normal(h_micro, strength=5.5), "SnowMicroNormal.png")
-
-    # 2. SnowMacroNormal (1024): wind-carved sastrugi & soft undulating alpine drifts
+    """Generate pristine, physically informed 1024x1024 alpine snow PBR maps (Q5):
+      - SnowMicroNormal.png (RGBA): crisp fine cold snow crystal micro-grain + delicate wind ripples (A = clean micro-height)
+      - SnowMacroNormal.png (RGBA): soft sculptural wind-carved alpine sastrugi & pillow drifts (A = macro drift height)
+      - CorduroyNormal.png  (RGBA): authentic ~11.5 cm ski-groomer corduroy comb ribs + subtle pass variation (A = rib crest height)
+      - IceNormal.png       (RGBA): smooth wind-glazed alpine ice + sweeping ski-edge scrape striations (A = scrape roughness mask)
+      - SnowSparkleNoise.png (512 RGBA): high-density stochastic ice-crystal micro-facet normals for crisp sunlight glints
+    """
+    # 1. SnowMicroNormal (1024 RGBA): silky, clean fine powder crystal grain & micro wind-ripples (zero mud holes or slush lumps!)
     size = 1024
-    warp_x = tileable_fbm(size, 6, 3, 0.5, seed=201) - 0.5
-    warp_y = tileable_fbm(size, 6, 3, 0.5, seed=202) - 0.5
-    base = tileable_fbm(size, 8, 5, 0.54, seed=203, stretch_y=0.45)
-    # Domain warp to create sinuous wind-scoured sastrugi ridges
+    grain = tileable_fbm(size, 48, 4, 0.54, seed=111)
+    fine = tileable_fbm(size, 144, 3, 0.50, seed=112)
+    ripple = tileable_fbm(size, 14, 3, 0.46, seed=113, stretch_y=0.32)
+    soft_und = tileable_fbm(size, 8, 3, 0.48, seed=114)
+    h_micro = 0.36 * grain + 0.26 * fine + 0.24 * ripple + 0.14 * soft_und
+    h_micro = (h_micro - h_micro.min()) / (h_micro.max() - h_micro.min() + 1e-6)
+    save_rgba(height_to_normal_rgba(h_micro, h_micro, strength=7.2), "SnowMicroNormal.png")
+
+    # 2. SnowMacroNormal (1024 RGBA): sculptural wind-carved alpine sastrugi & soft powder pillows
+    size = 1024
+    warp_x = tileable_fbm(size, 4, 3, 0.48, seed=211) - 0.5
+    warp_y = tileable_fbm(size, 4, 3, 0.48, seed=212) - 0.5
     ys, xs = np.meshgrid(np.arange(size), np.arange(size), indexing="ij")
-    wy = (ys + warp_y * 75.0).astype(np.int32) % size
-    wx = (xs + warp_x * 45.0).astype(np.int32) % size
-    warped = base[wy, wx]
-    # Soft ridged wind scoops
-    sastrugi = 1.0 - np.abs(warped * 2.0 - 1.0)
-    sastrugi = np.power(sastrugi, 1.35)
-    pillow = tileable_fbm(size, 4, 4, 0.52, seed=204)
-    h_macro = 0.62 * sastrugi + 0.38 * pillow
-    save_rgb(height_to_normal(h_macro, strength=7.5), "SnowMacroNormal.png")
+    wy = (ys + warp_y * 92.0).astype(np.int32) % size
+    wx = (xs + warp_x * 58.0).astype(np.int32) % size
 
-    # 3. CorduroyNormal (512): authentic ski groomer corduroy ribs + pressed snow micro-grain
+    # Elongated flowing wind-sculpted drifts (soft lee slopes, crisp windward sastrugi lips)
+    drift_base = tileable_fbm(size, 6, 4, 0.48, seed=213, stretch_y=0.32)
+    warped = drift_base[wy, wx]
+    # Sculptural asymmetric sastrugi wave
+    sastrugi = np.power(np.clip(0.5 + 0.5 * np.sin((warped * 2.4 - 0.5) * np.pi), 0.0, 1.0), 1.35)
+    pillow = tileable_fbm(size, 4, 4, 0.50, seed=214)
+    fine_drift = tileable_fbm(size, 14, 3, 0.48, seed=215, stretch_y=0.38)[wy, wx]
+    h_macro = 0.52 * sastrugi + 0.30 * pillow + 0.18 * fine_drift
+    h_macro = (h_macro - h_macro.min()) / (h_macro.max() - h_macro.min() + 1e-6)
+    save_rgba(height_to_normal_rgba(h_macro, h_macro, strength=9.2), "SnowMacroNormal.png")
+
+    # 3. CorduroyNormal (1024 RGBA): authentic ski-groomer corduroy (16 fine comb ribs + natural pass/grain imperfections)
+    size = 1024
+    xs_f = np.linspace(0, 1, size, endpoint=False, dtype=np.float32)
+    # 16 comb ribs per tile (~1.85 m cross repeat -> ~11.5 cm authentic snowcat tiller comb pitch!)
+    wobble = (tileable_fbm(size, 4, 3, 0.48, seed=311, stretch_y=0.18) - 0.5) * 0.34
+    phase = xs_f[None, :] * 16.0 * 2.0 * np.pi + wobble
+    rib_var = 0.86 + 0.24 * tileable_fbm(size, 6, 3, 0.45, seed=312, stretch_y=0.12)
+    comb = 0.60 * np.cos(phase) + 0.20 * np.cos(2.0 * phase) - 0.06 * np.cos(3.0 * phase)
+    comb = (comb - comb.min()) / (comb.max() - comb.min() + 1e-6)
+    grain = tileable_fbm(size, 64, 3, 0.52, seed=313)
+    h_cord = np.clip(0.84 * (comb * rib_var) + 0.16 * grain, 0.0, 1.0)
+    h_cord = (h_cord - h_cord.min()) / (h_cord.max() - h_cord.min() + 1e-6)
+    save_rgba(height_to_normal_rgba(h_cord, h_cord, strength=11.5), "CorduroyNormal.png")
+
+    # 4. IceNormal (1024 RGBA): wind-glazed translucent alpine hardpack/ice + sweeping curved ski-edge scrape striations
+    size = 1024
+    glaze = tileable_fbm(size, 5, 4, 0.46, seed=411)
+    scrapes_a = tileable_fbm(size, 24, 4, 0.54, seed=412, stretch_y=0.09)
+    scrapes_b = tileable_fbm(size, 32, 3, 0.52, seed=413, stretch_y=0.13)
+    ys_i = np.arange(size)
+    xs_i = np.arange(size)
+    shear_1 = (xs_i[None, :] + (ys_i[:, None] // 3)) % size
+    shear_2 = (xs_i[None, :] - (ys_i[:, None] // 4)) % size
+    sc1 = scrapes_a[ys_i[:, None], shear_1]
+    sc2 = scrapes_b[ys_i[:, None], shear_2]
+    scratch_mask = np.clip((np.maximum(sc1, sc2) - 0.50) / 0.32, 0.0, 1.0)
+    h_ice = 0.46 * glaze + 0.30 * sc1 + 0.24 * sc2
+    h_ice = (h_ice - h_ice.min()) / (h_ice.max() - h_ice.min() + 1e-6)
+    save_rgba(height_to_normal_rgba(h_ice, scratch_mask, strength=7.8), "IceNormal.png")
+
+    # 5. SnowSparkleNoise (512 RGBA): high-density stochastic ice-crystal facet directions (RGB) + twinkle phase (A)
     size = 512
-    xs = np.linspace(0, 1, size, endpoint=False, dtype=np.float32)
-    # 12 groomer ribs across tile width (~1.5m tile => ~12.5cm rib pitch)
-    phase = xs[None, :] * 12.0 * 2.0 * np.pi
-    # Asymmetric slight wobble along trail direction
-    wobble = (tileable_fbm(size, 4, 3, 0.5, seed=301, stretch_y=0.25) - 0.5) * 0.28
-    # Sharp comb crest + slightly rounded trough (more realistic than pure sine)
-    wave = np.cos(phase + wobble)
-    rib = 0.55 * wave + 0.16 * np.cos(2.0 * (phase + wobble))
-    rib = (rib - rib.min()) / (rib.max() - rib.min() + 1e-6)
-    grain = tileable_fbm(size, 48, 3, 0.58, seed=302)
-    h_cord = 0.78 * rib + 0.22 * grain
-    save_rgb(height_to_normal(h_cord, strength=6.5), "CorduroyNormal.png")
-
-    # 4. IceNormal (512): wind-glazed hardpack + ski-edge scrape chatter lines
-    size = 512
-    glaze = tileable_fbm(size, 6, 4, 0.5, seed=401)
-    scrapes1 = tileable_fbm(size, 18, 4, 0.55, seed=402, stretch_y=0.14)
-    scrapes2 = tileable_fbm(size, 24, 3, 0.52, seed=403, stretch_y=0.22)
-    # Rotate/shear scrapes2 slightly via integer roll per row
-    ys = np.arange(size)
-    xs = np.arange(size)
-    shear_x = (xs[None, :] + (ys[:, None] // 2)) % size
-    scrapes2_s = scrapes2[ys[:, None], shear_x]
-    h_ice = 0.48 * glaze + 0.30 * scrapes1 + 0.22 * scrapes2_s
-    save_rgb(height_to_normal(h_ice, strength=4.2), "IceNormal.png")
-
-    # 5. SnowSparkleNoise (256): random crystal micro-facet directions in RGB + phase in A
-    size = 256
-    rng = np.random.default_rng(501)
+    rng = np.random.default_rng(511)
     theta = rng.uniform(0, 2 * np.pi, (size, size)).astype(np.float32)
-    # Mostly upward-biased random facets for realistic grazing + direct glints
-    z = rng.uniform(0.35, 1.0, (size, size)).astype(np.float32)
+    z = rng.uniform(0.32, 1.0, (size, size)).astype(np.float32)
     r = np.sqrt(np.maximum(0.0, 1.0 - z * z))
     nx = r * np.cos(theta)
     ny = r * np.sin(theta)
@@ -484,9 +503,14 @@ def generate_conifer_branch_atlas():
 
 
 if __name__ == "__main__":
-    generate_snow_textures()
-    generate_alpine_rock()
-    generate_bark_textures()
-    generate_wood_sign_textures()
-    generate_conifer_branch_atlas()
-    print("All PBR textures generated successfully.")
+    import sys
+    if "--snow-only" in sys.argv:
+        generate_snow_textures()
+        print("Snow PBR textures generated successfully.")
+    else:
+        generate_snow_textures()
+        generate_alpine_rock()
+        generate_bark_textures()
+        generate_wood_sign_textures()
+        generate_conifer_branch_atlas()
+        print("All PBR textures generated successfully.")

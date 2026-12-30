@@ -42,6 +42,8 @@ namespace Backcountry.Editor
             if (imp == null) return;
             imp.textureType = TextureImporterType.Default;
             imp.sRGBTexture = false;
+            imp.alphaSource = TextureImporterAlphaSource.FromInput;
+            imp.alphaIsTransparency = false;
             imp.mipmapEnabled = true;
             imp.anisoLevel = 8;
             imp.maxTextureSize = 2048;
@@ -158,11 +160,11 @@ namespace Backcountry.Editor
 
         static VisualsConfig BuildMaterialsAndConfig()
         {
-            // Real CC0 Poly Haven 2K Snow + Stratified Alpine Cliff Terrain Material!
+            // Pristine 1024px Alpine Snow PBR Maps + Stratified Alpine Granite Terrain Material (Q5)
             var snowMat = CreateOrUpdateMat("SnowTerrain", "Backcountry/SnowTerrain");
-            snowMat.SetTexture("_SnowAlbedo", LoadTex($"{Cc0Dir}/snow_02_Albedo.jpg"));
-            snowMat.SetTexture("_SnowMicroNormal", LoadTex($"{Cc0Dir}/snow_02_Normal.jpg"));
-            snowMat.SetTexture("_SnowMacroNormal", LoadTex($"{Cc0Dir}/snow_03_Normal.jpg"));
+            snowMat.SetTexture("_SnowAlbedo", LoadTex($"{TexDir}/SnowMicroNormal.png"));
+            snowMat.SetTexture("_SnowMicroNormal", LoadTex($"{TexDir}/SnowMicroNormal.png"));
+            snowMat.SetTexture("_SnowMacroNormal", LoadTex($"{TexDir}/SnowMacroNormal.png"));
             snowMat.SetTexture("_CorduroyNormal", LoadTex($"{TexDir}/CorduroyNormal.png"));
             snowMat.SetTexture("_IceNormal", LoadTex($"{TexDir}/IceNormal.png"));
             snowMat.SetTexture("_SparkleNoise", LoadTex($"{TexDir}/SnowSparkleNoise.png"));
@@ -177,13 +179,13 @@ namespace Backcountry.Editor
             folMat.SetTexture("_BaseMap", LoadTex($"{TexDir}/ConiferBranchAlbedo.png"));
             folMat.SetTexture("_NormalMap", LoadTex($"{TexDir}/ConiferBranchNormal.png"));
             folMat.SetTexture("_SnowMask", LoadTex($"{TexDir}/ConiferBranchSnowMask.png"));
-            folMat.SetTexture("_SnowNormal", LoadTex($"{Cc0Dir}/snow_02_Normal.jpg"));
+            folMat.SetTexture("_SnowNormal", LoadTex($"{TexDir}/SnowMicroNormal.png"));
             folMat.SetFloat("_Cutoff", 0.40f);
             folMat.SetFloat("_WindStrength", 0.055f);
-            folMat.SetFloat("_SnowStrength", 1.12f);
+            folMat.SetFloat("_SnowStrength", 1.08f);
 
             var coniferSnowMat = CreateOrUpdateMat("ConiferSnow", "Backcountry/ConiferSnow", instancing: true);
-            coniferSnowMat.SetTexture("_SnowNormal", LoadTex($"{Cc0Dir}/snow_02_Normal.jpg"));
+            coniferSnowMat.SetTexture("_SnowNormal", LoadTex($"{TexDir}/SnowMicroNormal.png"));
             coniferSnowMat.SetTexture("_SparkleNoise", LoadTex($"{TexDir}/SnowSparkleNoise.png"));
             coniferSnowMat.SetFloat("_WindStrength", 0.055f);
 
@@ -194,16 +196,16 @@ namespace Backcountry.Editor
             var rockMat = CreateOrUpdateMat("AlpineRock", "Backcountry/AlpineRock", instancing: true);
             rockMat.SetTexture("_BaseMap", LoadTex($"{Cc0Dir}/rock_face_03_Albedo.jpg"));
             rockMat.SetTexture("_NormalMap", LoadTex($"{Cc0Dir}/rock_face_03_Normal.jpg"));
-            rockMat.SetTexture("_SnowNormal", LoadTex($"{Cc0Dir}/snow_02_Normal.jpg"));
+            rockMat.SetTexture("_SnowNormal", LoadTex($"{TexDir}/SnowMicroNormal.png"));
             rockMat.SetTexture("_SparkleNoise", LoadTex($"{TexDir}/SnowSparkleNoise.png"));
-            rockMat.SetFloat("_SnowCap", 0.78f);
-            rockMat.SetFloat("_BaseDrift", 0.68f);
+            rockMat.SetFloat("_SnowCap", 0.80f);
+            rockMat.SetFloat("_BaseDrift", 0.78f);
             rockMat.SetFloat("_TriScale", 0.28f);
 
             var woodMat = CreateOrUpdateMat("AlpineWood", "Backcountry/AlpineRock", instancing: true);
             woodMat.SetTexture("_BaseMap", LoadTex($"{TexDir}/WoodSignAlbedo.png"));
             woodMat.SetTexture("_NormalMap", LoadTex($"{TexDir}/WoodSignNormal.png"));
-            woodMat.SetTexture("_SnowNormal", LoadTex($"{Cc0Dir}/snow_02_Normal.jpg"));
+            woodMat.SetTexture("_SnowNormal", LoadTex($"{TexDir}/SnowMicroNormal.png"));
             woodMat.SetTexture("_SparkleNoise", LoadTex($"{TexDir}/SnowSparkleNoise.png"));
             woodMat.SetFloat("_SnowCap", 0.36f);
             woodMat.SetFloat("_BaseDrift", 0.0f);
@@ -321,30 +323,39 @@ namespace Backcountry.Editor
                 rp.msaaSampleCount = 4;
                 rp.shadowDistance = 235f;
                 rp.shadowCascadeCount = 3;
-                rp.cascade3Split = new Vector2(0.14f, 0.42f);
+                rp.cascade2Split = 0.16f;
+                rp.cascade3Split = new Vector2(0.10f, 0.34f);
+                rp.cascadeBorder = 0.20f;
+                rp.shadowDepthBias = 0.14f;
+                rp.shadowNormalBias = 0.48f;
                 EditorUtility.SetDirty(rp);
             }
 
             var profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>("Assets/Settings/DefaultVolumeProfile.asset");
             if (profile != null)
             {
-                // ACES Filmic HDR tonemapping for deep cinematic alpine sun/shadow dynamic range!
+                // AgX Filmic HDR tonemapping calibrated for sunlit alpine snow:
+                // bright sunlit snow retains tactile relief (~0.82..0.89 display) while specular glints & sun roll smoothly to white!
                 if (profile.TryGet<Tonemapping>(out var tone))
                 {
                     tone.active = true;
                     tone.mode.overrideState = true;
-                    tone.mode.value = TonemappingMode.ACES;
+                    tone.mode.value = TonemappingMode.AgX;
+                    tone.agxContrast.overrideState = true;
+                    tone.agxContrast.value = 1.28f;
+                    tone.agxMidGrey.overrideState = true;
+                    tone.agxMidGrey.value = 0.162f;
                 }
-                // Luminous alpine solar halo & snow glint bloom (inspired by Ref #1, #3, #4, #8!)
+                // Restrained high-threshold optical solar & micro-crystal glint bloom (never blooms diffuse snowfields!)
                 if (profile.TryGet<Bloom>(out var bloom))
                 {
                     bloom.active = true;
                     bloom.threshold.overrideState = true;
-                    bloom.threshold.value = 1.14f;
+                    bloom.threshold.value = 1.38f;
                     bloom.intensity.overrideState = true;
-                    bloom.intensity.value = 0.28f;
+                    bloom.intensity.value = 0.16f;
                     bloom.scatter.overrideState = true;
-                    bloom.scatter.value = 0.72f;
+                    bloom.scatter.value = 0.66f;
                 }
                 if (profile.TryGet<ColorAdjustments>(out var colorAdj))
                 {
@@ -352,39 +363,39 @@ namespace Backcountry.Editor
                     colorAdj.postExposure.overrideState = true;
                     colorAdj.postExposure.value = -0.18f;
                     colorAdj.contrast.overrideState = true;
-                    colorAdj.contrast.value = 5f;
+                    colorAdj.contrast.value = 7f;
                     colorAdj.saturation.overrideState = true;
-                    colorAdj.saturation.value = -4f;
+                    colorAdj.saturation.value = 6f;
                 }
                 if (profile.TryGet<SplitToning>(out var split))
                 {
                     split.active = true;
                     split.shadows.overrideState = true;
-                    split.shadows.value = new Color(0.47f, 0.50f, 0.56f, 1f);
+                    split.shadows.value = new Color(0.488f, 0.500f, 0.520f, 1f);
                     split.highlights.overrideState = true;
-                    split.highlights.value = new Color(0.58f, 0.52f, 0.44f, 1f);
+                    split.highlights.value = new Color(0.514f, 0.508f, 0.496f, 1f);
                     split.balance.overrideState = true;
-                    split.balance.value = 8f;
+                    split.balance.value = 0f;
                 }
-                // Restrained camera motion blur (configurable Off/Low/Medium/High in Settings!)
+                // CameraAndObjects motion blur: crisp first-person skis/gloves via MotionVectors while world rushes smoothly!
                 if (!profile.TryGet<MotionBlur>(out var mb)) mb = profile.Add<MotionBlur>(true);
                 mb.active = true;
                 mb.mode.overrideState = true;
-                mb.mode.value = MotionBlurMode.CameraOnly;
+                mb.mode.value = MotionBlurMode.CameraAndObjects;
                 mb.quality.overrideState = true;
                 mb.quality.value = MotionBlurQuality.High;
                 mb.intensity.overrideState = true;
-                mb.intensity.value = 0.18f;
+                mb.intensity.value = 0.065f;
                 mb.clamp.overrideState = true;
-                mb.clamp.value = 0.016f;
+                mb.clamp.value = 0.014f;
 
-                // Restrained photographic vignette (dynamically modulated by speed in ChaseCamera)
+                // Ultra-restrained photographic vignette (dynamically modulated by speed in ChaseCamera)
                 if (!profile.TryGet<Vignette>(out var vig)) vig = profile.Add<Vignette>(true);
                 vig.active = true;
                 vig.intensity.overrideState = true;
-                vig.intensity.value = 0.10f;
+                vig.intensity.value = 0.06f;
                 vig.smoothness.overrideState = true;
-                vig.smoothness.value = 0.48f;
+                vig.smoothness.value = 0.52f;
 
                 EditorUtility.SetDirty(profile);
             }
@@ -418,7 +429,7 @@ namespace Backcountry.Editor
                 soRenderer.ApplyModifiedPropertiesWithoutUndo();
             }
 
-            // Depth-based AfterOpaque SSAO grounds boots, trunks, boulders & moguls automatically on ALL custom shaders!
+            // Tuned AfterOpaque SSAO for crisp contact grounding at boots, trunks, boulders & troughs without dark halos
             var so = new SerializedObject(ssao);
             var settingsProp = so.FindProperty("m_Settings");
             if (settingsProp != null)
@@ -427,9 +438,10 @@ namespace Backcountry.Editor
                 p = settingsProp.FindPropertyRelative("Downsample"); if (p != null) p.boolValue = true;
                 p = settingsProp.FindPropertyRelative("Source"); if (p != null) p.enumValueIndex = 0; // Depth
                 p = settingsProp.FindPropertyRelative("AOMethod"); if (p != null) p.enumValueIndex = 1; // InterleavedGradient
-                p = settingsProp.FindPropertyRelative("Intensity"); if (p != null) p.floatValue = 0.58f;
-                p = settingsProp.FindPropertyRelative("Radius"); if (p != null) p.floatValue = 0.44f;
-                p = settingsProp.FindPropertyRelative("Falloff"); if (p != null) p.floatValue = 95f;
+                p = settingsProp.FindPropertyRelative("Intensity"); if (p != null) p.floatValue = 0.46f;
+                p = settingsProp.FindPropertyRelative("DirectLightingStrength"); if (p != null) p.floatValue = 0.16f;
+                p = settingsProp.FindPropertyRelative("Radius"); if (p != null) p.floatValue = 0.36f;
+                p = settingsProp.FindPropertyRelative("Falloff"); if (p != null) p.floatValue = 85f;
                 p = settingsProp.FindPropertyRelative("Samples"); if (p != null) p.enumValueIndex = 1; // Medium
                 p = settingsProp.FindPropertyRelative("BlurQuality"); if (p != null) p.enumValueIndex = 1; // Medium
             }
@@ -470,15 +482,15 @@ namespace Backcountry.Editor
                 EditorUtility.SetDirty(cam);
             }
 
-            // BLAZING LOW ALPINE SUN IN FRAME (~21 deg elevation, shining cleanly over the Teton glacial pass!)
+            // Crisp clear alpine morning sun (27 deg elevation, 56 deg bearing — exact parity with baked terrain self-shadows!)
             var sun = Object.FindAnyObjectByType<Light>();
             if (sun != null)
             {
                 sun.transform.rotation = Quaternion.Euler(27f, -124f, 0f);
-                sun.color = new Color(1.0f, 0.94f, 0.84f);
-                sun.intensity = 1.25f;
-                sun.shadowBias = 0.05f;
-                sun.shadowNormalBias = 0.25f;
+                sun.color = new Color(1.0f, 0.96f, 0.90f);
+                sun.intensity = 1.35f;
+                sun.shadowBias = 0.04f;
+                sun.shadowNormalBias = 0.22f;
                 EditorUtility.SetDirty(sun);
             }
 

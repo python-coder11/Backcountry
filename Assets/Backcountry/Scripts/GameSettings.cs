@@ -8,7 +8,7 @@ using UnityEngine.Rendering.Universal;
 
 namespace Backcountry
 {
-    public enum AntiAliasingChoice { Off = 0, FXAA = 1, MSAA4x = 2, TAA = 3 }
+    public enum AntiAliasingChoice { Off = 0, FXAA = 1, MSAA4x = 2, TAA = 3, SMAA = 4 }
     public enum MotionBlurChoice { Off = 0, Low = 1, Medium = 2, High = 3 }
     public enum DisplayModeChoice { Windowed = 0, Borderless = 1, Fullscreen = 2 }
 
@@ -69,7 +69,7 @@ namespace Backcountry
         public float atmosphericEffects = 0.92f;
         public float particleDensity = 0.90f;
         public int shaderTier = 1; // 0 = Performance, 1 = Balanced/Adaptive, 2 = High/Ultra
-        public int antiAliasing = (int)AntiAliasingChoice.FXAA;
+        public int antiAliasing = (int)AntiAliasingChoice.SMAA;
         public int motionBlur = (int)MotionBlurChoice.Low;
 
         // Camera & Immersion
@@ -295,7 +295,7 @@ namespace Backcountry
             atmosphericEffects = Mathf.Clamp(atmosphericEffects, 0f, 1.25f);
             particleDensity = Mathf.Clamp(particleDensity, 0.25f, 1.25f);
             shaderTier = Mathf.Clamp(shaderTier, 0, 2);
-            antiAliasing = Mathf.Clamp(antiAliasing, 0, 3);
+            antiAliasing = Mathf.Clamp(antiAliasing, 0, 4);
             motionBlur = Mathf.Clamp(motionBlur, 0, 3);
             baseFov = Mathf.Clamp(baseFov, 64f, 120f);
             lensCurvature = Mathf.Clamp01(lensCurvature);
@@ -343,10 +343,10 @@ namespace Backcountry
                     ssaoEnabled = true;
                     lod1TreeShadows = true;
                     vegetationLodBias = 0.94f;
-                    atmosphericEffects = 0.84f;
+                    atmosphericEffects = 0.86f;
                     particleDensity = 0.80f;
                     shaderTier = 1;
-                    antiAliasing = (int)AntiAliasingChoice.FXAA;
+                    antiAliasing = (int)AntiAliasingChoice.SMAA;
                     motionBlur = (int)MotionBlurChoice.Low;
                     break;
                 case GraphicsPreset.Ultra:
@@ -358,8 +358,8 @@ namespace Backcountry
                     ssaoEnabled = true;
                     lod1TreeShadows = true;
                     vegetationLodBias = 1.22f;
-                    atmosphericEffects = 1.15f;
-                    particleDensity = 1.15f;
+                    atmosphericEffects = 1.12f;
+                    particleDensity = 1.12f;
                     shaderTier = 2;
                     antiAliasing = (int)AntiAliasingChoice.MSAA4x;
                     motionBlur = (int)MotionBlurChoice.Low;
@@ -373,10 +373,10 @@ namespace Backcountry
                     ssaoEnabled = true;
                     lod1TreeShadows = true;
                     vegetationLodBias = 1.00f;
-                    atmosphericEffects = 0.92f;
+                    atmosphericEffects = 0.94f;
                     particleDensity = 0.90f;
                     shaderTier = 1;
-                    antiAliasing = (int)AntiAliasingChoice.FXAA;
+                    antiAliasing = (int)AntiAliasingChoice.SMAA;
                     motionBlur = (int)MotionBlurChoice.Low;
                     break;
                 default: // High
@@ -398,9 +398,9 @@ namespace Backcountry
         }
 
         public float MotionBlurIntensity => (MotionBlurChoice)motionBlur switch {
-            MotionBlurChoice.Low => 0.075f,
-            MotionBlurChoice.Medium => 0.15f,
-            MotionBlurChoice.High => 0.24f,
+            MotionBlurChoice.Low => 0.065f,
+            MotionBlurChoice.Medium => 0.13f,
+            MotionBlurChoice.High => 0.22f,
             _ => 0f
         };
 
@@ -432,7 +432,9 @@ namespace Backcountry
             {
                 urp.renderScale = Mathf.Clamp(effRenderScale, 0.65f, 1.20f);
                 urp.shadowDistance = Mathf.Clamp(effShadowDist, 95f, 300f);
-                urp.upscalingFilter = effRenderScale < 0.99f ? UpscalingFilterSelection.Auto : UpscalingFilterSelection.Linear;
+#pragma warning disable CS0618
+                urp.upscalingFilter = effRenderScale < 0.99f ? UpscalingFilterSelection.FSR : UpscalingFilterSelection.Linear;
+#pragma warning restore CS0618
             }
 
             if (visuals != null)
@@ -441,7 +443,7 @@ namespace Backcountry
                     visuals.ssaoFeature.SetActive(effSsao);
                 if (visuals.snowTerrain != null)
                 {
-                    float sparkle = Mathf.Lerp(0.55f, 1.55f, Mathf.Clamp01(effAtmos));
+                    float sparkle = Mathf.Lerp(0.65f, 1.50f, Mathf.Clamp01(effAtmos));
                     visuals.snowTerrain.SetFloat(SparkleStrengthId, sparkle);
                     visuals.snowTerrain.SetFloat(ShadowFadeStartId, fadeStart);
                 }
@@ -451,7 +453,7 @@ namespace Backcountry
             {
                 bloom.active = effAtmos > 0.05f;
                 bloom.intensity.overrideState = true;
-                bloom.intensity.value = 0.26f * Mathf.Clamp(effAtmos, 0.35f, 1.2f);
+                bloom.intensity.value = 0.18f * Mathf.Clamp(effAtmos, 0.40f, 1.15f);
             }
         }
 
@@ -468,7 +470,9 @@ namespace Backcountry
                 urp.shadowCascadeCount = shadowCascades;
                 urp.mainLightShadowmapResolution = shadowResolution;
                 urp.msaaSampleCount = aa == AntiAliasingChoice.MSAA4x ? 4 : 1;
-                urp.upscalingFilter = renderScale < 0.99f ? UpscalingFilterSelection.Auto : UpscalingFilterSelection.Linear;
+#pragma warning disable CS0618
+                urp.upscalingFilter = renderScale < 0.99f ? UpscalingFilterSelection.FSR : UpscalingFilterSelection.Linear;
+#pragma warning restore CS0618
             }
 
             if (cam != null)
@@ -480,9 +484,23 @@ namespace Backcountry
                     urpCam.renderPostProcessing = true;
                     urpCam.antialiasing = aa switch {
                         AntiAliasingChoice.FXAA => AntialiasingMode.FastApproximateAntialiasing,
+                        AntiAliasingChoice.SMAA => AntialiasingMode.SubpixelMorphologicalAntiAliasing,
                         AntiAliasingChoice.TAA => AntialiasingMode.TemporalAntiAliasing,
                         _ => AntialiasingMode.None
                     };
+                    urpCam.antialiasingQuality = (aa == AntiAliasingChoice.SMAA && shaderTier < 2)
+                        ? AntialiasingQuality.Medium
+                        : AntialiasingQuality.High;
+                    if (aa == AntiAliasingChoice.TAA)
+                    {
+                        ref var taa = ref urpCam.taaSettings;
+                        taa.quality = TemporalAAQuality.High;
+                        taa.baseBlendFactor = 0.84f;
+                        taa.varianceClampScale = 0.90f;
+                        taa.contrastAdaptiveSharpening = 0.22f;
+                        taa.mipBias = -0.35f;
+                        taa.jitterScale = 1.0f;
+                    }
                 }
             }
 
@@ -490,10 +508,15 @@ namespace Backcountry
             {
                 float mbIntensity = MotionBlurIntensity;
                 mb.active = mbIntensity > 0.001f;
+                mb.mode.Override(MotionBlurMode.CameraAndObjects);
                 mb.intensity.overrideState = true;
                 mb.intensity.value = mbIntensity;
-                mb.quality.Override(MotionBlurQuality.High);
-                mb.clamp.Override(0.016f);
+                mb.quality.Override((MotionBlurChoice)motionBlur switch {
+                    MotionBlurChoice.High => MotionBlurQuality.High,
+                    MotionBlurChoice.Medium => MotionBlurQuality.Medium,
+                    _ => MotionBlurQuality.Low
+                });
+                mb.clamp.Override(0.014f);
             }
 
             ApplyRuntimeOverrides(cam, visuals, volume, renderScale, shadowDistance, atmosphericEffects, ssaoEnabled, shaderTier);

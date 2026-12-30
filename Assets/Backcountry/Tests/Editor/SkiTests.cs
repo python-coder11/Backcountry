@@ -1072,5 +1072,57 @@ namespace Backcountry.Tests
             TestContext.WriteLine($"Lower Juniper Valley drop (z=1350..5140): {lowerDrop:F1} m; Greens={greenCount}/{totalTrails}; SteepTrails={steepTrails}/{totalTrails}; MaxBowlSwell={maxBowlSwell:F2} m");
             Assert.Greater(lowerDrop, 820f, "Lower mountain below Juniper Junction must drop >820 m (ending flat apron)");
         }
+
+        [Test]
+        public void AlpineRenderingPresetsAndSmoothTrailInterpolation()
+        {
+            // 1. Verify Q5 AA & motion-blur preset hierarchy preserves coherent visual identity across tiers
+            var perf = new GameSettings(); perf.ApplyPreset(GraphicsPreset.Performance);
+            var bal  = new GameSettings(); bal.ApplyPreset(GraphicsPreset.Balanced);
+            var adap = new GameSettings(); adap.ApplyPreset(GraphicsPreset.Adaptive);
+            var high = new GameSettings(); high.ApplyPreset(GraphicsPreset.High);
+            var ult  = new GameSettings(); ult.ApplyPreset(GraphicsPreset.Ultra);
+
+            Assert.AreEqual((int)AntiAliasingChoice.FXAA, perf.antiAliasing);
+            Assert.AreEqual((int)MotionBlurChoice.Off, perf.motionBlur);
+            Assert.AreEqual((int)AntiAliasingChoice.SMAA, bal.antiAliasing);
+            Assert.AreEqual((int)AntiAliasingChoice.SMAA, adap.antiAliasing);
+            Assert.AreEqual((int)AntiAliasingChoice.MSAA4x, high.antiAliasing);
+            Assert.AreEqual((int)AntiAliasingChoice.MSAA4x, ult.antiAliasing);
+            Assert.Greater(adap.MotionBlurIntensity, 0.04f);
+            Assert.Less(adap.MotionBlurIntensity, 0.12f, "Default Low motion blur must stay subtle and crisp");
+
+            // Verify ClampAll preserves SMAA (4) and clamps invalid values
+            bal.antiAliasing = 99;
+            bal.ClampAll();
+            Assert.AreEqual((int)AntiAliasingChoice.SMAA, bal.antiAliasing);
+
+            // 2. Verify WorldData.SampleTrailData smoothly interpolates trailCross inside a single run
+            //    and smoothly drops trailCoherence at a multi-trail Y-junction (preventing V-chevron corduroy seams!)
+            var field = new Snowfield(false);
+            var world = field.World;
+            // Sample across Cascade Highway clean interior (z = 2580, x = 186..190 m — single run id=7)
+            world.SampleTrailData(186f, 2580f, out float cA, out _, out byte idA, out _, out float cohA);
+            world.SampleTrailData(188f, 2580f, out float cB, out _, out byte idB, out _, out _);
+            world.SampleTrailData(190f, 2580f, out float cC, out _, out byte idC, out _, out _);
+            Assert.Greater(idA, 0, "Cascade Highway interior sample must resolve to a valid trail");
+            Assert.AreEqual(idA, idB);
+            Assert.AreEqual(idA, idC);
+            Assert.Greater(cohA, 0.5f, "Interior of single trail must have high corduroy coherence");
+            Assert.Greater(Mathf.Abs(cB - cA), 0.2f, "Sub-8 m trailCross must vary smoothly rather than flat nearest-neighbor steps");
+            Assert.Greater(Mathf.Abs(cC - cB), 0.2f, "Sub-8 m trailCross must stay monotonic across 2 m vertex steps");
+            Assert.Less(Mathf.Abs((cC - cB) - (cB - cA)), 1.5f, "Smoothed trailCross must avoid sudden 8 m stair-step jumps");
+
+            // Sample directly on the Trail 23 / Trail 7 Y-junction (x = 60, z = 2120): coherence must drop to blend corduroy cleanly
+            world.SampleTrailData(60f, 2120f, out _, out _, out _, out _, out float cohJunction);
+            Assert.Less(cohJunction, 0.5f, "Multi-trail Y-junction must attenuate corduroy coherence to avoid chevron seams");
+
+            // 3. Verify ClearColdMorning reference atmosphere preset is physically valid for future weather scaling
+            var morning = AlpineAtmosphere.ClearColdMorning;
+            Assert.Greater(morning.sunRadiance.x, morning.sunRadiance.z, "Clear alpine morning sun must be slightly warm");
+            Assert.Greater(morning.skyZenith.z, morning.skyZenith.x, "Clear alpine sky zenith must be cool blue");
+            Assert.Greater(morning.mistScaleHeight, 100f);
+            Assert.Greater(morning.cloudCoverage, 0.1f);
+        }
     }
 }

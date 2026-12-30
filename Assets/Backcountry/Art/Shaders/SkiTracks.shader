@@ -49,32 +49,38 @@ Shader "Backcountry/SkiTracks"
 
             half4 Frag(Pixel p) : SV_Target
             {
-                // Cross-track profile (u in 0..1): carved trench in center, soft sunlit snow berm at edges
+                // Cross-track profile (u in 0..1): recessed carved groove in center, crisp sunlit berm at edges
                 half across = p.uv.x * 2.0 - 1.0;
                 half trench = 1.0 - abs(across);
                 half edgeSoft = smoothstep(1.0, 0.72, abs(across));
-                half berm = smoothstep(0.45, 0.85, abs(across)) * edgeSoft;
+                half berm = smoothstep(0.46, 0.86, abs(across)) * edgeSoft;
 
                 Light sun = GetMainLight(TransformWorldToShadowCoord(p.world));
                 half3 L = normalize(sun.direction);
                 float dist = distance(p.world, _WorldSpaceCameraPos);
-                half shadow = lerp(sun.shadowAttenuation, 1.0, saturate((dist - 180.0) / 45.0));
+                half shadow = lerp(sun.shadowAttenuation, 1.0, BackcountryShadowFadeMask(dist));
 
-                // Recover the ski width direction from the ribbon UVs, including switch turns.
                 float3 dx = ddx(p.world), dy = ddy(p.world);
                 float2 du = float2(ddx(p.uv.x), ddy(p.uv.x));
                 float3 acrossDir = dx * du.x + dy * du.y;
                 acrossDir *= rsqrt(max(dot(acrossDir, acrossDir), 1e-16));
-                half wall = smoothstep(0.20, 0.61, abs(across)) - smoothstep(0.61, 0.82, abs(across));
-                half grain = BackcountryNoise(p.world.xz * 38.0);
-                half tilt = sign(across) * (wall * 0.70 - berm * 0.42) * (0.80 + grain * 0.40);
+
+                half wall = smoothstep(0.18, 0.60, abs(across)) - smoothstep(0.60, 0.84, abs(across));
+                half grain = BackcountryNoise(p.world.xz * 34.0);
+                half tilt = sign(across) * (wall * 0.68 - berm * 0.40) * (0.82 + grain * 0.36);
                 half3 N = normalize(p.normal - acrossDir * tilt);
-                half3 albedo = lerp(half3(0.49, 0.59, 0.73), half3(0.90, 0.93, 0.98), berm);
-                half ndotl = saturate((dot(N, L) + 0.12) / 1.12) * shadow;
-                half3 rgb = albedo * (EvaluateAlpineAmbient(N) * (1.0 - 0.24 * trench) + AlpineSun * ndotl);
+
+                // Physically coherent recessed snow groove & sunlit snow ridge matched to SnowTerrain
+                half3 trenchCol = half3(0.76, 0.83, 0.91);
+                half3 bermCol   = half3(0.95, 0.97, 0.995);
+                half3 albedo = lerp(trenchCol, bermCol, berm);
+
+                half ndotl = saturate((dot(N, L) + 0.14) / 1.14) * lerp(0.10, 1.0, shadow);
+                half3 ambient = EvaluateAlpineAmbientRich(N, L, 1.0 - 0.18 * trench);
+                half3 rgb = albedo * (ambient + AlpineSun * ndotl);
                 rgb = ApplyAlpineAtmosphere(rgb, p.world, L);
 
-                half alpha = edgeSoft * (0.72 + 0.24 * trench) * p.color.a * (1.0 - smoothstep(130.0, 260.0, dist));
+                half alpha = edgeSoft * (0.64 + 0.24 * trench) * p.color.a * (1.0 - smoothstep(130.0, 260.0, dist));
                 return half4(rgb, alpha);
             }
             ENDHLSL

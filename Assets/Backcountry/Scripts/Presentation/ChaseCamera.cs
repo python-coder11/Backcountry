@@ -107,14 +107,15 @@ namespace Backcountry
             float speedBoost = dynFov ? rush * (firstPerson ? 3.5f : 6.0f) * (0.4f + 0.6f * camMotion) : 0f;
             float targetFov = (firstPerson ? baseFov : Mathf.Clamp(baseFov - 10f, 52f, 68f)) + speedBoost;
             float nextFov = Mathf.Lerp(camera.fieldOfView, targetFov, reset ? 1f : LensBlend(dt));
-            if (reset || !Mathf.Approximately(nextFov, camera.fieldOfView)) camera.fieldOfView = nextFov;
+            if (reset || Mathf.Abs(nextFov - camera.fieldOfView) > 0.12f || (Mathf.Abs(targetFov - camera.fieldOfView) > 0.001f && Mathf.Abs(nextFov - targetFov) < 0.02f))
+                camera.fieldOfView = nextFov;
 
-            // Subtle dynamic peripheral vignette at high skiing speeds (restrained, photographic)
+            // Subtle dynamic peripheral vignette at high skiing speeds (ultra-restrained, photographic)
             if (volume != null && volume.sharedProfile != null && volume.sharedProfile.TryGet<Vignette>(out var vig))
             {
                 vig.active = true;
                 vig.intensity.overrideState = true;
-                vig.intensity.value = Mathf.Lerp(0.08f, 0.22f, speed * speed * camMotion);
+                vig.intensity.value = Mathf.Lerp(0.05f, 0.16f, speed * speed * camMotion);
             }
 
             if (settings != null && volume != null && volume.sharedProfile != null &&

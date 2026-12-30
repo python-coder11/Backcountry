@@ -47,32 +47,77 @@ Shader "Backcountry/SkiTopsheet"
                 half3 N = normalize(p.normal);
                 Light sun = GetMainLight(TransformWorldToShadowCoord(p.world));
                 half3 L = normalize(sun.direction);
-                half shadow = lerp(sun.shadowAttenuation, 1.0, saturate((dist - 180.0) / 45.0));
+                half shadow = lerp(sun.shadowAttenuation, 1.0, BackcountryShadowFadeMask(dist));
 
                 half3 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, p.uv).rgb;
-                // Snow catches at the edges and in front of the toe piece. Keep it fixed to the ski.
+                // Natural alpine powder catches along steel edges & ahead of toe piece (matches SnowTerrain!)
                 float2 uv = p.uv * float2(7.0, 92.0) + _PowderOffset;
                 half edge = smoothstep(0.24, 0.50, abs(p.uv.x - 0.5));
                 half buildup = edge * 0.31 + 0.18 * saturate(1.0 - abs(p.uv.y - 0.60) * 5.0);
                 half coarse = BackcountryNoise(uv);
                 half fine = lerp(BackcountryNoise(uv * 3.85), 0.5, saturate(length(fwidth(uv)) * 1.8));
-                half powder = smoothstep(0.83, 1.09, coarse * 0.63 + fine * 0.37 + buildup + _SnowCover * .28);
+                half powder = smoothstep(0.83, 1.09, coarse * 0.63 + fine * 0.37 + buildup + _SnowCover * 0.28);
                 powder *= saturate((9.0 - dist) * 0.25);
-                albedo = lerp(albedo, half3(0.78,0.87,0.99), powder);
-                albedo *= 1.0 - .28 * saturate(1.0 - abs(p.uv.y - .48) * 5.2);
-                half ndotl = saturate(dot(N, L));
-                half diff = saturate((dot(N, L) + 0.08) / 1.08) * lerp(0.22, 1.0, shadow);
-                half spec = GGXSpecular(N, V, L, 0.22, 0.05) * ndotl * shadow * 1.4;
-                half3 R = reflect(-V, N);
-                half3 envRefl = EvaluateAlpineSky(R, L) * pow(1.0 - saturate(dot(N, V)), 3.2) * 0.35;
 
-                half3 sunColor = half3(1.88, 1.68, 1.42);
-                half3 rgb = albedo * (EvaluateAlpineAmbient(N) + sunColor * diff) + (sunColor * spec + envRefl) * (1.0 - powder);
+                albedo = lerp(albedo, half3(0.925, 0.950, 0.985), powder);
+                // Subtle contact darkening under binding deck
+                albedo *= 1.0 - 0.26 * saturate(1.0 - abs(p.uv.y - 0.48) * 5.2);
+
+                half ndotl = saturate(dot(N, L));
+                half diff = saturate((dot(N, L) + 0.08) / 1.08) * lerp(0.16, 1.0, shadow);
+                // Realistic semi-gloss polyurethane topsheet (crisp sky reflection without toy plastic shine)
+                half spec = GGXSpecular(N, V, L, 0.26, 0.045) * ndotl * shadow * 1.15;
+                half3 R = reflect(-V, N);
+                half3 envRefl = EvaluateAlpineSky(R, L) * pow(1.0 - saturate(dot(N, V)), 3.5) * 0.28;
+
+                half3 sunColor = AlpineSun;
+                half3 ambient = EvaluateAlpineAmbientRich(N, L, 0.95);
+                half3 rgb = albedo * (ambient + sunColor * diff) + (sunColor * spec + envRefl) * (1.0 - powder);
                 rgb = ApplyAlpineAtmosphere(rgb, p.world, L);
                 return half4(rgb, 1.0);
             }
             ENDHLSL
         }
+
+        Pass
+        {
+            Name "MotionVectors"
+            Tags { "LightMode"="MotionVectors" }
+            ColorMask RG
+            ZWrite Off
+            HLSLPROGRAM
+            #pragma vertex VertMV
+            #pragma fragment FragMV
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/MotionVectorsCommon.hlsl"
+            #include "SkiFlex.hlsl"
+
+            struct AttrMV { float4 pos : POSITION; };
+            struct VaryMV
+            {
+                float4 posCS : SV_POSITION;
+                float4 curCS : TEXCOORD0;
+                float4 prevCS : TEXCOORD1;
+            };
+
+            VaryMV VertMV(AttrMV v)
+            {
+                VaryMV o;
+                float3 flexed = FlexSki(v.pos.xyz);
+                float3 worldCur = TransformObjectToWorld(flexed);
+                o.posCS = TransformWorldToHClip(worldCur);
+                o.curCS = mul(_NonJitteredViewProjMatrix, float4(worldCur, 1.0));
+                o.prevCS = mul(_PrevViewProjMatrix, mul(UNITY_PREV_MATRIX_M, float4(flexed, 1.0)));
+                return o;
+            }
+
+            float4 FragMV(VaryMV i) : SV_Target
+            {
+                return float4(CalcNdcMotionVectorFromCsPositions(i.curCS, i.prevCS), 0.0, 0.0);
+            }
+            ENDHLSL
+        }
+
         Pass
         {
             Tags { "LightMode"="ShadowCaster" }

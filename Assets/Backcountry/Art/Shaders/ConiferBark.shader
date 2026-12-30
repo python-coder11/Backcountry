@@ -73,24 +73,28 @@ Shader "Backcountry/ConiferBark"
                 half3 upRef = abs(geoN.y) < 0.92 ? half3(0, 1, 0) : half3(1, 0, 0);
                 half3 tVec = normalize(cross(upRef, geoN));
                 half3 bVec = cross(geoN, tVec);
-                half3 N = normalize(tVec * (nTex.x * 0.55) + bVec * (nTex.y * 0.55) + geoN);
+                half3 N = normalize(tVec * (nTex.x * 0.62) + bVec * (nTex.y * 0.62) + geoN);
 
-                // Subtle winter snow-collar frost ONLY near ground root flare (aoCollar.y < 0.22)
-                // and light rime dusting on the very top face of horizontal limbs (never painting limbs white!)
-                float frostNoise = BackcountryFbm2(p.world.xz * 1.4 + p.world.y * 0.9);
-                half collarSnow = (1.0 - smoothstep(0.02, 0.20 + frostNoise * 0.10, p.aoCollar.y)) * 0.58;
-                half limbSnow = smoothstep(0.74, 0.94, N.y + (frostNoise - 0.5) * 0.14) * 0.38;
-                half snowW = saturate(max(collarSnow, limbSnow));
-                albedo = lerp(albedo, half3(0.80, 0.84, 0.89), snowW);
+                // Weathered subalpine spruce bark: rich warm dark-umber with cool silver weathering highlights
+                albedo = albedo * half3(0.95, 0.92, 0.90) + half3(0.014, 0.012, 0.011);
+
+                // Keep dark rough spruce bark grounded firmly into the snowpack (no blurry white base fade!)
+                // Only light crystalline rime dusting on the upper faces of horizontal limbs
+                float frostNoise = BackcountryFbm2(p.world.xz * 1.35 + p.world.y * 0.85);
+                half limbSnow = smoothstep(0.74, 0.95, N.y + (frostNoise - 0.5) * 0.14) * 0.42;
+                albedo = lerp(albedo, half3(0.875, 0.900, 0.935), limbSnow);
 
                 Light sun = GetMainLight(TransformWorldToShadowCoord(p.world));
                 half3 L = normalize(sun.direction);
                 float dist = distance(p.world, _WorldSpaceCameraPos);
-                half shadow = lerp(sun.shadowAttenuation, 0.82, BackcountryShadowFadeMask(dist));
+                half shadow = lerp(sun.shadowAttenuation, 0.76, BackcountryShadowFadeMask(dist));
 
-                half3 sunColor = half3(1.48, 1.37, 1.21);
-                half ndotl = saturate(dot(N, L)) * lerp(0.24, 1.0, shadow);
-                half3 ambient = EvaluateAlpineAmbient(N) * lerp(0.46, 1.0, p.aoCollar.x);
+                half3 sunColor = AlpineSun;
+                half ndotl = saturate((dot(N, L) + 0.06) / 1.06) * lerp(0.14, 1.0, shadow);
+                // Crisp ground-contact snow-well occlusion grounds every trunk solidly into the snow!
+                half rootAO = lerp(0.46, 1.0, smoothstep(0.0, 0.22, p.aoCollar.y));
+                half skyVis = lerp(0.52, 1.0, p.aoCollar.x) * rootAO;
+                half3 ambient = EvaluateAlpineAmbientRich(N, L, skyVis);
                 half3 rgb = albedo * (ambient + sunColor * ndotl);
 
                 rgb = ApplyAlpineAtmosphere(rgb, p.world, L);

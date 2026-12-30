@@ -1,23 +1,39 @@
 #ifndef BACKCOUNTRY_ATMOSPHERE_INCLUDED
 #define BACKCOUNTRY_ATMOSPHERE_INCLUDED
 
-// Clear Winter Morning alpine atmosphere & physically informed illumination for Backcountry v0.4.
-// Features:
-//  - Deep high-altitude sapphire sky gradient with drifting animated alpine clouds
-//  - Blazing low morning sun disc, dual-lobe Mie aureole, subtle lens starburst & crepuscular shafts
-//  - Physically informed hemisphere ambient + bright snow-bounce indirect fill on undersides
-//  - Altitude-layered cold crisp air + golden sunlit valley mist & aerial perspective
-//  - Runtime global scalar _BackcountryAtmosIntensity (controlled by Settings -> Atmospheric Effects)
+// =============================================================================
+// Backcountry Q5 — Physically Informed Clear Cold Alpine Morning Atmosphere
+// Shared lighting, sky, cloud, indirect snow-bounce, and analytical height-fog
+// module across skybox, terrain, distant Teton DEM, conifers, rocks, tracks,
+// spray, architecture, and first-person equipment.
+// =============================================================================
 
-float _BackcountryAtmosIntensity;
-float _BackcountryShaderTier; // 0 = Performance, 1 = Balanced/Adaptive, 2 = High/Ultra
-float2 _BackcountryShadowFade; // x = fadeStart, y = fadeRange
-static const half3 AlpineSun = half3(1.86, 1.53, 1.20);
+float  _BackcountryAtmosIntensity;
+float  _BackcountryShaderTier;      // 0 = Performance, 1 = Balanced/Adaptive, 2 = High/Ultra
+float2 _BackcountryShadowFade;      // x = fadeStart, y = fadeRange
+
+// Modular weather / lighting-condition uniforms (zero-safe defaults -> Clear Cold Alpine Morning)
+float4 _AlpineSunTint;              // xyz = HDR directional sun radiance, w = cloud coverage (0..1)
+float4 _AlpineSkyZenith;            // xyz = zenith radiance, w = valley mist density scale
+float4 _AlpineSkyMid;               // xyz = mid-sky cerulean radiance, w = rayleigh haze scale
+float4 _AlpineHorizonCool;          // xyz = anti-solar crisp horizon, w = valley mist reference Y
+float4 _AlpineHorizonWarm;          // xyz = solar-side horizon glow, w = valley mist height scale
+float4 _AlpineWindParams;           // xy = world XZ wind dir, z = wind speed, w = unused
+
+// Calibrated 5500K high-altitude clear winter morning sun (preserves full snow highlight relief under AgX!)
+half3 GetAlpineSunColor()
+{
+    return _AlpineSunTint.x > 0.01 ? half3(_AlpineSunTint.xyz) : half3(2.26, 2.10, 1.86);
+}
+
+#define AlpineSun (GetAlpineSunColor())
+
+half3 GetZenithColor()      { return _AlpineSkyZenith.z   > 0.01 ? half3(_AlpineSkyZenith.xyz)   : half3(0.020, 0.085, 0.335); }
+half3 GetMidSkyColor()      { return _AlpineSkyMid.z      > 0.01 ? half3(_AlpineSkyMid.xyz)      : half3(0.068, 0.238, 0.600); }
+half3 GetHorizonCoolColor() { return _AlpineHorizonCool.z > 0.01 ? half3(_AlpineHorizonCool.xyz) : half3(0.365, 0.555, 0.805); }
+half3 GetHorizonWarmColor() { return _AlpineHorizonWarm.x > 0.01 ? half3(_AlpineHorizonWarm.xyz) : half3(0.840, 0.745, 0.615); }
 
 // Fast Interleaved Gradient Noise (IGN) screen-space LOD cross-fade for GPU-instanced trees & rocks.
-// Avoids regular Bayer grid stipple while preserving exact complementary incoming/outgoing coverage.
-// fade >= 0.995 -> solid (no discard)
-// fade in (0, 1) -> incoming LOD fades in; fade in (-1, 0) -> outgoing LOD fades out cleanly.
 void BackcountryLodDither(float2 pixelPos, half fade)
 {
     if (fade >= 0.995 || abs(fade) < 0.001) return;
@@ -77,134 +93,228 @@ float BackcountryFbm(float2 p)
     return sum;
 }
 
+// Cornette-Shanks anisotropic Mie phase function (physically normalized solar corona)
+float CornetteShanksPhase(float cosTheta, float g)
+{
+    float g2 = g * g;
+    float num = 3.0 * (1.0 - g2) * (1.0 + cosTheta * cosTheta);
+    float denom = max(1e-4, 2.0 * (2.0 + g2) * pow(abs(1.0 + g2 - 2.0 * g * cosTheta), 1.5));
+    return num / denom;
+}
+
 half3 EvaluateAlpineHorizon(float3 viewDir, float3 sunDir)
 {
     float sunCos = saturate(dot(viewDir, sunDir));
-    half3 coolHorizon = half3(0.60, 0.76, 0.98);
-    half3 warmHorizon = half3(1.48, 1.06, 0.79);
-    return lerp(coolHorizon, warmHorizon, pow(sunCos, 2.2) * 0.66);
+    half3 coolH = GetHorizonCoolColor();
+    half3 warmH = GetHorizonWarmColor();
+    // Keep anti-solar / north alpine horizon crisp glacial blue; warm glow concentrates toward sun azimuth
+    half warmMix = pow(sunCos, 3.2) * 0.52 + pow(sunCos, 10.0) * 0.28;
+    return lerp(coolH, warmH, saturate(warmMix));
+}
+
+// Crisp windswept alpine cirrus & delicate mountain cumulus cloud density (single-return, zero Metal warning)
+float SampleAlpineCloudField(float2 uv, float2 drift, float detailLevel)
+{
+    float2 windUV = float2(uv.x * 0.72 + uv.y * 0.28, -uv.x * 0.28 + uv.y * 0.72);
+    float result;
+    if (detailLevel < 0.65)
+    {
+        float macro = BackcountryFbm2(windUV * float2(0.62, 1.95) + drift);
+        float wisp = BackcountryNoise(windUV * float2(2.6, 5.4) + drift * 1.4);
+        result = macro * 0.66 + wisp * 0.34;
+    }
+    else
+    {
+        float2 warp = float2(BackcountryFbm2(windUV * 0.44 + 2.7 + drift * 0.45),
+                             BackcountryFbm2(windUV * 0.44 + 8.9 - drift * 0.30));
+        float cirrus = BackcountryFbm(windUV * float2(0.58, 2.25) + warp * 0.75 + drift);
+        float streak = BackcountryFbm2(windUV * float2(2.8, 6.2) - warp * 0.46 + drift * 1.35);
+        result = cirrus * 0.62 + streak * 0.38;
+    }
+    return result;
 }
 
 half3 EvaluateAlpineSky(float3 dir, float3 sunDir)
 {
     float3 v = normalize(dir);
     float h = saturate(v.y);
-    float sunCos = saturate(dot(v, sunDir));
-    float atmos = _BackcountryAtmosIntensity;
+    float rawCos = dot(v, sunDir);
+    float sunCos = saturate(rawCos);
+    float atmos = _BackcountryAtmosIntensity > 0.001 ? _BackcountryAtmosIntensity : 0.92;
 
-    // Crisp cold clear-winter-morning Rayleigh gradient (deep cobalt zenith -> crystalline azure -> luminous horizon)
-    half3 zenith = half3(0.055, 0.156, 0.33);
-    half3 midSky = half3(0.095, 0.276, 0.595);
+    // Crisp, deep high-altitude clear-morning Rayleigh sky:
+    // Rich azure-cerulean immediately above mountain peaks -> deep cobalt zenith, clean narrow luminous horizon belt!
+    half3 zenith  = GetZenithColor();
+    half3 midSky  = GetMidSkyColor();
     half3 horizon = EvaluateAlpineHorizon(v, sunDir);
 
-    half3 sky = lerp(horizon, midSky, pow(h, 0.34));
-    sky = lerp(sky, zenith, smoothstep(0.13, 0.72, h));
+    half horizonBand = pow(1.0 - h, 4.2);
+    half midToZenith = smoothstep(0.06, 0.62, h);
+    half3 sky = lerp(midSky, zenith, midToZenith);
+    sky = lerp(sky, horizon, horizonBand);
+
+    // Subtle crisp Rayleigh brightness around the solar quadrant without washing out the blue dome
+    sky += half3(0.10, 0.11, 0.10) * pow(sunCos, 4.0) * pow(1.0 - h, 1.8);
 
     if (v.y < 0.0)
-        sky = lerp(horizon, half3(0.30, 0.42, 0.60), saturate(-v.y * 4.5));
+        sky = lerp(horizon, half3(0.28, 0.40, 0.56), saturate(-v.y * 4.5));
 
-    // Gently drifting high-altitude alpine cirrus & sunlit lenticular cloud banks (scales cleanly with atmos quality!)
-    if (v.y > 0.010 && atmos > 0.05)
+    // Crisp sunlit white alpine cirrus wisps floating cleanly against deep blue sky (1-step directional cloud self-shadow!)
+    float cloudCov = _AlpineSunTint.w > 0.001 ? _AlpineSunTint.w : 0.38;
+    if (v.y > 0.016 && atmos > 0.05 && cloudCov > 0.02)
     {
-        float2 drift = float2(_Time.y * 0.0024, _Time.y * 0.0010);
-        float2 uv = v.xz / (h + 0.15) + drift;
-        float cloudMacro, cloudDetail;
-        if (atmos < 0.65)
-        {
-            cloudMacro = BackcountryFbm2(uv * float2(0.86, 2.38));
-            cloudDetail = BackcountryNoise(uv * float2(3.6, 6.8) + drift * 1.4);
-        }
-        else
-        {
-            float2 warp = float2(BackcountryFbm2(uv * 0.52 + 3.1 + drift * 0.5),
-                                 BackcountryFbm2(uv * 0.52 + 9.4 - drift * 0.3));
-            cloudMacro = BackcountryFbm(uv * float2(0.86, 2.38) + warp * 0.88);
-            cloudDetail = BackcountryFbm2(uv * float2(3.8, 7.2) - warp * 0.52 + drift * 1.4);
-        }
-        float density = smoothstep(0.49, 0.76, cloudMacro * 0.62 + cloudDetail * 0.38);
-        density *= smoothstep(0.012, 0.13, h) * (1.0 - smoothstep(0.74, 0.98, h) * 0.45);
+        float2 windDir = length(_AlpineWindParams.xy) > 0.01 ? normalize(_AlpineWindParams.xy) : float2(0.84, 0.54);
+        float2 drift = windDir * (_Time.y * 0.0019);
+        float2 uv = v.xz / (h + 0.155);
 
-        // Silver-lined cloud rims catching the blazing low morning sun
-        half silverLining = pow(sunCos, 5.0) * smoothstep(0.46, 0.68, cloudMacro) * (1.0 - density * 0.45);
-        half3 cloudShade = lerp(half3(0.36, 0.40, 0.53), half3(0.88, 0.91, 0.96), smoothstep(0.44, 0.82, cloudMacro));
-        half3 cloudSun = half3(1.58, 1.21, 0.96);
-        half3 cloudCol = lerp(cloudShade, cloudSun, 0.36 + 0.64 * pow(sunCos, 2.0)) + half3(0.95, 0.80, 0.58) * silverLining;
-        sky = lerp(sky, cloudCol, density * 0.9 * saturate(0.45 + 0.55 * atmos));
+        float cVal = SampleAlpineCloudField(uv, drift, atmos);
+        float threshLow = lerp(0.66, 0.45, saturate(cloudCov));
+        float threshHigh = threshLow + 0.22;
+        float density = smoothstep(threshLow, threshHigh, cVal);
+        float elevMask = smoothstep(0.018, 0.11, h) * (1.0 - smoothstep(0.76, 0.99, h) * 0.42);
+        density *= elevMask;
+
+        if (density > 0.005)
+        {
+            float2 sunStep = sunDir.xz / max(0.24, sunDir.y + 0.16) * 0.12;
+            float cSunSample = SampleAlpineCloudField(uv + sunStep, drift, 0.35);
+            float sunOcc = smoothstep(threshLow - 0.03, threshHigh + 0.06, cSunSample);
+            half lit = saturate(1.0 - sunOcc * 0.68);
+
+            half silverRim = pow(sunCos, 6.0) * (1.0 - density * 0.50) * saturate(0.45 + 0.55 * lit);
+            // Clean crisp glacial-blue shaded cloud bases & bright pure sunlit white-gold cloud tops!
+            half3 cloudShadowCol = half3(0.32, 0.44, 0.64);
+            half3 cloudLitCol    = half3(1.18, 1.16, 1.12) + half3(0.24, 0.18, 0.10) * pow(sunCos, 2.2);
+            half3 cloudCol       = lerp(cloudShadowCol, cloudLitCol, 0.34 + 0.66 * lit)
+                                 + half3(0.68, 0.62, 0.50) * silverRim;
+
+            cloudCol = lerp(horizon, cloudCol, smoothstep(0.018, 0.14, h));
+            sky = lerp(sky, cloudCol, density * 0.86 * saturate(0.45 + 0.55 * atmos));
+        }
     }
 
-    // Blazing clear winter morning sun + luminous atmospheric Mie halo + delicate crepuscular rays
-    float mieBroad = pow(sunCos, 4.2) * 0.16 * atmos;
-    float mieMid = pow(sunCos, 28.0) * 0.56 * atmos;
-    float mieCore = pow(sunCos, 350.0) * 1.85;
-    float sunDisc = smoothstep(0.99982, 0.99994, dot(v, sunDir));
+    // Physically based Cornette-Shanks solar corona + crisp alpine sun disc
+    float mieWide  = CornetteShanksPhase(rawCos, 0.64) * 0.032 * atmos;
+    float mieTight = CornetteShanksPhase(rawCos, 0.91) * 0.020 * atmos;
+    float mieCore  = pow(sunCos, 420.0) * 1.95;
+    float sunDisc  = smoothstep(0.99985, 0.99995, rawCos);
 
     float3 sunRight = normalize(cross(float3(0, 1, 0), sunDir));
     float3 sunUp = cross(sunDir, sunRight);
     float2 sunPlane = float2(dot(v, sunRight), dot(v, sunUp));
     float rayAng = atan2(sunPlane.y, sunPlane.x);
-    float rays = (pow(abs(cos(rayAng * 6.0)), 14.0) * 0.14 + pow(abs(cos(rayAng * 12.0 + 0.4)), 24.0) * 0.06)
-               * pow(sunCos, 48.0) * atmos;
+    float rays = pow(abs(cos(rayAng * 6.0)), 18.0) * 0.07 * pow(sunCos, 64.0) * atmos;
 
-    sky += half3(1.02, 0.88, 0.66) * (mieBroad + mieMid + rays);
-    sky += half3(1.45, 1.30, 1.08) * mieCore;
-    sky += half3(9.0, 8.0, 6.2) * sunDisc;
+    sky += half3(1.04, 0.94, 0.78) * (mieWide + mieTight + rays);
+    sky += half3(1.36, 1.24, 1.06) * mieCore;
+    sky += half3(9.5, 8.8, 7.5) * sunDisc;
 
     return sky;
 }
 
+// Physically informed 3-zone alpine indirect illumination + sunlit snowpack bounce:
+// Calibrated so snow shadows retain crisp readable alpine blue without washing out sunlit contrast!
 half3 EvaluateAlpineAmbient(half3 normal)
 {
-    // Physically informed winter indirect illumination:
-    //  - Upward faces receive cold crisp cobalt sky light (for authentic blue alpine snow shadows)
-    //  - Downward faces (tree undersides, cliff overhangs, skier gear) receive bright reflected snow bounce!
     half up = saturate(normal.y);
     half down = saturate(-normal.y);
     half side = 1.0 - abs(normal.y);
 
-    half3 skyFill = half3(0.22, 0.33, 0.56);       // Cold blue winter sky dome
-    half3 horizonFill = half3(0.315, 0.375, 0.49);   // Luminous alpine horizon bounce
-    half3 snowBounce = half3(0.34, 0.42, 0.54);    // Strong upward light bounced off sunlit snowpack!
-    return skyFill * up + horizonFill * (side * 0.68) + snowBounce * (down * 0.88) + half3(0.055, 0.065, 0.085);
+    half3 skyFill     = half3(0.185, 0.335, 0.615); // Crisp clear cold alpine blue sky dome
+    half3 horizonFill = half3(0.265, 0.365, 0.505); // Luminous alpine air fill on vertical faces
+    half3 snowBounce  = half3(0.355, 0.425, 0.535); // Bright upward bounce reflected off sunlit snowpack!
+    return skyFill * up + horizonFill * (side * 0.76) + snowBounce * (down * 0.90) + half3(0.025, 0.032, 0.048);
 }
 
+// Extended indirect illumination with directional snow-bounce fill for 3D rocks, conifers & skier gear
+half3 EvaluateAlpineAmbientRich(half3 normal, half3 sunDir, half skyVisibility)
+{
+    half3 baseAmb = EvaluateAlpineAmbient(normal) * lerp(0.48, 1.0, skyVisibility);
+    // Sunlit surrounding snowfields bounce subtle warm-neutral diffuse light onto shadow-facing sides
+    half antiSunSide = saturate(dot(normal, -sunDir) * 0.5 + 0.5) * (1.0 - abs(normal.y) * 0.52);
+    half3 terrainBounce = half3(0.085, 0.098, 0.118) * antiSunSide * lerp(0.42, 1.0, skyVisibility);
+    return baseAmb + terrainBounce;
+}
+
+// Analytical Exponential Height-Fog Optical Depth Integral along ray from camY to worldY:
+// Crystal-clear cold mountain air on summits & ridges, crisp cerulean Rayleigh depth separation
+// across 1–20 km mountain layers, and delicate luminous cold mist nestled deep in glacial valleys!
 half3 ApplyAlpineAtmosphere(half3 color, float3 worldPos, float3 sunDir)
 {
     float3 toPoint = worldPos - _WorldSpaceCameraPos;
-    float dist = length(toPoint);
-    float3 viewDir = toPoint / max(dist, 1e-4);
-    float atmos = _BackcountryAtmosIntensity;
+    float distSq = dot(toPoint, toPoint);
+    // Exact mathematical early-out: nearClear = smoothstep(45, 210, dist) is identically 0 inside 45 m!
+    if (distSq <= 2025.0) return color;
 
-    // Altitude-layered winter morning mist: dense luminous golden-blue mist settles in the glacial valley
-    // while upper ridges & foreground snow stay razor-crisp!
-    float valleyMist = exp(-max(0.0, (worldPos.y + 420.0)) * 0.0026);
-    float density = (0.000047 + 0.000092 * valleyMist) * (0.45 + 0.55 * atmos);
-    half fog = saturate(1.0 - exp(-dist * density));
-    fog *= smoothstep(16.0, 105.0, dist);
+    float dist = sqrt(distSq);
+    float3 viewDir = toPoint / dist;
+    float atmos = _BackcountryAtmosIntensity > 0.001 ? _BackcountryAtmosIntensity : 0.92;
+    float mistScale = _AlpineSkyZenith.w > 0.001 ? _AlpineSkyZenith.w : 1.0;
+    float rayScale  = _AlpineSkyMid.w    > 0.001 ? _AlpineSkyMid.w    : 1.0;
 
-    float sunCos = saturate(dot(viewDir, sunDir));
-    half3 fogCool = half3(0.32, 0.46, 0.68);
-    half3 fogWarm = half3(1.08, 0.87, 0.69);
-    half3 fogCol = lerp(fogCool, fogWarm, pow(sunCos, 5.2) * 0.55);
-    fogCol = lerp(fogCol, EvaluateAlpineHorizon(float3(viewDir.x, max(0.0, viewDir.y), viewDir.z), sunDir),
-                  saturate(dist / 6200.0) * 0.34);
+    float y0 = _WorldSpaceCameraPos.y;
+    float y1 = worldPos.y;
+    float dy = y1 - y0;
 
-    half3 result = lerp(color, fogCol, fog);
+    // 1. High-altitude clear-air Rayleigh aerial perspective (crisp layered peaks from 1 .. 22 km, never milky soup!)
+    const float H_ray = 3100.0;
+    float relY0Ray = clamp((y0 - 150.0) / H_ray, -3.5, 4.0);
+    float dyRay = dy / H_ray;
+    float intRay = abs(dyRay) > 1e-3 ? (1.0 - exp(-dyRay)) / dyRay : (1.0 - 0.5 * dyRay);
+    float odRay = dist * 0.000024 * rayScale * exp(-relY0Ray) * max(0.0, intRay);
 
-    // Subtle volumetric sun-shaft / crepuscular aerial scatter streaming across distant ridges & forested slopes
-    if (atmos > 0.35 && _BackcountryShaderTier >= 0.5 && dist > 35.0)
+    // 2. Shallow glacial valley mist nestled below timberline (yRef ~ -660 m -> ~2460 m ASL, H = 260 m)
+    float yRefMist = _AlpineHorizonCool.w != 0.0 ? _AlpineHorizonCool.w : -660.0;
+    float H_mist   = _AlpineHorizonWarm.w > 1.0  ? _AlpineHorizonWarm.w : 260.0;
+    float relY0Mist = clamp((y0 - yRefMist) / H_mist, -2.0, 6.5);
+    float dyMist = clamp(dy / H_mist, -6.5, 6.5);
+    float intMist = abs(dyMist) > 1e-3 ? (1.0 - exp(-dyMist)) / dyMist : (1.0 - 0.5 * dyMist);
+    float odMist = dist * 0.000068 * mistScale * (0.45 + 0.55 * atmos) * exp(-relY0Mist) * max(0.0, intMist);
+
+    // Keep foreground & near-mid terrain (0..180 m) crystal clear like crisp sub-zero winter air
+    float nearClear = smoothstep(45.0, 210.0, dist);
+    float totalOD = (odRay + odMist) * nearClear;
+
+    float rawCos = dot(viewDir, sunDir);
+    float sunCos = saturate(rawCos);
+
+    // Clean alpine cerulean Rayleigh scatter + soft silver-blue / sunlit-ivory valley mist
+    half3 rayleighCol = lerp(half3(0.24, 0.44, 0.78), half3(0.56, 0.69, 0.86), smoothstep(0.0, 0.60, sunCos));
+    half3 mistCool    = half3(0.46, 0.62, 0.84);
+    half3 mistWarm    = half3(0.92, 0.82, 0.68);
+    half mieForward   = rawCos > 0.0 ? saturate(CornetteShanksPhase(rawCos, 0.66) * 0.14) : 0.0;
+    half3 mistCol     = lerp(mistCool, mistWarm, saturate(pow(sunCos, 3.4) * 0.46 + mieForward));
+
+    half mistShare = saturate(odMist / max(1e-5, odRay + odMist));
+    half3 inScatter = lerp(rayleighCol, mistCol, mistShare);
+
+    // Distant skyline smoothly blends into horizon sky luminance (skipped for near/mid forest geometry < 900 m)
+    if (dist > 900.0)
     {
-        float shaftNoise = BackcountryNoise(float2(atan2(viewDir.x, viewDir.z) * 14.0, viewDir.y * 8.0 + _Time.y * 0.03));
-        float shaftMask = pow(sunCos, 6.0) * (0.65 + 0.35 * shaftNoise) * smoothstep(35.0, 520.0, dist) * (0.35 + 0.65 * valleyMist);
-        result += half3(0.42, 0.34, 0.22) * shaftMask * 0.19 * atmos;
+        half3 skyHorizon = EvaluateAlpineHorizon(float3(viewDir.x, max(0.0, viewDir.y), viewDir.z), sunDir);
+        inScatter = lerp(inScatter, skyHorizon, saturate(dist / 16000.0) * 0.55);
+    }
+
+    // Subtle wavelength-dependent extinction: distant ridges shift naturally cool blue while sunlit crests stay crisp!
+    half3 transmittance = exp(-half3(1.10, 1.00, 0.88) * totalOD);
+    half3 result = color * transmittance + inScatter * (1.0 - transmittance);
+
+    // Subtle crepuscular sunlight glow streaming across misty glacial valleys (gated to sunward sector > 0.48)
+    if (sunCos > 0.48 && atmos > 0.35 && _BackcountryShaderTier >= 0.5 && dist > 80.0)
+    {
+        float shaftNoise = BackcountryNoise(float2(atan2(viewDir.x, viewDir.z) * 12.0, viewDir.y * 7.0 + _Time.y * 0.02));
+        float valleyPresence = saturate(odMist * 2.5);
+        float shaftMask = pow(sunCos, 6.0) * (0.68 + 0.32 * shaftNoise)
+                        * smoothstep(80.0, 720.0, dist) * (0.22 + 0.78 * valleyPresence);
+        result += half3(0.42, 0.36, 0.27) * shaftMask * 0.12 * atmos;
     }
 
     return result;
 }
 
-// The atlas stores up in blue. Mip averages have no distinct crystal orientation.
 half SnowGlint(half3 facet, half3 H, half exponent)
 {
-    half variance = smoothstep(0.06, 0.34, dot(facet.xy, facet.xy));
+    half variance = smoothstep(0.05, 0.32, dot(facet.xy, facet.xy));
     return variance * pow(saturate(dot(normalize(facet.xzy), H)), exponent);
 }
 
@@ -216,7 +326,7 @@ half GGXSpecular(half3 N, half3 V, half3 L, half roughness, half f0)
     half NdotL = saturate(dot(N, L));
     half VdotH = saturate(dot(V, H));
 
-    half a = max(0.04, roughness * roughness);
+    half a = max(0.035, roughness * roughness);
     half a2 = a * a;
     half denom = NdotH * NdotH * (a2 - 1.0) + 1.0;
     half D = a2 / (3.14159265 * denom * denom + 1e-5);

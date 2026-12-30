@@ -72,12 +72,18 @@ namespace Backcountry
                     if (groom > 0.15f || Next() >= density) continue;
                     Vector3 root = new(x, world.SampleBaseHeight(x, z) - 2f, z);
                     float height = 10f + 10f * Next();
-                    float radius = height * (0.15f + 0.09f * Next());
-                    float sun = 1f - (flags & 31) / 52f;
-                    var shade = new Color(0.025f * sun, 0.055f * sun, 0.062f * sun, 0f);
-                    var snow = Color.Lerp(new Color(0.10f, 0.17f, 0.19f), new Color(0.63f, 0.72f, 0.79f), Next()) * sun;
-                    snow.a = height / 20f;
-                    int top = grove.Point(root + Vector3.up * height, snow);
+                    float radius = height * (0.17f + 0.09f * Next());
+                    float sun = 1f - (flags & 31) / 42f;
+                    // Physically calibrated evergreen & snow-dusted crown albedos matched to lit ConiferFoliage LOD2
+                    // (lit dynamically in Alpine.shader DISTANT_PINES — zero unlit glowing cyan wedges!)
+                    float snowLoad = Next();
+                    var shade = new Color(0.036f * sun, 0.070f * sun, 0.052f * sun, 0f);
+                    var crown = Color.Lerp(
+                        new Color(0.068f, 0.125f, 0.092f),
+                        new Color(0.42f, 0.48f, 0.52f),
+                        snowLoad * snowLoad * 0.72f) * sun;
+                    crown.a = height / 20f;
+                    int top = grove.Point(root + Vector3.up * height, crown);
                     var axis = new Vector3(radius, 0, radius * 0.45f);
                     grove.Triangle(top, grove.Point(root - axis, shade), grove.Point(root + axis, shade));
                     axis = new Vector3(-axis.z, 0, axis.x);

@@ -76,12 +76,12 @@ MonoBehaviour:
     AfterOpaque: 1
     Source: 0
     NormalSamples: 1
-    Intensity: 0.58
-    DirectLightingStrength: 0.25
-    Radius: 0.44
+    Intensity: 0.46
+    DirectLightingStrength: 0.16
+    Radius: 0.36
     Samples: 1
     BlurQuality: 1
-    Falloff: 95
+    Falloff: 85
     SampleCount: -1
     Mode: 0
     GTAOMinimumRadiusInPixels: 40

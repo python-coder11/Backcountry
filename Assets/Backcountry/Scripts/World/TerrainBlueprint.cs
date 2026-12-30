@@ -218,7 +218,7 @@ namespace Backcountry
         public static TerrainZoneData EvaluateWorldZone(WorldData world, float x, float z, float slopeNormalY)
         {
             world.SampleMasks(x, z, out float groomedW, out float forestD, out float rockW, out byte flags);
-            world.SampleTrailData(x, z, out float tCross, out float tAlong, out byte trailId, out byte regionId);
+            world.SampleTrailData(x, z, out float tCross, out float tAlong, out byte trailId, out byte regionId, out float trailCoherence);
 
             // Preserve exact crisp classic Juniper Boulevard & Timberline Cut masks in the central upper corridor
             float classicMain = MainTrailMask(x, z);
@@ -234,11 +234,18 @@ namespace Backcountry
                 {
                     tCross = x - MainTrailX(z);
                     tAlong = z;
+                    // Smoothly blend corduroy into packed junction snow right where classicMain hands off at Juniper Junction
+                    trailCoherence = Smooth(0.25f, 0.58f, classicMain);
                 }
                 else if (classicForest > 0.25f)
                 {
                     tCross = x - ForestTrailX(z);
                     tAlong = z;
+                    trailCoherence = Smooth(0.25f, 0.58f, classicForest);
+                }
+                else
+                {
+                    trailCoherence *= 1f - Smooth(0.05f, 0.25f, Mathf.Max(classicMain, classicForest));
                 }
             }
 
@@ -285,7 +292,7 @@ namespace Backcountry
                 iceWeight = iceW,
                 rockWeight = rockW,
                 terrainShadow = (flags & 31) / 31f,
-                snowVariation = Perlin2D(x * 0.052f + 31f, z * 0.088f + 17f),
+                snowVariation = Mathf.Lerp(0.42f, 1.0f, Perlin2D(x * 0.052f + 31f, z * 0.088f + 17f)) * trailCoherence,
                 forestDensity = forestD,
                 trailCross = tCross,
                 trailAlong = tAlong,
