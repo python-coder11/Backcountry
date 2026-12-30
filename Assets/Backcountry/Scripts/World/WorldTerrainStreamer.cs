@@ -464,8 +464,7 @@ namespace Backcountry
                 return;
             }
 
-            n.split = false;
-            if (n.children != null) DisableSubtree(n);
+            DisableSubtree(n);
             EnableLeaf(n, horizDist, shadowDist, ref active);
         }
 
@@ -519,8 +518,7 @@ namespace Backcountry
                 }
             }
 
-            n.split = false;
-            if (n.children != null) DisableSubtree(n);
+            DisableSubtree(n);
             EnableLeaf(n, dNow, shadowDist, ref active);
         }
 
@@ -537,11 +535,12 @@ namespace Backcountry
 
         static void DisableSubtree(Node n)
         {
-            if (n.children == null) return;
+            // Async commits start hidden, so only a previously split node has visible children.
+            if (!n.split) return;
+            n.split = false;
             for (int c = 0; c < 4; c++)
             {
                 var ch = n.children[c];
-                ch.split = false;
                 if (ch.tile != null && ch.tile.renderer.enabled) ch.tile.renderer.enabled = false;
                 DisableSubtree(ch);
             }

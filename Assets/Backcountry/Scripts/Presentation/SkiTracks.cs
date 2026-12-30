@@ -92,22 +92,28 @@ namespace Backcountry
         void Wake(int ski, in SkiContact c, ISnow field, float along, float speed)
         {
             float amount = speed * (.55f + .65f * c.Pressure);
-            for (int side = 0; side < 2; side++)
+            for (int row = 0; row < Rows; row++)
             {
-                Vector3 outDir = c.Right * (side == 0 ? -1f : 1f);
-                for (int row = 0; row < Rows; row++)
+                float t = row / (Rows - 1f);
+                Vector3 center = c.Point + c.Forward * (along * t * .98f);
+                float noise = Mathf.PerlinNoise(center.x * 3f, center.z * 3f);
+                float crest = Mathf.Sin(t * Mathf.PI) * (.5f + t + noise * .55f);
+                float width = (.085f + .12f * c.Powder) * (1.2f - .7f * t) * (.76f + .5f * noise);
+                float rise = (.033f + .085f * c.Powder) * crest * amount * (.6f + .8f * noise);
+                int first = Capacity * 4 + (ski * 2 * Rows + row) * 3;
+                Color32 clear = new Color32(128, 255, 255, 0);
+                Color32 peak = new Color32(128, 255, 255, (byte)(250 * Mathf.Clamp01(crest * amount * 1.6f)));
+                SetPoint(first, center, field, c.Up, new Color32(128, 0, 255, (byte)(peak.a * .82f)));
+                for (int side = 0; side < 2; side++)
                 {
-                    float t = row / (Rows - 1f);
-                    Vector3 center = c.Point + c.Forward * (along * t * .98f);
-                    float noise = Mathf.PerlinNoise(center.x * 3f, center.z * 3f);
-                    float crest = Mathf.Sin(t * Mathf.PI) * (.5f + t + noise * .55f);
-                    float width = (.085f + .12f * c.Powder) * (1.2f - .7f * t) * (.76f + .5f * noise);
-                    float rise = (.033f + .085f * c.Powder) * crest * amount * (.6f + .8f * noise);
-                    int a = Capacity * 4 + ((ski * 2 + side) * Rows + row) * 3;
-                    Color32 clear = new Color32(128, 255, 255, 0);
-                    Color32 peak = new Color32(128, 255, 255, (byte)(250 * Mathf.Clamp01(crest * amount * 1.6f)));
-                    Color32 cut = new Color32(128, 0, 255, (byte)(peak.a * .82f));
-                    SetPoint(a, center, field, c.Up, cut);
+                    Vector3 outDir = c.Right * (side == 0 ? -1f : 1f);
+                    int a = first + side * Rows * 3;
+                    if (side == 1)
+                    {
+                        vertices[a] = vertices[first];
+                        normals[a] = c.Up;
+                        colors[a] = colors[first];
+                    }
                     SetPoint(a + 1, center + outDir * (.050f + width * .32f), field, c.Up, peak, rise);
                     SetPoint(a + 2, center + outDir * (.065f + width), field, c.Up + outDir * .65f, clear);
                 }
