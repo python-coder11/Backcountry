@@ -129,7 +129,7 @@ namespace Backcountry
                     ClearCurrent();
                     trackingAir = true;
                     takeoffSwitch = motor.Switch;
-                    fromPipe = motor.Slope > 34f;
+                    fromPipe = motor.PipeAir;
                 }
 
                 airDuration += dt;
@@ -152,7 +152,7 @@ namespace Backcountry
             else if (trackingAir)
             {
                 // Just touched down!
-                bool meaningful = peakAbsSpin >= 135f || peakAbsFlip >= 240f || grabHoldSec >= 0.16f || airDuration >= 0.95f;
+                bool meaningful = peakAbsSpin >= 135f || peakAbsFlip >= 240f || grabHoldSec >= 0.16f || (fromPipe && airDuration >= .95f);
                 if (meaningful)
                     BankTrick(stomped: !motor.Crash, motorSwitch: motor.Switch, landedOnRail: false);
                 else
@@ -216,16 +216,17 @@ namespace Backcountry
 
         void UpdateLiveAirDisplay()
         {
-            int spinDeg = Mathf.RoundToInt(peakAbsSpin / 180f) * 180;
-            int flipCount = Mathf.RoundToInt(peakAbsFlip / 360f);
-            bool hasFlip = peakAbsFlip >= 230f && flipCount == 0 ? true : flipCount > 0;
-            if (hasFlip && flipCount == 0) flipCount = 1;
+            int spinDeg = Mathf.FloorToInt((Mathf.Abs(signedSpin) + 35f) / 180f) * 180;
+            int flipCount = Mathf.FloorToInt((Mathf.Abs(signedFlip) + 50f) / 360f);
+            bool hasFlip = flipCount > 0;
             bool shifty = spinDeg == 0 && peakAbsSpin >= 48f && airDuration > 0.35f;
             bool hasGrab = grabHoldSec >= 0.10f && bestGrab != GrabStyle.None;
 
-            if (spinDeg == 0 && !hasFlip && !hasGrab && !shifty && airDuration < 0.75f)
+            if (spinDeg == 0 && !hasFlip && !hasGrab && !shifty && !(fromPipe && airDuration >= .75f))
             {
                 IsActive = false;
+                LiveTitle = "";
+                LivePoints = lastLiveHash = 0;
                 return;
             }
 
@@ -235,7 +236,7 @@ namespace Backcountry
             if (spinDeg >= 360 && hasFlip) pts += 450; // Off-axis Cork/Rodeo bonus!
             LivePoints = pts;
 
-            int hash = 30000 + spinDeg * 31 + flipCount * 7 + (int)bestGrab * 3 + (shifty ? 1 : 0) + (takeoffSwitch ? 512 : 0) + (signedFlip < 0 ? 1024 : 0);
+            int hash = 30000 + spinDeg * 31 + flipCount * 7 + (hasGrab ? (int)bestGrab * 3 : 0) + (shifty ? 1 : 0) + (takeoffSwitch ? 512 : 0) + (signedFlip < 0 ? 1024 : 0);
             if (hash == lastLiveHash) return;
             lastLiveHash = hash;
 
@@ -269,9 +270,10 @@ namespace Backcountry
             }
             else
             {
-                core = fromPipe ? "SUPERPIPE AIR" : "BIG AIR";
+                core = fromPipe ? "SUPERPIPE AIR" : "";
             }
 
+            if (hasGrab && core.Length == 0) return prefix + GrabLabel(bestGrab);
             if (hasGrab)
                 return $"{prefix}{core}  •  {GrabLabel(bestGrab)}";
             return $"{prefix}{core}";

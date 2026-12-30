@@ -75,6 +75,28 @@ namespace Backcountry.Tests
         }
 
         [UnityTest]
+        public IEnumerator FreeSkiChargeAndTrickInputsStaySeparate()
+        {
+            run.EnterFreeSki(0);
+            InputSystem.QueueStateEvent(pad, new GamepadState { rightTrigger = 1 }.WithButton(GamepadButton.LeftShoulder));
+            yield return new WaitForSeconds(.45f);
+            Assert.Zero(run.Motor.Preload);
+            Assert.Zero(run.Motor.Butter);
+            InputSystem.QueueStateEvent(pad, new GamepadState { rightTrigger = 1 }.WithButton(GamepadButton.South));
+            yield return new WaitForSeconds(.45f);
+            Assert.IsTrue(run.Motor.Grounded);
+            Assert.Greater(run.Motor.Preload, .85f);
+            InputSystem.QueueStateEvent(pad, new GamepadState { leftTrigger = 1 });
+            yield return new WaitForSeconds(.25f);
+            Assert.IsFalse(run.Motor.Grounded);
+            Assert.Zero(run.Motor.Flip);
+            InputSystem.QueueStateEvent(pad, new GamepadState { leftStick = Vector2.right }.WithButton(GamepadButton.RightShoulder));
+            yield return new WaitForSeconds(.25f);
+            Assert.AreEqual(GrabStyle.Indy, run.Motor.ActiveGrab);
+            Assert.Zero(run.Motor.Spin);
+        }
+
+        [UnityTest]
         public IEnumerator AnalogRideJumpPauseAndRetry()
         {
             InputSystem.QueueStateEvent(pad,new GamepadState { rightTrigger = .62f, leftStick = new Vector2(-.55f,0) });

@@ -233,6 +233,13 @@ namespace Backcountry
             return true;
         }
 
+        public static bool OnPipeWall(Vector3 p)
+        {
+            if (p.z < 2520f || p.z > 3210f) return false;
+            float offset = Mathf.Abs(p.x - WorldData.CascadeParkCenterX(p.z) - 44f);
+            return offset >= 3.8f && offset <= 14f;
+        }
+
         public bool TryAcquireRail(Vector3 prevPos, Vector3 nextPos, Vector3 velocity, int ignoreRailIndex, out RailSnap snap)
         {
             snap = default;
@@ -245,10 +252,9 @@ namespace Backcountry
                 var rail = rails[r];
                 if (!rail.Bounds.Contains(nextPos) && !rail.Bounds.Contains(prevPos)) continue;
 
-                // Generous forgiving magnetic lock-on radius so landing onto rails & boxes feels buttery & joyful!
                 bool isBox = rail.Kind == ParkFeatureKind.FlatBox || rail.Kind == ParkFeatureKind.DownBox
                           || rail.Kind == ParkFeatureKind.AFrameBox || rail.Kind == ParkFeatureKind.CurvedBox;
-                float latRadius = isBox ? rail.HalfWidth + 0.55f : 0.95f;
+                float latRadius = isBox ? rail.HalfWidth + .24f : .48f;
 
                 var pts = rail.Points;
                 for (int s = 0; s < pts.Length - 1; s++)
@@ -258,6 +264,9 @@ namespace Backcountry
                     float abSq = ab.sqrMagnitude;
                     if (abSq < 1e-5f) continue;
 
+                    // Crossing sideways or skiing underneath must not redirect the skier.
+                    float along = Vector3.Dot(velocity, ab.normalized);
+                    if (along < Mathf.Max(2f, velocity.magnitude * .65f)) continue;
                     // Project nextPos onto segment in XZ for clean horizontal capture
                     float abXZ = ab.x * ab.x + ab.z * ab.z;
                     float t = abXZ > 1e-5f
@@ -271,10 +280,9 @@ namespace Backcountry
                     // Vertical catch window: ski soles passing near or crossing downward through rail/box deck
                     float prevDy = prevPos.y - p.y;
                     float nextDy = nextPos.y - p.y;
-                    bool crossedTop = prevDy >= -0.35f && nextDy <= 0.68f;
-                    bool nearRideOn = Mathf.Abs(nextDy) <= (isBox ? 0.65f : 0.62f);
-                    // Only snap when descending or riding level (never yank skier back down mid-upward-pop!)
-                    if (!(crossedTop || nearRideOn) || velocity.y > 3.6f) continue;
+                    bool crossedTop = prevDy >= -.08f && nextDy <= .12f;
+                    bool rideOn = s == 0 && t * Mathf.Sqrt(abSq) < 2f && nextDy >= -.65f && nextDy <= .12f;
+                    if (!(crossedTop || rideOn) || velocity.y > ab.y * along / Mathf.Sqrt(abSq) + .9f) continue;
 
                     float score = latSq + Mathf.Abs(nextDy) * 0.5f;
                     if (score < bestDistSq)

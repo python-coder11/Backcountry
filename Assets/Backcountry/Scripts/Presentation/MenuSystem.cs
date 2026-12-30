@@ -684,10 +684,10 @@ namespace Backcountry
                 CycleRow("Invert Vertical Look", s.invertLookY ? "Inverted" : "Normal", _ => { s.invertLookY = !s.invertLookY; });
 
                 CycleRow("Controller Vibration", s.controllerVibration ? "On" : "Off", _ => s.controllerVibration = !s.controllerVibration);
-                CycleRow("Auto-Stomp Landing Assist", s.assistLandings ? "On (Recommended)" : "Off (Manual)", _ => s.assistLandings = !s.assistLandings);
-                CycleRow("Boost / Grab Buttons", s.swapTrickButtons ? "Q / Shift   RB / LB" : "Shift / Q   LB / RB", _ => s.swapTrickButtons = !s.swapTrickButtons);
+                CycleRow("Landing Assist", s.assistLandings ? "On (Recommended)" : "Off (Manual)", _ => s.assistLandings = !s.assistLandings);
+                CycleRow("Trick / Grab Buttons", s.swapTrickButtons ? "Q / Shift   RB / LB" : "Shift / Q   LB / RB", _ => s.swapTrickButtons = !s.swapTrickButtons);
                 string grabKey = s.swapTrickButtons ? "Shift / Click / LB" : "Click / Q / RB";
-                string boostKey = s.swapTrickButtons ? "Q / RB" : "Shift / LB";
+                string trickKey = s.swapTrickButtons ? "Q / RB" : "Shift / LB";
                 float refY = ry + row * rowPitch + 12f;
                 float cardW = (rw - 24f) / 3f;
                 float cardH = 224f;
@@ -705,10 +705,11 @@ namespace Backcountry
                     }
                 }
                 DrawGuideCard(0, "1. SKI, AIR & RAILS", new[] {
-                    ("W A S D  /  Left Stick + Triggers", "Ski, Carve, Brake • Air: Spin & Flip • Rails: Boardslide & Press"),
-                    ("Space  /  Controller A", "Hold to charge big air, release to pop • Instant pop off rails"),
-                    (grabKey, "Hold to Grab (+ W/A/S/D for 5 grabs, + Shift for Spread Eagle)"),
-                    (boostKey, "Faster Air Spin • Hold + W/S on snow to Butter")
+                    ("W A S D  /  Left Stick + Triggers", "Carve, tuck and brake. Steer lightly in air."),
+                    ("Space  /  Controller A", "Tap to jump. Hold and release for more height."),
+                    (grabKey, "Direction selects grab. Add Trick to spread."),
+                    (trickKey, "Air + left/right to spin, up/down to flip."),
+                    ("Trick + Grab on snow", "Press forward or back for a butter.")
                 });
                 DrawGuideCard(1, "2. CAMERA & GEAR", new[] {
                     ("C  /  Right Stick Click", "Switch First-Person & Third-Person Camera"),
@@ -840,11 +841,11 @@ namespace Backcountry
             Box(gx + 22, by + 50, guideW - 44, 1, Hairline);
             (string k, string d)[] quick = {
                 ("W A S D  /  Stick",       "Ski, Carve, Brake"),
-                ("W A S D  in Air",         "Spin, Flip & 3D Cork"),
+                (run.Settings.swapTrickButtons ? "Q / RB in air" : "Shift / LB in air", "Left/right spin, up/down flip"),
                 ("W A S D  on Rails",       "Boardslide & Nose/Tail Press"),
                 ("Hold Space  /  A",        "Charge Jump & Release to Pop"),
-                ("Click  or  Q  /  RB",     "Grab (+ WASD for 5 styles)"),
-                ("Shift  /  LB",            "Boost Spin  •  + W/S Butter"),
+                (run.Settings.swapTrickButtons ? "Click / Shift / LB" : "Click / Q / RB", "Grab + direction for style"),
+                ("Trick + Grab",            "Butter on snow, spread in air"),
                 ("C  /  Right Stick",       "1st / 3rd Person Camera"),
                 ("Tab  (or B / E)",         "Switch Skis / Skins / Walk"),
                 ("M  /  R",                 "Trail Map & Park  •  Restart"),

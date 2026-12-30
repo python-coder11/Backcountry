@@ -46,14 +46,15 @@ For Play Mode, add the repository root in Unity Hub, open [JuniperRidge.unity](A
 | W or ↑ | RT | Push off, pole on flats, tuck, or climb uphill |
 | A / D or ← / → | Left stick X | Carve with light input, pivot with full input, or steer uphill/on-foot |
 | S or ↓ | LT | Brake, hold a stop, or tighten steep skid turns |
-| Space | A | Jump / backcountry jump turn / scramble hop |
-| Left Shift | LB | Load before jumping, pivot on snow, accelerate spins with steering in air |
-| Q | RB | Hold for a two-hand grab, release before touchdown |
-| Shift + W / S after neutral | LB + RT / LT after neutral | Front / back rotation in air |
+| Space | A | Tap to jump, hold and release for extra height. Press to pop off rails or hop on foot. |
+| Left Shift | LB | Pivot on snow. Hold in the air and steer left or right to spin. |
+| Q or left click | RB | Hold for a grab. Choose a direction as you reach. |
+| Shift + Q | LB + RB | Spread eagle in air. Add forward or back on snow for a nose or tail butter. |
+| Shift + W / S | LB + left stick up / down | Frontflip or backflip. Add a side direction for an off-axis trick. |
 | S + steer at walking pace | LT + steer | Step sideways. Face across the hill to step uphill |
 | B | B | Toggle **Ski Touring** climbing skins (uphill traversal) |
 | E | L3 | Toggle **Bootpack / On Foot** (skis strapped to pack) |
-| 1 – 9, 0 | — | Quick-drop across classic Juniper runs, Mount Juniper Summit, Glacier Horn, Silverhorn Peak, and Juniper Base |
+| Tab | — | Cycle skis, skins and boots at low speed |
 | C | Right stick click | Switch between **First-Person** (primary) and **Third-Person** |
 | H | — | Toggle Hide Gameplay HUD |
 | M | — | Open interactive zoomable/pannable 8.2 km Mountain Selection & Ski Trail Map (21 drop zones) |
@@ -101,7 +102,16 @@ Press **Y** to change the weather. Watch the treetops and listen for gusts even 
 
 Both cameras follow the direction you face, even when you slide backward. Use free look to check behind you.
 
-Try **W** to push off, then release and hold a traverse. Feather **S** while steering for a skid. Hold **Left Shift** to pivot faster, then release it to set the edges. For a switch landing, hold Shift for a third of a second, tap Space, then steer hard for just under half a second in the air. Let go and let the spin coast. Keep W held through takeoff for a flat spin. To flip, release W first and press it again in the air with Shift. Slow below 12 mph (5.5 m/s) on the ground to change equipment.
+Hold **Left Shift** to pivot on snow. Slow below 12 mph (5.5 m/s) to change equipment. On a rail, steer to turn the skis across the feature, release to straighten them and tap jump to pop off.
+
+### Jumps and tricks
+
+Tap **Space / A** for a quick jump. For a bigger pop, hold for about a third of a second and release at the lip. You can keep steering, tucking or braking over a roller. Ordinary air steering only makes a small correction.
+
+- **Spin** — Once airborne, hold **Shift / LB** and steer. For a 180, hold full steer for just under half a second and let the skis coast around. Center a direction you carried off the lip before using it for a trick.
+- **Flip** — Hold **Shift / LB** and press forward or back in the air. On a controller use the left stick. The triggers remain tuck and brake. Release early enough to open up for landing.
+- **Grab** — Hold **Q / RB** or left click. Start with a direction to choose nose, tail, mute or indy. Release before changing grips. The skier opens up as the landing approaches.
+- **Butter** — While gliding, hold the trick and grab buttons together and press forward or back. The same two buttons in the air select a spread eagle.
 
 Settings → Controls swaps the pivot and grab bindings and adjusts landing tolerance. **T / X** opens Practice with the original trial physics. **F6** restarts with diagnostics. [Movement test routes and design](Documentation/PhysicsLab.md#free-ski-movement) cover the mountain and lab.
 
@@ -115,7 +125,7 @@ Press **T** to enter the test area, **]** to select Moderate, and **F2** to open
 
 Close the project in the editor before using batch mode. With a logged-in graphical Mac session:
 
-- `Tools/unity.sh verify` runs all 52 Edit Mode and 13 Play Mode tests, builds the strict arm64 Mac player, plays the 10-frame scripted smoke run + Physics Lab trace check, and assembles [Captures/review.jpg](Captures/review.jpg).
+- `Tools/unity.sh verify` runs all 56 Edit Mode and 14 Play Mode tests, builds the strict arm64 Mac player, plays the 10-frame scripted smoke run + Physics Lab trace check, and assembles [Captures/review.jpg](Captures/review.jpg).
 - `Tools/unity.sh movieqa` checks cancellation, three offline camera exports and restoration of the paused run in the built Mac player.
 - `Tools/unity.sh pov` records a 36-second, six-shot first-person run with stereo game audio to `Captures/FirstPerson.mp4` using FFmpeg. See the [shot list and review guide](Documentation/FirstPerson.md#review-the-recordings).
 - `Tools/unity.sh goldrun [w] [h] [preset]` runs the permanent 3–5+ minute Gold-Standard first-person benchmark descent from Mount Juniper Summit (`3,637 m`) down Upper Juniper Express, Juniper Boulevard, Juniper Junction, and Cascade Gorge toward Juniper Base (`1,758 m`), saving chronological screenshots under `Captures/GoldRun/` alongside slope distribution and frame-pacing metrics.

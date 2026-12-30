@@ -299,7 +299,8 @@ namespace Backcountry
                     const float left = 28;
                     Box(left, h - 88, 708, 62, Ink);
                     Box(left, h - 88, 3, 62, Ice);
-                    Text(left + 16, h - 82, 678, 24, "W A S D  Ski · Air Spin & Flip     Space  Hold & Pop     Click / Q  Grab     Shift  Boost · Butter", 13, Color.white);
+                    string trick = run.Settings.swapTrickButtons ? "Q" : "Shift";
+                    Text(left + 16, h - 82, 678, 24, $"W A S D  Ski     Space  Jump (hold for more height)     Click  Grab     {trick} + Direction  Air trick", 13, Color.white);
                     Text(left + 16, h - 55, 678, 20, "M  Trail Map & Park     C  Camera     Tab  Skis / Skins / Walk     R  Restart     Esc  Controls", 12, Ice, TextAnchor.MiddleLeft, bold: false);
                 }
 

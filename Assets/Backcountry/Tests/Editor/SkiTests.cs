@@ -403,7 +403,7 @@ namespace Backcountry.Tests
         {
             skier.FreeExplore = true;
             Ride(240, new SkiInput { Tuck = 1 });
-            Ride(45, new SkiInput { Technical = true });
+            Ride(45, new SkiInput { PreloadHold = true });
             Ride(1, new SkiInput { Jump = true, Technical = true });
             Vector3 launch = skier.Velocity;
             Assert.Greater(Vector3.Dot(launch, skier.Rotation * Vector3.up), tuning.jumpSpeed);
@@ -421,13 +421,13 @@ namespace Backcountry.Tests
         public void HeldTuckDoesNotStartAFlipAndFullRotationRecovers()
         {
             skier.FreeExplore = true;
-            Ride(1, new SkiInput { Jump = true, Tuck = 1 });
-            Ride(12, new SkiInput { Technical = true, Tuck = 1 });
+            Ride(1, new SkiInput { Jump = true, Tuck = 1, AirPitch = 1 });
+            Ride(12, new SkiInput { Technical = true, Tuck = 1, AirPitch = 1 });
             Assert.Zero(skier.Flip);
             skier.Reset(0, 0);
-            Ride(45, new SkiInput { Technical = true });
+            Ride(45, new SkiInput { PreloadHold = true });
             Ride(1, new SkiInput { Jump = true, Technical = true });
-            Ride(91, new SkiInput { Technical = true, Tuck = 1 });
+            Ride(91, new SkiInput { Technical = true, AirPitch = 1 });
             Ride(21);
             Assert.AreEqual(360, skier.Flip, 2);
             Ride(40);
@@ -439,7 +439,7 @@ namespace Backcountry.Tests
         {
             skier.FreeExplore = true;
             Ride(1, new SkiInput { Jump = true });
-            Ride(46, new SkiInput { Tuck = 1, Technical = true });
+            Ride(46, new SkiInput { AirPitch = 1, Technical = true });
             Ride(80);
             Assert.IsTrue(skier.Grounded && skier.Crash);
             Assert.Zero(skier.Flip);
@@ -932,8 +932,7 @@ namespace Backcountry.Tests
             }
             Assert.Less(maxDrift, 65f, "Normal steering on snow must not spin detached from travel");
 
-            // 2. Effortless no-Shift freestyle air steering: A/D spins cleanly past 180 deg without needing Shift,
-            //    while Shift adds pro turbo spin speed!
+            // A full steer over a lip is a small correction unless the trick button is down.
             skier.Reset(0f, 0f, 0f);
             Ride(240, new SkiInput { Tuck = 1f });
             Ride(50, new SkiInput { PreloadHold = true, Tuck = 1f });
@@ -944,7 +943,58 @@ namespace Backcountry.Tests
                 Ride(1, new SkiInput { Turn = 1f });
                 peakNoShiftSpin = Mathf.Max(peakNoShiftSpin, Mathf.Abs(skier.Spin));
             }
-            Assert.Greater(peakNoShiftSpin, 175f, "Preloaded jump + A/D without Shift must easily throw 180-360 spins");
+            Assert.That(peakNoShiftSpin, Is.InRange(5f, 24f));
+            Assert.IsFalse(skier.Crash || skier.Switch);
+        }
+
+        [Test]
+        public void TuckBrakeAndGrabCannotStartRotationsOrScoreOrdinaryAir()
+        {
+            skier.FreeExplore = true;
+            Ride(240, new SkiInput { Tuck = 1f });
+            Ride(55, new SkiInput { Technical = true, Tuck = 1f });
+            Assert.Zero(skier.Preload);
+            Assert.Zero(skier.Butter);
+            Ride(48, new SkiInput { PreloadHold = true });
+            Ride(1, new SkiInput { Jump = true });
+            var tracker = new TrickTracker();
+            for (int i = 0; i < 170 && !skier.Grounded; i++)
+            {
+                Ride(1, new SkiInput { Brake = 1, AirPitch = -1, Turn = 1 });
+                tracker.Step(skier, Dt);
+                Assert.Zero(skier.Flip);
+                Assert.Zero(skier.Roll);
+                Assert.IsFalse(tracker.IsActive);
+            }
+            Assert.IsTrue(skier.Grounded && !skier.Crash);
+            Assert.Zero(tracker.SessionScore);
+            skier.Reset(0, 0);
+            Ride(1, new SkiInput { Jump = true });
+            Ride(28, new SkiInput { Grab = true, GrabType = GrabStyle.Mute, Turn = -1 });
+            Ride(8, new SkiInput { Grab = true, GrabType = GrabStyle.Indy, Turn = 1 });
+            Assert.AreEqual(GrabStyle.Mute, skier.ActiveGrab);
+            Assert.Zero(skier.Spin);
+        }
+
+        [Test]
+        public void ChargedPopPreservesCarveAndHeldControlsAcrossLip()
+        {
+            skier.FreeExplore = true;
+            Ride(240, new SkiInput { Tuck = 1 });
+            var input = new SkiInput { Turn = -.7f, Brake = .3f, AirPitch = -.3f, PreloadHold = true };
+            Ride(45, input);
+            input.Jump = true;
+            Ride(1, input);
+            Assert.IsFalse(skier.Grounded);
+            input.Jump = false;
+            input.Technical = true;
+            Ride(36, input);
+            Assert.Zero(skier.Flip);
+            Assert.Zero(skier.Spin);
+            Ride(2);
+            Ride(20, new SkiInput { Technical = true, Turn = -1, AirPitch = -1 });
+            Assert.Less(skier.Spin, -15f);
+            Assert.Less(skier.Flip, -15f);
         }
 
         [Test]
@@ -1421,7 +1471,13 @@ namespace Backcountry.Tests
             Assert.Greater(pipeDepth, 6.0f, "Both symmetric Olympic Superpipe walls must tower ~6.8 m (22 ft) above the pipe floor");
             Assert.Less(Mathf.Abs(pipeRightY - pipeLeftY), 0.35f, "Left & right Superpipe coping lips must be level with each other");
 
-            // 3. Verify magnetic 3D rail/box grinding on Lane A Ride-On Funbox (lock-on, Boardslide, Nose Press, Space pop-off!)
+            Assert.IsTrue(park.SampleRail(0, 6f, out var deck));
+            Vector3 across = Vector3.Cross(Vector3.up, deck.Tangent).normalized;
+            Assert.IsFalse(park.TryAcquireRail(deck.Position - across * .1f, deck.Position, across * 10, -1, out _));
+            Assert.IsFalse(park.TryAcquireRail(deck.Position, deck.Position, -deck.Tangent * 10, -1, out _));
+            Assert.IsTrue(TerrainPark.OnPipeWall(new Vector3(pipeCx + 11, 0, pipeZ)));
+            Assert.IsFalse(TerrainPark.OnPipeWall(new Vector3(pipeCx, 0, pipeZ)));
+            // Ride onto the first funbox, press the nose and pop out of a boardslide.
             var motor = new SkiMotor(field, tuning) { FreeExplore = true, Rails = park };
             float x0 = WorldData.CascadeParkCenterX(2498f) - 40f;
             float x1 = WorldData.CascadeParkCenterX(2536f) - 40f;
@@ -1472,22 +1528,22 @@ namespace Backcountry.Tests
             skier.FreeExplore = true;
             var tracker = new TrickTracker();
 
-            // 1. Hold Space (PreloadHold) to charge pop, then release into a no-Shift Backflip (S) even out of a W tuck!
+            // 1. Hold Space (PreloadHold) to charge pop, then release into a deliberate backflip even out of a W tuck!
             skier.Reset(0f, 0f, 0f);
             Ride(240, new SkiInput { Tuck = 1f });
             Ride(54, new SkiInput { Tuck = 1f, PreloadHold = true });
-            Assert.Greater(skier.Load, 0.8f, "Holding Space on snow must charge big-air jump preload");
+            Assert.Greater(skier.Preload, 0.8f, "Holding Space on snow must charge big-air jump preload");
             Ride(1, new SkiInput { Jump = true, Tuck = 1f });
             Assert.IsFalse(skier.Grounded);
             float peakBackflip = 0f;
             for (int i = 0; i < 120 && !skier.Grounded; i++)
             {
-                // Holding S (AirPitch = -1) immediately throws a Backflip even right after holding W on snow!
-                skier.Step(new SkiInput { Brake = 1f, AirPitch = -1f, Grab = true, GrabType = GrabStyle.Tail }, Dt);
+                // Reverse pitch with the trick modifier to start a backflip.
+                skier.Step(new SkiInput { Technical = true, AirPitch = -1f, Grab = true, GrabType = GrabStyle.Tail }, Dt);
                 tracker.Step(skier, Dt);
                 peakBackflip = Mathf.Min(peakBackflip, skier.Flip);
             }
-            Assert.Less(peakBackflip, -160f, "Pressing S in air must immediately throw a Backflip without needing Shift");
+            Assert.Less(peakBackflip, -160f, "A deliberate pitch command should rotate backward");
 
             // 2. Diagonal Cork (W + D) + Spread Eagle grab builds true 3D off-axis Roll and TrickTracker names Cork + Grab!
             skier.Reset(0f, 0f, 0f);
@@ -1500,7 +1556,7 @@ namespace Backcountry.Tests
             for (int i = 0; i < 150 && !skier.Grounded; i++)
             {
                 var airIn = new SkiInput {
-                    Turn = 1f, Tuck = 1f, AirPitch = 1f,
+                    Turn = 1f, Technical = true, AirPitch = 1f,
                     Grab = true, GrabType = GrabStyle.SpreadEagle
                 };
                 skier.Step(airIn, Dt);
@@ -1511,10 +1567,10 @@ namespace Backcountry.Tests
             }
             TestContext.WriteLine($"Cork test: peakSpin={peakSpin:F1}, peakRoll={peakRoll:F1}, liveText='{tracker.LiveTitle}' banner='{tracker.BannerTitle}'");
             Assert.Greater(peakRoll, 18f, "Simultaneous spin + pitch in air must produce true 3D off-axis Cork roll");
-            Assert.Greater(peakSpin, 180f, "Cork spin without Shift must cleanly rotate past 180 deg");
+            Assert.Greater(peakSpin, 180f, "Cork spin with the modifier must cleanly rotate past 180 deg");
             Assert.IsTrue(sawGrab, "Dedicated GrabStyle.SpreadEagle must activate cleanly");
 
-            // 3. On-Snow Nose Butter (Shift + W + D) pitches skis onto tips and registers a Butter!
+            // 3. On-Snow Nose Butter (Shift + Q + W + D) pitches skis onto tips and registers a Butter!
             skier.Reset(0f, 0f, 0f);
             tracker.Reset();
             Ride(240, new SkiInput { Tuck = 1f });
@@ -1525,7 +1581,7 @@ namespace Backcountry.Tests
                 tracker.Step(skier, Dt);
                 peakButter = Mathf.Max(peakButter, skier.Butter);
             }
-            Assert.Greater(peakButter, 0.7f, "Holding Shift + W on snow must engage a Nose Butter");
+            Assert.Greater(peakButter, 0.7f, "A deliberate nose press must engage a butter");
             StringAssert.Contains("BUTTER", tracker.LiveTitle, "TrickTracker must call out an active Nose Butter");
 
             // 4. Assisted Auto-Stomp smoothly finishes a near-complete Backflip & Spin on key release (still bails if held upside down!)
@@ -1538,7 +1594,7 @@ namespace Backcountry.Tests
             for (int i = 0; i < 160 && !skier.Grounded; i++)
             {
                 bool holdFlip = Mathf.Abs(skier.Flip) < 305f;
-                skier.Step(new SkiInput { AirPitch = holdFlip ? -1f : 0f, Brake = holdFlip ? 1f : 0f }, Dt);
+                skier.Step(new SkiInput { AirPitch = holdFlip ? -1f : 0f, Technical = holdFlip }, Dt);
             }
             Assert.IsTrue(skier.Grounded && !skier.Crash, "Releasing flip near upright with Auto-Stomp must land cleanly");
         }

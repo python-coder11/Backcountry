@@ -81,12 +81,16 @@ namespace Backcountry
             float hockeyAmt = Mathf.Abs(pose.HockeyStop);
             bool inFlight = pose.FreeExplore && !pose.Grounded && !pose.Grinding && pose.Speed > 3f;
             bool steady = !firstPerson || settings == null || settings.stabilizeTricks;
-            // While grinding a rail/box, align camera smoothly along the rail travel line (even on 90 deg Boardslides!).
-            float railTravelYaw = pose.Velocity.sqrMagnitude > 0.5f
+            float travelYaw = pose.Velocity.sqrMagnitude > 0.5f
                 ? Mathf.Atan2(pose.Velocity.x, pose.Velocity.z) * Mathf.Rad2Deg
                 : yaw;
-            float targetHeading = pose.Grinding ? railTravelYaw : (inFlight && steady ? yaw : pose.Heading);
-            yaw = Mathf.LerpAngle(yaw, targetHeading, firstPerson ? fastSmooth : smooth);
+            // Let the head catch up through touchdown without snapping 180 degrees in a few frames.
+            float spot = Mathf.SmoothStep(0f, 1f, pose.LandingReach);
+            float targetHeading = pose.Grinding ? travelYaw :
+                inFlight && steady ? Mathf.LerpAngle(yaw, pose.Heading, spot) : pose.Heading;
+            float nextYaw = Mathf.LerpAngle(yaw, targetHeading, firstPerson ? fastSmooth : smooth);
+            yaw = steady && !reset && (inFlight || trickBlend > .00001f)
+                ? Mathf.MoveTowardsAngle(yaw, nextYaw, 280f * clampedDt) : nextYaw;
             trickBlend = Mathf.Lerp(trickBlend, inFlight ? 1f : 0f, fastSmooth);
 
             Vector3 forward = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
@@ -134,9 +138,14 @@ namespace Backcountry
                 // Keep downhill translation exact. Dampen only movement relative to the boots.
                 Vector3 offset = skier.FirstPersonEyePos - p;
                 float inverted = Mathf.InverseLerp(0.55f, -0.15f, (pose.Rotation * Vector3.up).y);
-                offset = Vector3.Lerp(offset, Vector3.up * 1.22f, inverted);
+                // When the shoulders rotate under a level gaze, keep the lens ahead of the jacket.
+                float separation = Mathf.Abs(Mathf.DeltaAngle(yaw, pose.Heading));
+                float clearance = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(15f, 85f, separation));
+                float stabilize = Mathf.Max(inverted, clearance);
+                if (steady) stabilize = Mathf.Max(stabilize, trickBlend * .72f);
+                offset = Vector3.Lerp(offset, Vector3.up * 1.55f + forward * .32f, stabilize);
                 eyeOffset = Vector3.Lerp(eyeOffset, offset, reset ? 1f : 1f - Mathf.Exp(-11f * clampedDt));
-                Vector3 absorbed = Vector3.ClampMagnitude(eyeOffset - offset, .062f);
+                Vector3 absorbed = Vector3.ClampMagnitude(eyeOffset - offset, .062f + .2f * trickBlend * (1f - stabilize));
                 float accel = Mathf.Clamp(pose.Acceleration / 12f, -1f, 1f);
                 inertia = Mathf.Lerp(inertia, pose.Grounded ? accel : 0f, smooth);
 

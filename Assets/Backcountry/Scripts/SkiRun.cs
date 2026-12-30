@@ -126,6 +126,7 @@ namespace Backcountry
         // Clock-synchronized pose snapshots (eliminates fixed-step quantization beat between root, rig & camera!)
         SkierPoseState prevPose, currPose;
         float jumpWindow, sessionSaveTimer;
+        bool chargingJump;
         bool snap, cameraCut;
         bool isLoadOrWarmupFrame;
 
@@ -260,6 +261,7 @@ namespace Backcountry
             RecordingMovie = false;
             State = Phase.Menu;
             Controls = default;
+            chargingJump = false;
             jumpWindow = 0f;
             Quality?.NotifyContextReset(Perf);
             menu.Open(MenuScreen.Main);
@@ -305,6 +307,7 @@ namespace Backcountry
         {
             menu.Close();
             if (State == Phase.Paused) State = Phase.Skiing;
+            chargingJump = false;
             jumpWindow = 0f;
             Controls = default;
             Quality?.NotifyContextReset(Perf);
@@ -387,6 +390,7 @@ namespace Backcountry
             RunVerticalDropMeters = 0f;
             RunElapsedSeconds = 0f;
             runStartY = Motor.Position.y;
+            chargingJump = false;
             jumpWindow = 0f;
             Controls = default;
             State = Phase.Ready;
@@ -445,6 +449,7 @@ namespace Backcountry
             RunVerticalDropMeters = 0f;
             RunElapsedSeconds = 0f;
             runStartY = Motor.Position.y;
+            chargingJump = false;
             jumpWindow = 0;
             Controls = default;
             State = Phase.Ready;
@@ -463,23 +468,29 @@ namespace Backcountry
             bool tech = free && actions[Settings.swapTrickButtons ? "Grab" : "Technical"].IsPressed();
             bool baseGrab = free && actions[Settings.swapTrickButtons ? "Technical" : "Grab"].IsPressed();
 
-            // Effortless Keyboard + Gamepad Freestyle Controls:
-            // - Hold Space / Gamepad A on snow to crouch & charge big air; release at the lip to pop!
-            //   (Quick taps still pop right away; grinding pops instantly on press!)
-            var jumpAct = actions["Jump"];
-            bool preloadHold = free && Motor.Grounded && !Motor.Grinding && jumpAct.IsPressed();
+            var jump = actions["Jump"];
+            bool chargeable = free && Motor.Mode == TraversalMode.AlpineSkiing && Motor.Grounded;
             bool jumpTriggered = false;
             if (includeJumpPress)
             {
-                if (!free || Motor.Grinding) jumpTriggered = jumpAct.WasPressedThisFrame();
-                else jumpTriggered = jumpAct.WasReleasedThisFrame();
+                if (jump.WasPressedThisFrame())
+                {
+                    chargingJump = chargeable;
+                    jumpTriggered = !chargeable && (Motor.Grounded || Motor.Grinding);
+                }
+                if (jump.WasReleasedThisFrame())
+                {
+                    jumpTriggered |= chargingJump && chargeable;
+                    chargingJump = false;
+                }
+                if (!chargeable) chargingJump = false;
             }
 
-            // Mid-air pitch (Frontflip / Backflip / Cork) from W/S OR Gamepad Left Stick Y
-            float stickY = actions["StickY"] != null ? actions["StickY"].ReadValue<float>() : 0f;
-            float airPitch = Mathf.Abs(stickY) > 0.12f ? stickY : (tuck - brake);
-
-            // 6 Distinct Grabs: dedicated 1-key keyboard grabs (Q, F/K, Z/I, J, L, X), Mouse Left-Click, or Gamepad RB + Stick!
+            // Triggers stay dedicated to skiing. The stick or keyboard sets the trick direction.
+            float stickY = actions["StickY"].ReadValue<float>();
+            float keyPitch = (actions["Tuck"].activeControl?.device is Keyboard ? tuck : 0f)
+                - (actions["Brake"].activeControl?.device is Keyboard ? brake : 0f);
+            float airPitch = Mathf.Abs(stickY) > .15f ? stickY : keyPitch;
             GrabStyle grabStyle = GrabStyle.None;
             bool anyGrab = baseGrab;
             if (free)
@@ -491,7 +502,7 @@ namespace Backcountry
                 bool gSpread = actions["GrabSpread"]?.IsPressed() == true;
                 bool gMouse  = !Lab.Open && !MenuOpen && actions["QuickGrab"]?.IsPressed() == true;
 
-                if (gSpread || (baseGrab && tech)) grabStyle = GrabStyle.SpreadEagle;
+                if (gSpread || ((baseGrab || gMouse) && tech)) grabStyle = GrabStyle.SpreadEagle;
                 else if (gTail) grabStyle = GrabStyle.Tail;
                 else if (gNose) grabStyle = GrabStyle.Nose;
                 else if (gMute) grabStyle = GrabStyle.Mute;
@@ -508,8 +519,8 @@ namespace Backcountry
                 anyGrab = baseGrab || grabStyle != GrabStyle.None;
             }
 
-            // On-Snow Nose / Tail Butter: hold Shift (or Gamepad LB) + W/S (or Stick Y) while gliding!
-            float butterCmd = free && tech && Motor.Grounded && Mathf.Abs(airPitch) > 0.25f
+            // A pivot by itself never changes stance or charges a jump.
+            float butterCmd = tech && anyGrab && Motor.Grounded && !chargingJump && Mathf.Abs(airPitch) > .25f
                 ? Mathf.Clamp(airPitch, -1f, 1f)
                 : 0f;
 
@@ -520,7 +531,7 @@ namespace Backcountry
                 Technical = tech,
                 Grab = anyGrab,
                 Jump = jumpTriggered,
-                PreloadHold = preloadHold,
+                PreloadHold = chargingJump && chargeable && jump.IsPressed(),
                 AirPitch = airPitch,
                 GrabType = grabStyle,
                 ButterCmd = butterCmd
@@ -541,6 +552,7 @@ namespace Backcountry
             // let MenuSystem handle all input cleanly without driving the skier!
             if (State == Phase.Menu || MenuOpen)
             {
+                chargingJump = false;
                 if (State == Phase.Paused && menu.ScreenState == MenuScreen.Pause && actions["Pause"].WasPressedThisFrame())
                     ResumePlay();
                 else if (State == Phase.Paused && menu.ScreenState == MenuScreen.MountainSelect
@@ -651,6 +663,7 @@ namespace Backcountry
                 {
                     State = Phase.Skiing;
                 }
+                chargingJump = false;
                 jumpWindow = 0;
                 Controls = default;
                 return;
@@ -702,6 +715,7 @@ namespace Backcountry
                 StopVibration();
                 State = Phase.Paused;
                 menu.Open(MenuScreen.Pause, MenuScreen.None);
+                chargingJump = false;
                 jumpWindow = 0;
                 Controls = default;
             }

@@ -23,6 +23,7 @@ namespace Backcountry
         readonly bool movieQA;
         Vector3 movieStop;
         GameSettings movieSettings;
+        float lastMovieHeading;
         readonly bool povFilm;
         BinaryWriter filmAudio;
         float[] audioFrame;
@@ -1234,8 +1235,7 @@ namespace Backcountry
             if (step >= 236 && step < 264) keys.Set(Key.A, true);
             if (step >= 266 && step < 284) keys.Set(Key.D, true);
             if (step >= 290 && step < 342) keys.Set(Key.W, true);
-            if (step >= 326 && step < 342) keys.Set(Key.LeftShift, true);
-            if (step == 342) keys.Set(Key.Space, true);
+            if (step >= 326 && step < 342) keys.Set(Key.Space, true);
             if (step >= 345 && step < 362) keys.Set(Key.Q, true);
             if (step >= 376 && step < 410) { keys.Set(Key.W, true); keys.Set(Key.D, step > 394); }
             if (step >= 416 && step < 452) keys.Set(Key.W, true);
@@ -1394,7 +1394,7 @@ namespace Backcountry
                     {
                         parkTriggered = true;
                         parkActionTicks++;
-                        // No-Shift Cork Backflip + Japan Tail Grab (S + D + F)!
+                        keys.Set(Key.LeftShift, true);
                         keys.Set(Key.S, true);
                         keys.Set(Key.D, true);
                         keys.Set(Key.F, true);
@@ -1406,7 +1406,7 @@ namespace Backcountry
                     }
                     if ((parkTriggered && parkActionTicks == 15) || parkStageTick > 210)
                     {
-                        Check("park4k-05-bigair-cork-grab-3rd", !run.Motor.Grounded && run.Motor.ActiveGrab == GrabStyle.Tail);
+                        Check("park4k-05-bigair-cork-grab-3rd", !run.Motor.Grounded && run.Motor.ActiveGrab == GrabStyle.Tail && Mathf.Abs(run.Motor.Roll) > 15f);
                         NextStage();
                     }
                     break;
@@ -1459,7 +1459,7 @@ namespace Backcountry
                     }
                     break;
 
-                // 8. LIVE 3rd-person On-Snow Nose Butter (Shift + W + D) with tilted skis & live Trick Callout!
+                // 8. LIVE 3rd-person On-Snow Nose Butter (Shift + Q + W + D) with tilted skis & live Trick Callout!
                 case 7:
                     if (parkStageTick == 1)
                     {
@@ -1472,6 +1472,7 @@ namespace Backcountry
                     if (parkStageTick > 22)
                     {
                         keys.Set(Key.LeftShift, true);
+                        keys.Set(Key.Q, true);
                         keys.Set(Key.D, true);
                         if (parkStageTick <= 34)
                         {
@@ -1531,8 +1532,9 @@ namespace Backcountry
             });
             if (frame == 421) run.StartScriptedFreeSki(0, true, m => {
                 int t = run.TotalFixedSteps;
-                return new SkiInput { Tuck = 1, Technical = t >= 560 && t < 684, Jump = t == 628,
-                    Grab = t >= 628 && t < 684, Turn = t >= 628 && t < 684 ? 1 : 0 };
+                bool spin = t > 628 && t <= 684;
+                return new SkiInput { Tuck = 1, PreloadHold = t >= 574 && t < 628, Jump = t == 628,
+                    Technical = spin, Grab = spin, Turn = spin ? 1 : 0 };
             });
             if (frame == 661) run.StartScriptedFreeSki(1, true, m => new SkiInput { Tuck = 1, Turn = run.TotalFixedSteps > 380 ? .55f : 0 });
             if (frame == 811) run.StartScriptedFreeSki(4, true, m => new SkiInput { Tuck = 1 });
@@ -1690,9 +1692,10 @@ namespace Backcountry
             if (film && step >= 420)
             {
                 if (step == 420) run.ApplyPerspective(false);
-                if (step >= 478 && step < 510) keys.Set(Key.LeftShift, true);
-                if (step >= 496 && step < 510)
+                if (step >= 478 && step < 496) keys.Set(Key.Space, true);
+                if (step >= 497 && step < 511)
                 {
+                    keys.Set(Key.LeftShift, true);
                     keys.Set(Key.Q, true);
                     keys.Set(Key.D, true);
                 }
@@ -1787,12 +1790,28 @@ namespace Backcountry
             }
             if (movieQA)
             {
-                if (frame == 1) run.StartScriptedFreeSki(0, true, m => new SkiInput {
-                    Tuck = 1, Turn = run.TotalFixedSteps > 380 ? -.4f : 0 });
+                if (frame == 1) run.StartScriptedFreeSki(0, true, m => {
+                    int t = run.TotalFixedSteps;
+                    bool spin = t > 354 && t <= 410;
+                    return new SkiInput {
+                        Tuck = t < 300 ? 1 : 0, PreloadHold = t >= 300 && t < 354, Jump = t == 354,
+                        Technical = spin, Turn = spin ? 1 : 0, Grab = t > 366 && t < 438, GrabType = t > 366 && t < 438 ? GrabStyle.Indy : GrabStyle.None
+                    };
+                });
                 if (frame == 65) run.ToggleMovie();
+                if (frame > 65 && frame <= 155 &&
+                    Mathf.Abs(Mathf.DeltaAngle(lastMovieHeading, run.CompassHeading)) > 11f)
+                {
+                    Debug.LogError("MOVIE camera snapped during switch landing");
+                    Application.Quit(1);
+                    return;
+                }
+                lastMovieHeading = run.CompassHeading;
                 if (frame == 155)
                 {
                     run.ToggleMovie();
+                    Debug.Log($"MOVIE landing grounded={run.Motor.Grounded} switch={run.Motor.Switch} spin={run.Motor.Spin} crash={run.Motor.Crash}");
+                    if (!run.Motor.Grounded || !run.Motor.Switch || run.Motor.Crash) { Application.Quit(1); return; }
                     movieStop = run.Motor.Position;
                     movieSettings = run.Settings;
                     ScreenCapture.CaptureScreenshot(Path.Combine(Folder, "run-film.png"));

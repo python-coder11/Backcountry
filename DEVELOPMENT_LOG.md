@@ -720,3 +720,10 @@ Following human playtesting focused on core skiing feel (reporting getting rando
   - Added full row selection (`↑↓`/`W S`/Stick), live value & slider adjustment (`←→`/`A D`/Stick), and tab switching (`Tab`/`Q E`/`LB RB`) across all 4 **Settings** tabs and all 3 **Mountain Selection** pages.
   - Added a glanceable **Quick Controls** card right beside the **Pause** menu, replaced the dense 3-line start hint with a clean 2-line 6-control summary, simplified **Settings → Controls** into 3 clean cards, and added a `"Return to Open Mountain"` button when paused in Practice mode.
 - **Verification**: **54/54 Edit Mode** (including new assisted Auto-Stomp landing test), **13/13 Play Mode**, signed arm64 macOS build (`0` C#/shader warnings), **10/10 Smoke + 1,200-tick Lab replay**, **9/9 4K ParkQA**, and **30/30 4K Scenic** passed and visually inspected.
+
+### 2026-12-30 · Jump timing and freestyle motion
+
+- Separated jump charge from pivoting. Free Ski uses tap or hold and release on Space / A. Steering, tuck and brake carried through takeoff cannot start a rotation. Use Shift / LB with a fresh direction in the air. The gamepad triggers stay dedicated to skiing.
+- Added rotational acceleration and coast, hip-centered flips, clearance-based knee tuck, a held grip that follows the ski, and leg extension timed from the predicted snow contact. Stabilized cameras limit the turn through a switch touchdown. Rails require an aligned approach and preserve entry speed.
+- Updated the controls guide, in-game prompts and capture inputs. Added motor and virtual gamepad regressions, plus a recorded 180 with an Indy grab that checks the landing, camera motion and three movie exports.
+- Verified on Apple Silicon with Unity 6000.7.1f1. Passed 56 Edit Mode and 14 Play Mode tests, signed Mac player verification, smoke, movie, park, mechanics, world and scenic checks. Reviewed chase and first-person footage of the 180. Adjusted the stabilized eye position to keep the jacket clear of the downhill view.
