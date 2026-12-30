@@ -729,14 +729,15 @@ namespace Backcountry
             SetLens(curvature, throughGoggles && Settings.goggleTint);
             if (State == Phase.Menu)
             {
-                sound.Drive(default, false, .35f, null, null, 0f, 0f);
                 view.FollowMenu(mountain.Snow, Time.unscaledTime);
                 if (sceneVolume && sceneVolume.sharedProfile && sceneVolume.sharedProfile.TryGet<Vignette>(out var vig))
                     vig.intensity.value = Settings.ColorGradeVignetteBase;
                 poseCamMs = (Stopwatch.GetTimestamp() - t0) * TicksToMs;
                 mountain?.UpdateStreaming(chase.transform.position, Vector3.zero, shadowDist, lodBias, terrainBudget, cellBudget);
                 t0 = Stopwatch.GetTimestamp();
-                atmosphere?.Update(chase, 2f, atmosEff, Settings.weather);
+                float canopy = mountain.CanopyDensityAt(chase.transform.position);
+                atmosphere.Update(chase, 2f, atmosEff, Settings.weather, mountain, canopy);
+                sound.Drive(default, false, canopy, null, null, 0f, 0f, atmosphere.WindSpeed);
                 mountain?.RenderForest(chase, lodBias, shadowDist, lod1Shadows);
                 forestRenderMs = (Stopwatch.GetTimestamp() - t0) * TicksToMs;
             }
@@ -752,7 +753,7 @@ namespace Backcountry
                 mountain?.UpdateStreaming(streamFocus, streamVel, shadowDist, lodBias, terrainBudget, cellBudget);
 
                 t0 = Stopwatch.GetTimestamp();
-                float canopy = mountain != null ? mountain.CanopyDensityAt(p) : 0f;
+                float canopy = mountain != null ? mountain.CanopyDensityAt(streamFocus) : 0f;
                 skier.Pose(in interp, Motor, snap ? 1f : Time.deltaTime);
 
                 bool drag = !MenuOpen && actions["Drag"].IsPressed();
@@ -769,21 +770,21 @@ namespace Backcountry
                         delta, drag || stick != Vector2.zero, MenuOpen ? 0f : actions["Zoom"].ReadValue<float>(),
                         Settings, sceneVolume, spray.PowderPlumeIntensity);
                 }
+                atmosphere.Update(chase, interp.Speed, atmosEff, Settings.weather, mountain, canopy);
                 if (State == Phase.Skiing)
                 {
-                    spray.Update(in interp, skier.Contacts, landing, Settings.particleDensity, Time.deltaTime, skier.BootStrike);
+                    spray.Update(mountain.Snow, atmosphere.Wind, in interp, skier.Contacts, landing, Settings.particleDensity, Time.deltaTime, skier.BootStrike);
                     if (skier.PoleStrike != 0f)
                         spray.PolePuff(skier.LastPoleTipPos, interp.Velocity, skier.LastPoleSoft);
                     tracks.Trace(in interp, skier.Contacts, mountain.Snow, skier.BootStrike);
                 }
-                sound.Drive(in interp, State == Phase.Skiing, canopy, skier.Contacts, chase.transform, landing, skier.PoleStrike, spray.PowderPlumeIntensity, skier.BootStrike >= 0);
+                sound.Drive(in interp, State == Phase.Skiing, canopy, skier.Contacts, chase.transform, landing, skier.PoleStrike, atmosphere.WindSpeed, Mathf.Max(spray.PowderPlumeIntensity, spray.SlideSound), skier.BootStrike >= 0);
                 if (throughGoggles && (State == Phase.Skiing || State == Phase.Ready))
                     spray.Breath(chase, interp.Speed, Time.deltaTime);
                 landing = 0f;
                 poseCamMs = (Stopwatch.GetTimestamp() - t0) * TicksToMs;
 
                 t0 = Stopwatch.GetTimestamp();
-                atmosphere?.Update(chase, interp.Speed, atmosEff, Settings.weather);
                 mountain?.RenderForest(chase, lodBias, shadowDist, lod1Shadows);
                 forestRenderMs = (Stopwatch.GetTimestamp() - t0) * TicksToMs;
                 snap = cameraCut = false;

@@ -11,6 +11,7 @@ Shader "Backcountry/ConiferSnow"
         Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="TransparentCutout" "Queue"="AlphaTest" }
         HLSLINCLUDE
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Atmosphere.hlsl"
             CBUFFER_START(UnityPerMaterial)
                 float _WindStrength;
             CBUFFER_END
@@ -25,11 +26,7 @@ Shader "Backcountry/ConiferSnow"
                 if (color.b < 0.9 && snowLoad > 0.01)
                     position.y += color.b * (snowLoad - 1.0) * 0.55;
                 float3 world = TransformObjectToWorld(position);
-                float phase = _Time.y * 1.15 + world.x * 0.17 + world.z * 0.13;
-                float gust = sin(phase) + 0.42 * sin(phase * 2.3 + world.y * 0.35);
-                world.x += gust * _WindStrength * color.r;
-                world.z += cos(phase * 0.85) * _WindStrength * 0.6 * color.r;
-                return world;
+                return BendConifer(world, _WindStrength * color.r);
             }
         ENDHLSL
 
@@ -44,7 +41,6 @@ Shader "Backcountry/ConiferSnow"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-            #include "Atmosphere.hlsl"
 
             TEXTURE2D(_SnowNormal);   SAMPLER(sampler_SnowNormal);
             TEXTURE2D(_SparkleNoise); SAMPLER(sampler_SparkleNoise);
@@ -153,7 +149,6 @@ Shader "Backcountry/ConiferSnow"
             #pragma fragment Frag
             #pragma multi_compile_instancing
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
-            #include "Atmosphere.hlsl"
             float3 _LightDirection;
             struct Vertex { float4 pos : POSITION; float3 normal : NORMAL; half4 color : COLOR; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct Pixel { float4 pos : SV_POSITION; float3 world : TEXCOORD0; half rim : TEXCOORD1; UNITY_VERTEX_INPUT_INSTANCE_ID };

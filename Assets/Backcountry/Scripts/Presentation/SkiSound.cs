@@ -59,13 +59,13 @@ namespace Backcountry
         }
 
         internal void Drive(in SkierPoseState m, bool active, float canopyDensity, SkiContact[] skis, Transform listener,
-            float landing, float poleStrike, float powderPlume = 0f, bool bootStrike = false)
+            float landing, float poleStrike, float windSpeed, float powderPlume = 0f, bool bootStrike = false)
         {
             // Quiet living high-altitude mountain air even on the Main Menu or standing still!
-            targetForest = Mathf.Clamp01(canopyDensity);
+            targetForest = Mathf.Clamp01(canopyDensity) * Mathf.Clamp01(.24f + .14f * windSpeed);
+            targetWind = .035f + .044f * windSpeed;
             if (!active)
             {
-                targetWind = 0.048f;
                 targetScrape = 0f;
                 targetEdgeRing = 0f;
                 targetPowder = 0f;
@@ -82,7 +82,7 @@ namespace Backcountry
 
             // Alpine wind builds nonlinearly with speed & audibly hushes when ducking into sheltered spruce glades
             float tuckRush = m.AeroTuck * pace * 0.22f;
-            targetWind = 0.050f + (0.34f * pace + 0.74f * pace * pace + tuckRush) * (1f - 0.38f * targetForest);
+            targetWind += (0.34f * pace + 0.74f * pace * pace + tuckRush) * (1f - 0.38f * canopyDensity);
             // Subtle ski-shell / goggle air rush on fast carves, aero tucks & drops
             targetShell = !onFoot && !touring ? pace * pace * (0.28f + 0.72f * Mathf.Max(Mathf.Abs(m.Edge), m.AeroTuck * 0.85f)) : 0f;
 

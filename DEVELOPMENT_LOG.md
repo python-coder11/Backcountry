@@ -679,3 +679,10 @@ Following human playtesting focused on core skiing feel (reporting getting rando
 
 - Defaulted new and existing saves to US units. Settings → Camera & HUD → Measurement Units switches the HUD, pause and map elevations, descent lengths, diagnostics, shadow distance and Physics Lab readouts. Physics, saved tuning and CSV exports remain in SI.
 - Passed 48 Edit Mode and 13 Play Mode tests, including legacy settings, conversion and persistence checks. Signed arm64 build passed 10 smoke, 20 WorldQA and 30 scenic captures on Metal. Inspected mph, miles, elevation, drop, trail cards and shadow distance.
+
+## 2026-12-30 · Wind, loose snow and hockey stops
+
+- Gusts now drive tree and shadow motion, snowfall, ground spindrift, cloud movement, mist and wind sound. Nearby trunks locate bough snow releases and shelter the skier.
+- Ski contact releases loose snow on steep terrain. It follows changing surface normals at 20 Hz and slows on runouts. The effect leaves the terrain and ski colliders unchanged.
+- Free Ski hockey stops now build grip as the skis pivot across travel. Spray follows the leading edge and wind carries the powder after braking. From 13.6 m/s on the 36% test grade, displacement to rest measured 12.1 m without steering and 14.7–15.3 m with steering.
+- Passed 52 Edit Mode and 13 Play Mode tests. Signed arm64 Metal player passed 10 smoke, 20 WorldQA, 6 LodQA and 30 scenic captures including all five weather presets.

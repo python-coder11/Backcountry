@@ -880,19 +880,28 @@ namespace Backcountry.Tests
             }
         }
 
-        [Test]
-        public void HockeyStopSlashesTransverseWithoutContinuousSpinning()
+        [TestCase(0f)]
+        [TestCase(1f)]
+        [TestCase(-1f)]
+        public void HockeyStopSlashesTransverseWithoutContinuousSpinning(float steer)
         {
             skier.FreeExplore = true;
             skier.Reset(0f, 0f, 0f);
             Ride(420, new SkiInput { Tuck = 1f });
             Assert.Greater(skier.Speed, 11f);
 
+            float entry = skier.Speed;
+            Vector3 start = skier.Position;
             float peakHockey = 0f;
             float maxTransverse = 0f;
             for (int i = 0; i < 300; i++)
             {
-                Ride(1, new SkiInput { Brake = 1f, Turn = 1f });
+                Ride(1, new SkiInput { Brake = 1f, Turn = steer });
+                if (i == 59)
+                {
+                    Assert.Greater(skier.Speed, entry * .55f, "Retain momentum through the first half second");
+                    Assert.Greater(Mathf.Abs(skier.Slip), 4f, "Skis must slide sideways before biting");
+                }
                 peakHockey = Mathf.Max(peakHockey, Mathf.Abs(skier.HockeyStop));
                 if (skier.Speed > 2.0f)
                 {
@@ -900,6 +909,8 @@ namespace Backcountry.Tests
                     maxTransverse = Mathf.Max(maxTransverse, delta);
                 }
             }
+            TestContext.WriteLine($"From {entry:F1} m/s, stopped over {Vector3.Distance(start, skier.Position):F1} m");
+            Assert.Greater(Vector3.Distance(start, skier.Position), entry * .62f);
             Assert.Greater(peakHockey, 0.45f, "Braking at speed should commit to a transverse hockey stop");
             Assert.That(maxTransverse, Is.InRange(45f, 92f), "Hockey stop must slash sideways without spinning continuously past 90 deg");
             Assert.Less(skier.Speed, 0.5f, "Hockey stop should bring the skier to a clean halt");
@@ -1119,6 +1130,34 @@ namespace Backcountry.Tests
             Assert.AreEqual(36, saved.Speed(10));
             Assert.AreEqual(1000, saved.Length(1000));
             Assert.AreEqual(1f, saved.Distance(1000));
+        }
+
+        [Test]
+        public void GustsBuildAtRestAndCanopySheltersSnow()
+        {
+            var clear = AlpineAtmosphere.ClearColdMorning;
+            var calm = AlpineAtmosphere.WindAt(clear, 0, 0);
+            var gust = AlpineAtmosphere.WindAt(clear, 2, 0);
+            Assert.Greater(gust.magnitude, calm.magnitude * 5);
+            Assert.Less(AlpineAtmosphere.WindAt(clear, 2, 1).magnitude, gust.magnitude * .6f);
+            Assert.Greater(AlpineAtmosphere.WindAt(AlpineAtmosphere.Conditions[3].light, 2, 0).magnitude, gust.magnitude);
+        }
+
+        [Test]
+        public void LooseSnowTurnsDownhillAndSettlesOnRunout()
+        {
+            var heights = new float[64,64];
+            for (int x = 0; x < 64; x++)
+            for (int z = 0; z < 64; z++) heights[x,z] = Mathf.Max(0, 32 - 2*x);
+            var snow = new Snowfield(heights, 0, 0);
+            var slide = new LooseSnow { position = new Vector3(20,12,20), velocity = Vector3.forward * 2, remaining = 10 };
+            for (int i = 0; i < 30; i++) slide.Step(snow, .05f);
+            Assert.Greater(slide.velocity.x, 2);
+            Assert.AreEqual(snow.Height(slide.position.x, slide.position.z), slide.position.y);
+            for (int i = 0; i < 150 && slide.remaining > 0; i++) slide.Step(snow, .05f);
+            Assert.Greater(slide.position.x, 32);
+            Assert.AreEqual(0, slide.remaining);
+            Assert.Less(slide.velocity.magnitude, .21f);
         }
 
         [Test]

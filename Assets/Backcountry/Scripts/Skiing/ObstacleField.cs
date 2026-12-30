@@ -140,7 +140,7 @@ namespace Backcountry
             }
         }
 
-        public int CountTreeTrunksWithin(Vector3 pos, float radius)
+        public int CountTreeTrunksWithin(Vector3 pos, float radius, List<Vector3> crowns = null)
         {
             int count = 0;
             float rSq = radius * radius;
@@ -161,7 +161,9 @@ namespace Backcountry
                     var v = volumes[idx];
                     if (v.Kind != ObstacleKind.TreeTrunk) continue;
                     float dx = v.A.x - pos.x, dz = v.A.z - pos.z;
-                    if (dx * dx + dz * dz < rSq) count++;
+                    if (dx * dx + dz * dz >= rSq) continue;
+                    count++;
+                    crowns?.Add(Vector3.Lerp(v.A, v.B, .58f));
                 }
             }
             return count;

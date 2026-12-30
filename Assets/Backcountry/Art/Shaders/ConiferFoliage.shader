@@ -72,14 +72,7 @@ Shader "Backcountry/ConiferFoliage"
                 UNITY_SETUP_INSTANCE_ID(v);
                 UNITY_TRANSFER_INSTANCE_ID(v, o);
                 float3 world = TransformObjectToWorld(v.pos.xyz);
-                float3 toCamV = _WorldSpaceCameraPos - world;
-                if (dot(toCamV, toCamV) < 21025.0) // Skip vertex wind sway beyond 145 m
-                {
-                    float phase = _Time.y * 1.15 + world.x * 0.17 + world.z * 0.13;
-                    float gust = sin(phase) + 0.42 * sin(phase * 2.3 + world.y * 0.35);
-                    world.x += gust * _WindStrength * v.color.r;
-                    world.z += cos(phase * 0.85) * _WindStrength * 0.6 * v.color.r;
-                }
+                world = BendConifer(world, _WindStrength * v.color.r);
                 o.world = world;
                 o.pos = TransformWorldToHClip(world);
                 o.normal = TransformObjectToWorldNormal(v.normal);
@@ -192,6 +185,7 @@ Shader "Backcountry/ConiferFoliage"
                 float _WindStrength;
                 half _SnowStrength;
             CBUFFER_END
+            #include "Atmosphere.hlsl"
             float3 _LightDirection;
             struct Vertex { float4 pos : POSITION; float3 normal : NORMAL; float2 uv : TEXCOORD0; half4 color : COLOR; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct Pixel { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; UNITY_VERTEX_INPUT_INSTANCE_ID };
@@ -201,10 +195,7 @@ Shader "Backcountry/ConiferFoliage"
                 UNITY_SETUP_INSTANCE_ID(v);
                 UNITY_TRANSFER_INSTANCE_ID(v, o);
                 float3 world = TransformObjectToWorld(v.pos.xyz);
-                float phase = _Time.y * 1.15 + world.x * 0.17 + world.z * 0.13;
-                float gust = sin(phase);
-                world.x += gust * (_WindStrength * 0.35) * v.color.r;
-                world.z += cos(phase * 0.85) * (_WindStrength * 0.21) * v.color.r;
+                world = BendConifer(world, _WindStrength * v.color.r);
                 o.pos = TransformWorldToHClip(ApplyShadowBias(world, TransformObjectToWorldNormal(v.normal), _LightDirection));
                 o.uv = v.uv;
                 return o;

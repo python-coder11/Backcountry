@@ -102,19 +102,42 @@ namespace Backcountry
         readonly ParticleSystem dust;
         ParticleSystem.EmissionModule emission;
         ParticleSystem.VelocityOverLifetimeModule vel;
+        readonly ParticleSystem drift, shed;
+        readonly ParticleSystem.Particle[] flakes = new ParticleSystem.Particle[96];
+        readonly System.Random random = new(714);
+        Vector2 cloudOffset;
+        float driftBudget, nextShed, shelter;
+        public Vector3 Wind { get; private set; }
+        public float WindSpeed => Wind.magnitude;
+
+        public static Vector2 WindAt(in Profile profile, float time, float canopy)
+        {
+            float wave = Mathf.Sin(.49f * time + .85f * Mathf.Sin(.23f * time)) + .28f * Mathf.Sin(1.13f * time);
+            float gust = Mathf.SmoothStep(0f, 1f, (wave - .22f) * 1.25f);
+            float veer = .42f * Mathf.Sin(.29f * time) + .15f * Mathf.Sin(.87f * time);
+            Vector2 dir = profile.windDir;
+            dir = (dir + new Vector2(-dir.y, dir.x) * veer).normalized;
+            float speed = profile.windSpeed * (.85f + .25f * Mathf.Sin(1.7f * time)) + 6f * Mathf.Sqrt(profile.windSpeed) * gust;
+            return dir * speed * ShelterFactor(canopy);
+        }
+
+        static float ShelterFactor(float canopy) => Mathf.Lerp(1f, .48f, canopy);
+
         float lastRate = -1f;
 
         /// <summary>
         /// Applies any atmospheric lighting/weather profile globally across all Backcountry shaders.
         /// </summary>
-        public static void ApplyProfile(in Profile p)
+        public static void ApplyProfile(in Profile p) => ApplyProfile(p, p.windDir * p.windSpeed, 0f);
+
+        static void ApplyProfile(in Profile p, Vector2 flow, float squall)
         {
             Shader.SetGlobalVector(SunTintId,     new Vector4(p.sunRadiance.x, p.sunRadiance.y, p.sunRadiance.z, p.cloudCoverage));
-            Shader.SetGlobalVector(SkyZenithId,   new Vector4(p.skyZenith.x, p.skyZenith.y, p.skyZenith.z, p.mistScale));
+            Shader.SetGlobalVector(SkyZenithId,   new Vector4(p.skyZenith.x, p.skyZenith.y, p.skyZenith.z, p.mistScale * (1f + .48f * squall)));
             Shader.SetGlobalVector(SkyMidId,      new Vector4(p.skyMid.x, p.skyMid.y, p.skyMid.z, p.rayleighScale));
             Shader.SetGlobalVector(HorizonCoolId, new Vector4(p.horizonCool.x, p.horizonCool.y, p.horizonCool.z, p.mistReferenceY));
             Shader.SetGlobalVector(HorizonWarmId, new Vector4(p.horizonWarm.x, p.horizonWarm.y, p.horizonWarm.z, p.mistScaleHeight));
-            Shader.SetGlobalVector(WindParamsId,  new Vector4(p.windDir.x, p.windDir.y, p.windSpeed, 0f));
+            Shader.SetGlobalVector(WindParamsId,  new Vector4(flow.normalized.x, flow.normalized.y, flow.magnitude, squall));
         }
 
         /// <summary>
@@ -173,9 +196,19 @@ namespace Backcountry
             rend.shadowCastingMode = ShadowCastingMode.Off;
             rend.receiveShadows = false;
             dust.Play();
+
+            shed = SnowSpray.BuildMistSystem(parent, sprayMat);
+            shed.name = "Bough snow";
+            drift = SnowSpray.BuildMistSystem(parent, sprayMat);
+            drift.name = "Ground spindrift";
+            var ground = drift.main;
+            ground.maxParticles = flakes.Length;
+            ground.gravityModifier = 0f;
+            var drag = drift.limitVelocityOverLifetime;
+            drag.enabled = false;
         }
 
-        public void Update(Camera cam, float speed, float atmosIntensity, int weather)
+        internal void Update(Camera cam, float speed, float atmosIntensity, int weather, Mountain mountain, float canopy)
         {
             if (cam == null) return;
             var target = Conditions[weather];
@@ -190,18 +223,24 @@ namespace Backcountry
             float blend = Mathf.SmoothStep(0f, 1f, transition);
             current = Profile.Lerp(start, target.light, blend);
             snowfall = Mathf.Lerp(startSnow, target.snowfall, blend);
-            ApplyProfile(current);
+            shelter = Mathf.MoveTowards(shelter, canopy, Time.deltaTime);
+            Vector2 flow = WindAt(current, Time.time, 0f);
+            Wind = new Vector3(flow.x, 0f, flow.y) * ShelterFactor(shelter);
+            float gust = Mathf.InverseLerp(1.5f, 7f, WindSpeed);
+            ApplyProfile(current, flow, gust);
+            cloudOffset += flow * (.0014f * Time.deltaTime);
+            Shader.SetGlobalVector("_AlpineCloudOffset", new Vector4(cloudOffset.x, cloudOffset.y, 0, 0));
 
             Vector3 forward = Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up).normalized;
-            Vector3 wind = new Vector3(current.windDir.x, 0f, current.windDir.y) * current.windSpeed;
-            anchor.position = cam.transform.position + forward * 10f + Vector3.up * (2f + snowfall) - wind * snowfall;
+            Vector3 wind = Wind;
+            anchor.position = cam.transform.position + forward * 10f + Vector3.up * (2f + snowfall) - wind * (.65f + .25f * snowfall);
             var main = dust.main;
             main.startSize = new ParticleSystem.MinMaxCurve(.008f + .024f * snowfall, .019f + .066f * snowfall);
             main.startColor = new ParticleSystem.MinMaxGradient(
                 new Color(.96f,.98f,1f,.24f + .55f * snowfall),
                 new Color(1f,.99f,.95f,.36f + .60f * snowfall));
             float active = Mathf.Clamp(atmosIntensity, 0f, 1.25f);
-            float rate = active < 0.05f ? 0f : Mathf.Lerp(14f + Mathf.Clamp01(speed / 26f) * 18f, 790f + 30f * Mathf.Min(speed, 28f), snowfall) * active;
+            float rate = active < 0.05f ? 0f : Mathf.Lerp(14f + Mathf.Clamp01(speed / 26f) * 18f, 790f + 30f * Mathf.Min(speed, 28f), snowfall) * active * (1f + .55f * gust);
             if (Mathf.Abs(rate - lastRate) > 0.5f)
             {
                 lastRate = rate;
@@ -209,11 +248,55 @@ namespace Backcountry
             }
             if (rate > 0f)
             {
-                float gust = (.85f + .40f * Mathf.Sin(Time.time * .38f)) * current.windSpeed;
                 vel.y = new ParticleSystem.MinMaxCurve(-.16f - 2.45f * snowfall, .08f - 1.55f * snowfall);
-                vel.x = new ParticleSystem.MinMaxCurve(current.windDir.x * gust * .65f, current.windDir.x * gust * 1.35f);
-                vel.z = new ParticleSystem.MinMaxCurve(current.windDir.y * gust * .65f, current.windDir.y * gust * 1.35f);
+                vel.x = new ParticleSystem.MinMaxCurve(wind.x * .65f, wind.x * 1.35f);
+                vel.z = new ParticleSystem.MinMaxCurve(wind.z * .65f, wind.z * 1.35f);
             }
+            BlowSnow(mountain, cam.transform.position, forward, wind, gust, active);
+        }
+
+        float Range(float min, float max) => Mathf.Lerp(min, max, (float)random.NextDouble());
+
+        void BlowSnow(Mountain mountain, Vector3 eye, Vector3 forward, Vector3 wind, float gust, float density)
+        {
+            if (density < .05f) return;
+            var crowns = mountain.Forest.NearbyCrowns;
+            if (WindSpeed > 2.6f && Time.time >= nextShed && crowns.Count > 0)
+            {
+                nextShed = Time.time + Range(.45f, 1.4f);
+                Vector3 branch = crowns[random.Next(crowns.Count)];
+                for (int i = 0; i < 9 * density; i++)
+                    shed.Emit(new ParticleSystem.EmitParams {
+                        position = branch + new Vector3(Range(-.7f,.7f), Range(-1f,1f), Range(-.7f,.7f)),
+                        velocity = wind * Range(.18f,.52f) + Vector3.down * Range(.4f,1.8f),
+                        startLifetime = Range(1f,2.2f), startSize = Range(.65f,1.85f)
+                    }, 1);
+            }
+
+            driftBudget += Time.deltaTime * density * gust * 12f;
+            while (driftBudget >= 1f)
+            {
+                driftBudget--;
+                Vector3 origin = eye + forward * Range(6f, 36f) + Vector3.Cross(Vector3.up, forward) * Range(-16f,16f) - wind * .8f;
+                for (int i = 0; i < 3; i++)
+                    drift.Emit(new ParticleSystem.EmitParams {
+                        position = origin + wind * Range(-.23f,.23f),
+                        startLifetime = Range(1.1f,2.3f), startSize = Range(1.3f,3.4f),
+                        startColor = new Color(.93f,.97f,1f,Range(.16f,.36f))
+                    }, 1);
+            }
+            // Follow the same snow surface as the skis, including across steep rollovers.
+            int count = drift.GetParticles(flakes);
+            for (int i = 0; i < count; i++)
+            {
+                ref var flake = ref flakes[i];
+                Vector3 p = flake.position;
+                float age = 1f - flake.remainingLifetime / flake.startLifetime;
+                p.y = mountain.Snow.Height(p.x, p.z) + .08f + .16f * flake.startSize * Mathf.Sin(age * Mathf.PI);
+                flake.position = p;
+                flake.velocity = wind * (.6f + .12f * flake.startSize);
+            }
+            if (count > 0) drift.SetParticles(flakes, count);
         }
     }
 }

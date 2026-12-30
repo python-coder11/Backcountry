@@ -84,6 +84,10 @@ At any resolution, use **F3** for live Developer Diagnostics and **F7** to recor
 
 In Free Ski you can land on a boulder or slide over exposed granite. Expect more friction and less edge grip. Steep rock faces deflect the skier. Press **E** to walk or **R** to restart after a crash.
 
+Hold **S / LT** at speed for a hockey stop. Steer into the stop to choose a side. Leave room for the skis to skid before the edges bite. In powder, look across the slope as you stop to see the spray drift away. On steep pitches, loose snow can keep sliding downhill past you.
+
+Press **Y** to change the weather. Watch the treetops and listen for gusts even while standing still. Wind sweeps loose snow across open ground and shakes powder from branches. Ski into the trees for shelter.
+
 Both cameras follow the direction you face, even when you slide backward. Use free look to check behind you.
 
 Try **W** to push off, then release and hold a traverse. Feather **S** while steering for a skid. Hold **Left Shift** to pivot faster, then release it to set the edges. For a switch landing, hold Shift for a third of a second, tap Space, then steer hard for just under half a second in the air. Let go and let the spin coast. Keep W held through takeoff for a flat spin. To flip, release W first and press it again in the air with Shift. Slow below 12 mph (5.5 m/s) on the ground to change equipment.

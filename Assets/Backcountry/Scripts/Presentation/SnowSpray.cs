@@ -3,6 +3,25 @@ using UnityEngine.Rendering;
 
 namespace Backcountry
 {
+    public struct LooseSnow
+    {
+        public Vector3 position, velocity;
+        public float remaining;
+
+        public void Step(Snowfield snow, float dt)
+        {
+            Vector3 normal = snow.Normal(position.x, position.z);
+            // Sliding friction permits runout below the steeper release angle.
+            velocity = Vector3.ProjectOnPlane(velocity + Vector3.down * (9.81f * dt), normal);
+            velocity = Vector3.MoveTowards(velocity, Vector3.zero, (3.1f * normal.y + .016f * velocity.sqrMagnitude) * dt);
+            position += velocity * dt;
+            position.y = snow.Height(position.x, position.z);
+            remaining -= dt;
+            if (velocity.sqrMagnitude < .04f || position.x < snow.MinX || position.x > snow.MaxX ||
+                position.z < snow.MinZ || position.z > snow.MaxZ) remaining = 0f;
+        }
+    }
+
     /// <summary>
     /// Physically grounded dual-layer ski snow displacement:
     /// 1. Crisp directional granular ski-edge spray (velocity-aligned snow crystal fans launched directly
@@ -15,6 +34,10 @@ namespace Backcountry
     {
         readonly ParticleSystem sprayGrains;
         readonly ParticleSystem powderMist;
+        readonly LooseSnow[] slides = new LooseSnow[48];
+        float release, slideTime;
+        int nextSlide;
+        public float SlideSound { get; private set; }
         float grainRemainder;
         float mistRemainder;
         float breathTime;
@@ -29,6 +52,9 @@ namespace Backcountry
         {
             sprayGrains = BuildGrainSystem(root, material);
             powderMist = BuildMistSystem(root, material);
+            var air = powderMist.velocityOverLifetime;
+            air.enabled = true;
+            air.space = ParticleSystemSimulationSpace.World;
         }
 
         static ParticleSystem BuildGrainSystem(Transform root, Material material)
@@ -91,7 +117,7 @@ namespace Backcountry
             return ps;
         }
 
-        static ParticleSystem BuildMistSystem(Transform root, Material material)
+        internal static ParticleSystem BuildMistSystem(Transform root, Material material)
         {
             var obj = new GameObject("Powder Mist Veil");
             obj.transform.SetParent(root, false);
@@ -148,10 +174,50 @@ namespace Backcountry
             return ps;
         }
 
-        public void Update(in SkierPoseState pose, SkiContact[] contacts, float impact, float density, float dt,
+        void AdvanceSlides(Snowfield snow, Vector3 listener, float dt)
+        {
+            const float step = 1f / 20f;
+            slideTime += dt;
+            while (slideTime >= step)
+            {
+                slideTime -= step;
+                SlideSound = 0f;
+                for (int i = 0; i < slides.Length; i++)
+                {
+                    ref var slide = ref slides[i];
+                    if (slide.remaining <= 0f) continue;
+                    slide.Step(snow, step);
+                    if (slide.remaining <= 0f) continue;
+                    float speed = slide.velocity.magnitude;
+                    float strength = Mathf.Clamp01(speed * .15f) * Mathf.Clamp01(slide.remaining);
+                    float distanceSq = (slide.position - listener).sqrMagnitude;
+                    SlideSound = Mathf.Max(SlideSound, strength / (1f + distanceSq * .018f));
+                    if (distanceSq > 6400f) continue;
+                    var puff = new ParticleSystem.EmitParams {
+                        position = slide.position + Vector3.up * .09f,
+                        velocity = slide.velocity * .72f + Vector3.up * .5f,
+                        startSize = .36f + .68f * strength,
+                        startLifetime = .22f + .24f * strength,
+                        startColor = new Color(.94f,.97f,1f,.32f * strength)
+                    };
+                    powderMist.Emit(puff, 1);
+                    puff.velocity = slide.velocity + Vector3.up * .9f;
+                    puff.startLifetime = .24f;
+                    puff.startSize = .19f;
+                    puff.startColor = new Color(1f,1f,1f,.8f * strength);
+                    sprayGrains.Emit(puff, 1);
+                }
+            }
+        }
+
+        public void Update(Snowfield snow, Vector3 wind, in SkierPoseState pose, SkiContact[] contacts, float impact, float density, float dt,
             int bootStrike)
         {
             float clampedDt = Mathf.Min(dt, 0.05f);
+            var air = powderMist.velocityOverLifetime;
+            air.x = wind.x * .22f;
+            air.z = wind.z * .22f;
+            AdvanceSlides(snow, pose.Position, Mathf.Min(dt, .2f));
             if (bootStrike >= 0 && density > 0f && contacts[bootStrike].Surface != Surface.Rock)
                 PolePuff(contacts[bootStrike].Point, pose.Velocity * .25f, contacts[bootStrike].Surface == Surface.Powder);
             if (!pose.Grounded || pose.Mode == TraversalMode.OnFoot)
@@ -196,7 +262,29 @@ namespace Backcountry
             float along = Vector3.Dot(pose.Velocity, contacts[0].Forward) < 0f ? -1f : 1f;
 
             // Only build strong plume intensity when actively carving, braking, landing, or plowing deep powder!
+            float slash = Mathf.Abs(pose.HockeyStop) * Mathf.InverseLerp(.8f, 6f, Mathf.Abs(pose.Slip));
             float activeTurn = Mathf.Clamp01(edge * 0.95f + skid * 1.15f);
+            if (!touring && pose.Surface != Surface.Ice && density > 0f)
+            {
+                float pitch = Mathf.InverseLerp(.927f, .766f, contacts[0].Up.y); // 22–40 degrees
+                release += density * pitch * (.24f + .76f * powder)
+                    * (clampedDt * speed * (4f + 6f * activeTurn + 6f * slash) + 4f * impact);
+                while (release >= 1f)
+                {
+                    release--;
+                    ref readonly var ski = ref contacts[nextSlide & 1];
+                    int slot = nextSlide;
+                    nextSlide = (nextSlide + 1) % slides.Length;
+                    if (ski.Surface == Surface.Ice || ski.Surface == Surface.Rock) continue;
+                    Vector3 downhill = Vector3.ProjectOnPlane(Vector3.down, ski.Up).normalized;
+                    slides[slot] = new LooseSnow {
+                        position = ski.Point,
+                        velocity = pose.Velocity * .32f + downhill * (1.5f + 2f * pitch)
+                            + ski.Right * ((slot % 2 == 0 ? -1f : 1f) * (.6f + 1.6f * skid)),
+                        remaining = 1.6f + pitch * (2f + 3f * powder)
+                    };
+                }
+            }
             float targetPlume = Mathf.Clamp01(
                 speed * (powder * (0.30f + 0.70f * activeTurn) + (1f - powder) * (0.58f * activeTurn))
                 + impact * (0.55f + 0.45f * powder));
@@ -230,6 +318,7 @@ namespace Backcountry
                 float lift = (soft ? .55f + 1.95f * speed : .32f + .45f * speed) + 1.85f * edge + 2.05f * skid;
                 float velInherit = soft ? Random.Range(0.95f, 1.08f) : Random.Range(0.84f, 0.98f);
 
+                outward = Mathf.Lerp(outward, Mathf.Sign(pose.Slip) * 4.5f, slash);
                 sprayGrains.Emit(new ParticleSystem.EmitParams {
                     position = ski.Point + ski.Forward * (along * zAlong)
                              + ski.Up * Random.Range(0.03f, 0.09f)
@@ -270,6 +359,15 @@ namespace Backcountry
                 float lift = (soft ? .38f + 1.32f * speed : .22f + .33f * speed) + 1.45f * edge + 1.65f * skid;
                 float velInherit = soft ? Random.Range(0.94f, 1.06f) : Random.Range(0.78f, 0.92f);
 
+                // The entire leading edge throws a curtain in the direction of the skid.
+                float fan = ice ? 0f : slash * (soft ? 1f : .56f);
+                if (fan > 0f)
+                {
+                    zAlong = Random.Range(-.82f, .94f);
+                    outward = Mathf.Lerp(outward, Mathf.Sign(pose.Slip) * Random.Range(2f, 5f), slash);
+                    lift += fan * 2.2f;
+                    velInherit *= 1f - .5f * fan;
+                }
                 powderMist.Emit(new ParticleSystem.EmitParams {
                     position = ski.Point + ski.Forward * (along * zAlong)
                              + ski.Up * Random.Range(0.04f, soft ? 0.12f : 0.08f)
@@ -278,8 +376,8 @@ namespace Backcountry
                              + ski.Forward * (along * (soft ? Random.Range(0.35f, 1.15f) : Random.Range(0.05f, 0.45f)))
                              + ski.Right * outward
                              + ski.Up * (lift * Random.Range(0.78f, 1.28f)),
-                    startLifetime = Random.Range(0.44f, soft ? 0.82f : 0.58f),
-                    startSize = Random.Range(0.19f, soft ? 0.48f : 0.30f) * (ice ? 0.58f : 1f),
+                    startLifetime = Random.Range(0.44f, soft ? 0.82f : 0.58f) + fan * 1.2f,
+                    startSize = (Random.Range(0.19f, soft ? 0.48f : 0.30f) + fan * .68f) * (ice ? 0.58f : 1f),
                     rotation = Random.Range(-28f, 28f), // Keep sunlit top upright & zero pinwheel spinning!
                     startColor = new Color(0.985f, 0.992f, 1f, soft ? 0.72f : 0.50f)
                 }, 1);
@@ -373,6 +471,9 @@ namespace Backcountry
         public void Dispose() { }
         public void Clear()
         {
+            System.Array.Clear(slides, 0, slides.Length);
+            release = slideTime = SlideSound = 0f;
+            nextSlide = 0;
             sprayGrains.Clear();
             powderMist.Clear();
             grainRemainder = mistRemainder = breathTime = PowderPlumeIntensity = 0f;

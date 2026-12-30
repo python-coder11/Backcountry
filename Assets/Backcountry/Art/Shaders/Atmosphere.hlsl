@@ -18,7 +18,22 @@ float4 _AlpineSkyZenith;            // xyz = zenith radiance, w = valley mist de
 float4 _AlpineSkyMid;               // xyz = mid-sky cerulean radiance, w = rayleigh haze scale
 float4 _AlpineHorizonCool;          // xyz = anti-solar crisp horizon, w = valley mist reference Y
 float4 _AlpineHorizonWarm;          // xyz = solar-side horizon glow, w = valley mist height scale
-float4 _AlpineWindParams;           // xy = world XZ wind dir, z = wind speed, w = unused
+float4 _AlpineWindParams;           // xy = world XZ wind dir, z = wind speed, w = local gust
+float2 _AlpineCloudOffset;
+
+float3 BendConifer(float3 world, float flex)
+{
+    float3 root = TransformObjectToWorld(float3(0,0,0));
+    float3 delta = root - _WorldSpaceCameraPos;
+    float fade = 1.0 - smoothstep(8100.0, 21025.0, dot(delta, delta));
+    if (fade <= 0.0) return world;
+    float height = max(0.0, world.y - root.y);
+    float phase = _Time.y * 2.1 - dot(root.xz, float2(.17,.11));
+    float sway = .68 + .32 * sin(phase);
+    float bend = .00031 * height * height + flex * (.43 + .32 * sin(phase * 2.3 + height));
+    world.xz += _AlpineWindParams.xy * min(_AlpineWindParams.z, 11.0) * bend * sway * fade;
+    return world;
+}
 
 // Calibrated 5500K high-altitude clear winter morning sun (preserves full snow highlight relief under AgX!)
 half3 GetAlpineSunColor()
@@ -254,8 +269,7 @@ half3 EvaluateAlpineSky(float3 dir, float3 sunDir)
     float cloudCov = _AlpineSunTint.w > 0.001 ? _AlpineSunTint.w : 0.38;
     if (v.y > 0.016 && atmos > 0.05 && cloudCov > 0.02)
     {
-        float2 windDir = length(_AlpineWindParams.xy) > 0.01 ? normalize(_AlpineWindParams.xy) : float2(0.84, 0.54);
-        float2 drift = windDir * (_Time.y * 0.0019);
+        float2 drift = -_AlpineCloudOffset;
         float2 uv = v.xz / (h + 0.155);
 
         float cVal = SampleAlpineCloudField(uv, drift, atmos);
@@ -336,6 +350,9 @@ half3 EvaluateAlpineAmbientRich(half3 normal, half3 sunDir, half skyVisibility)
 // across 1–20 km mountain layers, and delicate luminous cold mist nestled deep in glacial valleys!
 half3 ApplyAlpineAtmosphere(half3 color, float3 worldPos, float3 sunDir)
 {
+    // Broad banks of shade sweep across the terrain under passing clouds.
+    if (_BackcountryShaderTier > .5 && _AlpineSunTint.w < .86)
+        color *= 1.0 - .19 * smoothstep(.42, .78, BackcountryNoise(worldPos.xz * .004 - _AlpineCloudOffset * 18.0));
     float3 toPoint = worldPos - _WorldSpaceCameraPos;
     float distSq = dot(toPoint, toPoint);
     float fog = smoothstep(4.0, 22.0, _AlpineSkyZenith.w);

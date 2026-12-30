@@ -421,10 +421,10 @@ namespace Backcountry
 
                     // Slash skis parallel across the direction of travel (~56..78 deg) and hold that uphill edge cleanly.
                     float targetStopDeg = WrapAngle(Travel + hockeySide * Mathf.Lerp(54f, 78f, Brake));
-                    float slashRate = Mathf.Lerp(150f, 245f, Brake);
+                    float slashRate = Mathf.Lerp(125f, 192f, Brake);
                     Heading = WrapAngle(Mathf.MoveTowardsAngle(Heading, targetStopDeg, slashRate * dt));
                     float stopStrength = Brake * Mathf.Clamp01((speed - 1.5f) / 4.2f);
-                    HockeyStop = Mathf.MoveTowards(HockeyStop, hockeySide * stopStrength, dt * 7.5f);
+                    HockeyStop = Mathf.MoveTowards(HockeyStop, hockeySide * stopStrength, dt * 3.4f);
                 }
                 else
                 {
@@ -463,6 +463,8 @@ namespace Backcountry
                 Heading = Mathf.Clamp(Heading + yaw * Mathf.Rad2Deg * dt, -90, 90);
             }
 
+            // A skidding ski spends its grip plowing snow instead of carving a second braking arc.
+            if (Surface != Surface.Rock) capacity *= 1f - .87f * Mathf.Abs(HockeyStop);
             Vector3 across = Orientation(normal) * Vector3.right;
             float slip = Vector3.Dot(v, across);
             float crossSlope = Vector3.Dot(downhill, across);
@@ -524,7 +526,9 @@ namespace Backcountry
             if (FreeExplore && !technical && Brake > 0.12f)
             {
                 float transverse = Mathf.Abs(Mathf.Sin(Mathf.DeltaAngle(Travel, Heading) * Mathf.Deg2Rad));
-                brakeMult = 0.80f + 0.42f * transverse;
+                float biteAcross = Mathf.SmoothStep(.16f, .81f, transverse * transverse);
+                brakeMult = Surface == Surface.Rock ? .8f + .42f * transverse
+                    : Mathf.Lerp(1f, biteAcross, Mathf.InverseLerp(1.5f, 3.5f, speed));
             }
             // Sloppy high-angle skidding dissipates extra snow-plowing resistance (rewarding clean carving!)
             float skidDrag = FreeExplore && !technical && Brake < 0.1f && skid > 0.22f

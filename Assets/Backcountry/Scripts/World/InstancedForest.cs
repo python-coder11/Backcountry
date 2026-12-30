@@ -1215,9 +1215,12 @@ namespace Backcountry
             RegisterFallenLogCollider(landmarkObstacles, lMat, 1f);
         }
 
+        public readonly List<Vector3> NearbyCrowns = new(64);
+
         public float CanopyDensityAt(Vector3 pos)
         {
-            int count = landmarkObstacles.CountTreeTrunksWithin(pos, 28f);
+            NearbyCrowns.Clear();
+            int count = landmarkObstacles.CountTreeTrunksWithin(pos, 28f, NearbyCrowns);
             int cx0 = Mathf.FloorToInt((pos.x - 28f) / CellSize);
             int cx1 = Mathf.FloorToInt((pos.x + 28f) / CellSize);
             int cz0 = Mathf.FloorToInt((pos.z - 28f) / CellSize);
@@ -1225,7 +1228,7 @@ namespace Backcountry
             for (int cz = cz0; cz <= cz1; cz++)
             for (int cx = cx0; cx <= cx1; cx++)
                 if (streamMap.TryGetValue((cx, cz), out var cell))
-                    count += cell.cellObstacles.CountTreeTrunksWithin(pos, 28f);
+                    count += cell.cellObstacles.CountTreeTrunksWithin(pos, 28f, NearbyCrowns);
             return Mathf.Clamp01(count / 10f);
         }
 

@@ -52,7 +52,7 @@ Shader "Backcountry/ConiferBark"
                 Pixel o;
                 UNITY_SETUP_INSTANCE_ID(v);
                 UNITY_TRANSFER_INSTANCE_ID(v, o);
-                o.world = TransformObjectToWorld(v.pos.xyz);
+                o.world = BendConifer(TransformObjectToWorld(v.pos.xyz), 0.0);
                 o.pos = TransformWorldToHClip(o.world);
                 o.normal = TransformObjectToWorldNormal(v.normal);
                 o.uv = v.uv;
@@ -113,12 +113,13 @@ Shader "Backcountry/ConiferBark"
             #pragma multi_compile_instancing
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
+            #include "Atmosphere.hlsl"
             float3 _LightDirection;
             struct Vertex { float4 pos : POSITION; float3 normal : NORMAL; UNITY_VERTEX_INPUT_INSTANCE_ID };
             float4 Vert(Vertex v) : SV_POSITION
             {
                 UNITY_SETUP_INSTANCE_ID(v);
-                float3 world = TransformObjectToWorld(v.pos.xyz);
+                float3 world = BendConifer(TransformObjectToWorld(v.pos.xyz), 0.0);
                 return TransformWorldToHClip(ApplyShadowBias(world, TransformObjectToWorldNormal(v.normal), _LightDirection));
             }
             half4 Frag() : SV_Target { return 0; }
