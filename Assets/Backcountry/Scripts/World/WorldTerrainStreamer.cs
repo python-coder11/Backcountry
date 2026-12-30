@@ -172,9 +172,13 @@ namespace Backcountry
             sharedIndices = new ushort[coreTris + skirtTris];
             int t = 0;
 
-            // Core terrain grid matching exact Snowfield u + v <= 1 diagonal!
-            for (int j = 0; j < GridN - 1; j++)
-            for (int i = 0; i < GridN - 1; i++)
+            // Keep adjacent rows close in the vertex cache while retaining the Snowfield diagonal.
+            const int block = 8;
+            UnityEngine.Debug.Assert((GridN - 1) % block == 0);
+            for (int z = 0; z < GridN - 1; z += block)
+            for (int x = 0; x < GridN - 1; x += block)
+            for (int j = z; j < z + block; j++)
+            for (int i = x; i < x + block; i++)
             {
                 ushort bl = (ushort)(j * GridN + i);
                 ushort br = (ushort)(bl + 1);

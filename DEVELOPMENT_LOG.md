@@ -739,3 +739,9 @@ Following human playtesting focused on core skiing feel (reporting getting rando
 
 - Combined speed, bearing, trail and elevation in the lower left. The mountain profile fills with speed up to 35 m/s. Bundled Barlow Condensed ExtraBold Italic under the SIL Open Font License.
 - Passed 56 Edit Mode and 14 Play Mode tests, signed Mac player smoke verification and 20 world captures. Reviewed summit and carve screenshots.
+
+### Terrain index locality on M5 Metal
+
+The shared 65 × 65 terrain grid now emits 8 × 8 blocks. An exhaustive comparison matched all 8,192 oriented core triangles. Skirts and snow sampling retain their original order.
+
+One installed-player baseline and one rebuilt candidate ran six routes at High, 1920 × 1080, scale 1.00, SSAO on, 60 Hz. Mean route FPS rose from 57.19 to 58.84. Frames over 25 ms fell from 118/6,786 to 48/6,767. Ridge first-person p99 rose from 26.29 to 28.43 ms and summit frames over 33 ms rose from zero to ten. The builds include other source differences. Repeat runs stalled, so the isolated effect and thermal impact remain unverified.
