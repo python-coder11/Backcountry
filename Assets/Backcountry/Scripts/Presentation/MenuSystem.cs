@@ -228,7 +228,7 @@ namespace Backcountry
             // Title lockup
             Box(38, 66, 36, 3, Amber);
             Text(38, 78, 300, 44, "BACKCOUNTRY", 32, Color.white);
-            Text(38, 122, 300, 22, "JUNIPER–CASCADE RANGE  •  8.2 × 8.2 KM", 11, Ice);
+            Text(38, 122, 300, 22, $"JUNIPER–CASCADE RANGE  •  {run.Settings.MapSize}", 11, Ice);
 
             bool hasContinue = run.Settings != null && run.Settings.hasContinueSession;
             int itemCount = hasContinue ? 5 : 4;
@@ -285,6 +285,7 @@ namespace Backcountry
         {
             if (cancel) { Open(returnScreen); return; }
 
+            var units = run.Settings;
             var spawns = TerrainBlueprint.Spawns;
             if (navDir != 0)
             {
@@ -298,7 +299,7 @@ namespace Backcountry
             Box(px, py, pw, 3, Ice);
 
             Text(px + 28, py + 18, 460, 32, "MOUNTAIN SELECTION & TRAIL MAP", 22, Color.white);
-            Text(px + 28, py + 50, 740, 20, "JUNIPER–CASCADE ALPINE RANGE  •  8.2 × 8.2 KM  •  6 PEAKS  •  60 RUNS  •  21 DROP POINTS", 11, Ice);
+            Text(px + 28, py + 50, 740, 20, $"JUNIPER–CASCADE ALPINE RANGE  •  {units.MapSize}  •  6 PEAKS  •  60 RUNS  •  21 DROP POINTS", 11, Ice);
 
             var backRect = new Rect(px + pw - 126, py + 20, 98, 32);
             bool backHover = backRect.Contains(pointer);
@@ -339,8 +340,11 @@ namespace Backcountry
 
                 float elev = run.MainSnow != null ? WorldData.ElevDatum + run.MainSnow.Height(sp.x, sp.z) : 3000f;
                 Text(r.x + 16, r.y + 4, 330, 22, $"{i + 1}.  {sp.name}", 15, Color.white);
-                Text(r.x + r.width - 108, r.y + 4, 94, 22, $"{Mathf.RoundToInt(elev):N0} M", 12, Ice, TextAnchor.MiddleRight);
-                Text(r.x + 16, r.y + 24, 488, 14, sp.tag, 10, Amber);
+                Text(r.x + r.width - 108, r.y + 4, 94, 22, $"{units.Length(elev):N0} {units.ElevationUnit}", 12, Ice, TextAnchor.MiddleRight);
+                string tag = sp.descentMeters > 0
+                    ? $"{sp.tag}  •  {units.Distance(sp.descentMeters):F1} {units.DistanceUnit} DESCENT"
+                    : sp.tag;
+                Text(r.x + 16, r.y + 24, 488, 14, tag, 10, Amber);
                 Text(r.x + 16, r.y + 39, 488, 15, sp.description, 11, Muted, TextAnchor.MiddleLeft, bold: false);
             }
 
@@ -349,7 +353,7 @@ namespace Backcountry
             Box(mapBoxX, mapBoxY, mapBoxW, mapBoxH, new Color(0.03f, 0.06f, 0.10f, 0.94f));
             Box(mapBoxX, mapBoxY, mapBoxW, 2, Hairline);
 
-            Text(mapBoxX + 14, mapBoxY + 6, mapBoxW - 140, 20, $"8.2 KM SKI TRAIL MAP  •  ZOOM {mapZoom:F1}×  (DRAG TO PAN)", 11, Ice);
+            Text(mapBoxX + 14, mapBoxY + 6, mapBoxW - 140, 20, $"{units.Distance(WorldData.WorldSpan):F1} {units.DistanceUnit} SKI TRAIL MAP  •  ZOOM {mapZoom:F1}×  (DRAG TO PAN)", 11, Ice);
 
             // Zoom +/- & Reset controls
             var zOutR = new Rect(mapBoxX + mapBoxW - 116, mapBoxY + 4, 28, 22);
@@ -490,7 +494,7 @@ namespace Backcountry
             Text(px + 32, py + 22, 340, 34, "SETTINGS", 24, Color.white);
 
             // Tabs
-            string[] tabs = { "GRAPHICS", "CAMERA", "AUDIO", "CONTROLS" };
+            string[] tabs = { "GRAPHICS", "CAMERA & HUD", "AUDIO", "CONTROLS" };
             for (int t = 0; t < tabs.Length; t++)
             {
                 var tr = new Rect(px + 220 + t * 140, py + 24, 130, 32);
@@ -574,7 +578,7 @@ namespace Backcountry
                 }, isGraphics: true);
                 CycleRow("Adaptive Graphics", s.adaptiveGraphics ? "On" : "Off", _ => { s.adaptiveGraphics = !s.adaptiveGraphics; }, isGraphics: true, marksCustom: true);
                 SliderRow(1, "Render Scale", ref s.renderScale, 0.65f, 1.20f, "F0", 100f, "%", isGraphics: true, marksCustom: true);
-                SliderRow(2, "Shadow Distance", ref s.shadowDistance, 95f, 280f, "F0", 1f, " m", isGraphics: true, marksCustom: true);
+                SliderRow(2, "Shadow Distance", ref s.shadowDistance, 95f, 280f, "F0", s.LengthScale, " " + s.LengthUnit, isGraphics: true, marksCustom: true);
                 SliderRow(3, "Vegetation Distance", ref s.vegetationLodBias, 0.55f, 1.35f, "F0", 100f, "%", isGraphics: true, marksCustom: true);
                 SliderRow(4, "Atmospheric Effects", ref s.atmosphericEffects, 0f, 1.25f, "F0", 100f, "%", isGraphics: true, marksCustom: true);
                 CycleRow("Ambient Occlusion (SSAO)", s.ssaoEnabled ? "On" : "Off", _ => { s.ssaoEnabled = !s.ssaoEnabled; }, isGraphics: true, marksCustom: true);
@@ -595,6 +599,7 @@ namespace Backcountry
                 SliderRow(12, "Turn Banking", ref s.cameraBank, 0f, 1f, "F0", 100f, "%");
                 CycleRow("Trick Camera", s.stabilizeTricks ? "Stabilized" : "Follow spin", _ => s.stabilizeTricks = !s.stabilizeTricks);
                 CycleRow("Goggle Tint", s.goggleTint ? "Amber" : "Clear", _ => s.goggleTint = !s.goggleTint);
+                CycleRow("Measurement Units", s.metricUnits ? "Metric (km/h, km, m)" : "US (mph, mi, ft)", _ => s.metricUnits = !s.metricUnits);
                 CycleRow("Hide Gameplay HUD (H)", s.hideHud ? "Hidden" : "Visible", _ => { s.hideHud = !s.hideHud; });
             }
             else if (settingsTab == 2) // AUDIO
@@ -663,7 +668,7 @@ namespace Backcountry
             Box(bx, by, bw, 3, Amber);
 
             Text(bx, by + 18, bw, 34, "PAUSED", 24, Color.white, TextAnchor.MiddleCenter);
-            Text(bx, by + 50, bw, 20, $"{run.CourseName.ToUpper()}  •  {Mathf.RoundToInt(3120f + run.Motor.Position.y):N0} M", 11, Ice, TextAnchor.MiddleCenter);
+            Text(bx, by + 50, bw, 20, $"{run.CourseName.ToUpper()}  •  {run.Settings.Length(WorldData.ElevDatum + run.Motor.Position.y):N0} {run.Settings.ElevationUnit}", 11, Ice, TextAnchor.MiddleCenter);
 
             const int count = 6;
             if (navDir != 0) selectedIndex = (selectedIndex + navDir + count) % count;

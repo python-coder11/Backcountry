@@ -46,8 +46,8 @@ namespace Backcountry
         };
         float frameTime;
         // Cached HUD strings minimize per-frame GC allocations when HUD is visible
-        int lastSpeedKmh = -1, lastElevM = int.MinValue, lastDistTenth = -1, lastDropM = -1, lastModeId = -1, lastStartId = int.MinValue;
-        bool lastFp;
+        int lastSpeed = -1, lastElevation = int.MinValue, lastDistHundredths = -1, lastDrop = -1, lastModeId = -1, lastStartId = int.MinValue;
+        bool lastFp, lastMetric;
         string cachedSpeedStr = "0", cachedSubStr = "";
         string toastText;
         float toastUntil;
@@ -95,6 +95,7 @@ namespace Backcountry
 
         void Panel(SkiRun run, float x, float scale)
         {
+            var units = run.Settings;
             var lab = run.Lab;
             var t = lab.Live;
             var mouse = run.Pointer;
@@ -129,7 +130,7 @@ namespace Backcountry
                 if (Button(18 + i * 59, 59, 54, pages[i], page == i)) page = i;
 
             int row = 0;
-            void Slider(string name, ref float value, float min, float max, string format = "F2")
+            void Slider(string name, ref float value, float min, float max, string format = "F2", float scaleValue = 1f)
             {
                 int id = count++;
                 int y = 102 + row++ * 30;
@@ -150,7 +151,7 @@ namespace Backcountry
                 Box(152, y + 13, 141, 4, new Color(.2f, .33f, .4f));
                 Box(152, y + 13, w, 4, color);
                 Box(148 + w, y + 7, 8, 16, color);
-                Text(300, y, 66, 30, value.ToString(format), 15, color, TextAnchor.MiddleRight);
+                Text(300, y, 66, 30, (value * scaleValue).ToString(format), 15, color, TextAnchor.MiddleRight);
             }
 
             void Snow(ref SkiTuning.Snow snow)
@@ -158,25 +159,25 @@ namespace Backcountry
                 Slider("Friction", ref snow.friction, 0, .12f, "F3");
                 Slider("Snow drag", ref snow.speedDrag, 0, .02f, "F4");
                 Slider("Edge grip / s", ref snow.edgeGrip, 0, 24);
-                Slider("Brake m/s²", ref snow.braking, 0, 22);
+                Slider($"Brake {units.LengthUnit}/s²", ref snow.braking, 0, 22, scaleValue: units.LengthScale);
             }
 
             switch (page)
             {
                 case 0:
                     Slider("Edge rate / s", ref t.weightTransfer, 1, 12);
-                    Slider("Sidecut m", ref t.carveRadius, 4, 25);
+                    Slider($"Sidecut {units.LengthUnit}", ref t.carveRadius, 4, 25, scaleValue: units.LengthScale);
                     Slider("Max edge °", ref t.maxEdgeDegrees, 0, 70);
                     Slider("Lateral limit g", ref t.lateralG, .4f, 2.5f);
                     Slider("Recenter / s", ref t.recenter, 0, 1.5f);
                     break;
                 case 1:
-                    Slider("Gravity m/s²", ref t.gravity, 5, 15);
+                    Slider($"Gravity {units.LengthUnit}/s²", ref t.gravity, 5, 15, scaleValue: units.LengthScale);
                     Slider("Upright drag", ref t.uprightDrag, .001f, .02f, "F4");
                     Slider("Tuck drag", ref t.tuckDrag, .001f, .02f, "F4");
                     break;
                 case 2:
-                    Slider("Impulse m/s", ref t.jumpSpeed, 0, 7);
+                    Slider($"Impulse {units.LengthUnit}/s", ref t.jumpSpeed, 0, 7, scaleValue: units.LengthScale);
                     Slider("Air yaw °/s", ref t.airTurnRate, 0, 90);
                     Slider("Recovery s", ref t.recoverySeconds, .05f, 1);
                     break;
@@ -225,12 +226,13 @@ namespace Backcountry
                 for (int i = 0; i < 2; i++)
                 {
                     var r = lab.Results[i];
-                    float[] values = { r.atSix, r.final, braking ? r.brakingDistance : r.lateral, r.peakSlip, r.airTime, r.impact };
+                    float f = units.LengthScale;
+                    float[] values = { r.atSix * f, r.final * f, (braking ? r.brakingDistance : r.lateral) * f, r.peakSlip * f, r.airTime, r.impact * f };
                     Text(18, 494 + i * 27, 25, 25, i == 0 ? "A" : "B", 15, Amber);
                     for (int k = 0; k < values.Length; k++)
                         Text(45 + 53 * k, 494 + i * 27, 50, 25, values[k].ToString("F2"), 14, Color.white, TextAnchor.MiddleRight);
                 }
-                Text(18, 554, 348, 23, "Speed in m/s    •    Distance in m    •    Air in s", 13, Ice);
+                Text(18, 554, 348, 23, $"Speed in {units.LengthUnit}/s    •    Distance in {units.LengthUnit}    •    Air in s", 13, Ice);
             }
             Box(18, 592, 348, 1, new Color(.2f, .33f, .4f));
             Text(18, 602, 355, 24, lab.Status, 14, Amber);
@@ -249,6 +251,7 @@ namespace Backcountry
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1));
             float w = Screen.width / scale, h = Screen.height / scale;
             var motor = run.Motor;
+            var units = run.Settings;
             bool hudHidden = run.Settings != null && run.Settings.hideHud;
             bool menuOpen = run.MenuOpen;
 
@@ -260,33 +263,33 @@ namespace Backcountry
                 // Minimal alpine location + elevation + run telemetry badge (cached to avoid per-frame string churn!)
                 Box(28, 22, 288, 58, Ink);
                 Box(28, 22, 3, 58, Amber);
-                int elevM = Mathf.RoundToInt(WorldData.ElevDatum + motor.Position.y);
-                int distTenth = run.StartIndex < 0 && run.RunDistanceMeters > 25f ? Mathf.RoundToInt(run.RunDistanceMeters * 0.01f) : -1;
-                int dropM = distTenth >= 0 ? Mathf.RoundToInt(run.RunVerticalDropMeters) : -1;
+                int elevation = units.Length(WorldData.ElevDatum + motor.Position.y);
+                int distHundredths = run.StartIndex < 0 && run.RunDistanceMeters > 25f ? Mathf.RoundToInt(units.Distance(run.RunDistanceMeters) * 100f) : -1;
+                int drop = distHundredths >= 0 ? units.Length(run.RunVerticalDropMeters) : -1;
                 int modeId = (int)motor.Mode;
-                if (elevM != lastElevM || distTenth != lastDistTenth || dropM != lastDropM
-                    || modeId != lastModeId || lastStartId != run.StartIndex || lastFp != run.FirstPerson)
+                if (elevation != lastElevation || distHundredths != lastDistHundredths || drop != lastDrop
+                    || modeId != lastModeId || lastStartId != run.StartIndex || lastFp != run.FirstPerson || lastMetric != units.metricUnits)
                 {
-                    lastElevM = elevM; lastDistTenth = distTenth; lastDropM = dropM;
-                    lastModeId = modeId; lastStartId = run.StartIndex; lastFp = run.FirstPerson;
+                    lastElevation = elevation; lastDistHundredths = distHundredths; lastDrop = drop;
+                    lastModeId = modeId; lastStartId = run.StartIndex; lastFp = run.FirstPerson; lastMetric = units.metricUnits;
                     string modeTag = motor.Mode == TraversalMode.OnFoot ? "FOOT" : motor.Mode == TraversalMode.SkiTouring ? "TOUR" : "SKI";
-                    string distTag = distTenth >= 0
-                        ? $"  •  {distTenth * 0.1f:F1} KM  (-{dropM} M)"
+                    string distTag = distHundredths >= 0
+                        ? $"  •  {distHundredths * .01f:F2} {units.DistanceUnit}  (-{drop:N0} {units.ElevationUnit})"
                         : $"  •  {(run.FirstPerson ? "1ST" : "3RD")}";
                     cachedSubStr = run.StartIndex < 0
-                        ? $"{modeTag}  •  {elevM:N0} M{distTag}"
+                        ? $"{modeTag}  •  {elevation:N0} {units.ElevationUnit}{distTag}"
                         : $"PHYSICS LAB  /  {run.StartIndex + 1:00}";
                 }
                 Text(42, 27, 266, 18, cachedSubStr, 11, Ice);
                 Text(42, 46, 266, 26, run.CourseName, 18, Color.white);
 
                 // Clean minimal speed readout
-                int speedKmh = Mathf.RoundToInt(motor.Speed * 3.6f);
-                if (speedKmh != lastSpeedKmh) { lastSpeedKmh = speedKmh; cachedSpeedStr = speedKmh.ToString(); }
+                int displaySpeed = units.Speed(motor.Speed);
+                if (displaySpeed != lastSpeed) { lastSpeed = displaySpeed; cachedSpeedStr = displaySpeed.ToString(); }
                 float sx = run.Lab.Open ? 28 : w - 186, sy = h - 108;
                 Box(sx, sy, 158, 82, Ink);
                 Text(sx + 6, sy + 1, 88, 58, cachedSpeedStr, 46, Color.white, TextAnchor.MiddleRight);
-                Text(sx + 102, sy + 22, 50, 26, "KM/H", 12, Ice);
+                Text(sx + 102, sy + 22, 50, 26, units.SpeedUnit, 12, Ice);
                 for (int i = 0; i < 25; i++)
                     Box(sx + 16 + i * 5, sy + 64, 3, 6, i < motor.Speed ? (i < 21 ? Ice : Amber) : new Color(.22f, .31f, .38f, .65f));
 
@@ -298,7 +301,7 @@ namespace Backcountry
                     Box(left, h - 110, 3, 84, Ice);
                     Text(left + 16, h - 103, 610, 24, "W / RT  Tap to double-pole (hold at speed to tuck)   A D  Carve   S  Brake", 14, Color.white);
                     Text(left + 16, h - 77, 610, 20, "Space  Jump (Shift to preload)   B  Skins   E  Bootpack   C  Camera   G  Color", 13, Ice);
-                    Text(left + 16, h - 54, 610, 18, "Esc  Pause   M  8.2 km Trail Map   1–9, 0  Quick Drops   Right Drag  Free Look", 12, Muted, TextAnchor.MiddleLeft, bold: false);
+                    Text(left + 16, h - 54, 610, 18, $"Esc  Pause   M  {units.Distance(WorldData.WorldSpan):F1} {units.DistanceUnit} Trail Map   1–9, 0  Quick Drops   Right Drag  Free Look", 12, Muted, TextAnchor.MiddleLeft, bold: false);
                 }
 
                 if (!string.IsNullOrEmpty(toastText) && Time.unscaledTime < toastUntil)
@@ -366,14 +369,14 @@ namespace Backcountry
                 string adaptTag = q != null && run.Settings != null && run.Settings.adaptiveGraphics ? q.Adaptive.StatusLabel : "Fixed";
                 float effScale = q != null ? q.EffectiveRenderScale * 100f : 100f;
                 string ssaoTag = q != null && q.EffectiveSsao ? "AO" : "NoAO";
-                Text(42, 235, 386, 17, $"Preset {q?.Preset} • {effScale:F0}% • T{q?.EffectiveShaderTier} • {ssaoTag} • Sh {q?.EffectiveShadowDistance:F0}m • {adaptTag}", 10, Ice);
+                Text(42, 235, 386, 17, $"Preset {q?.Preset} • {effScale:F0}% • T{q?.EffectiveShaderTier} • {ssaoTag} • Sh {q?.EffectiveShadowDistance * units.LengthScale:F0}{units.LengthUnit} • {adaptTag}", 10, Ice);
                 Text(42, 252, 386, 17, $"Draws {perf.drawCalls}  Tris {perf.triangles / 1000f:F0}K  Mem {perf.totalUsedMemoryMb:F0}MB  GC0 {perf.gcGen0Total}(+{perf.gcGen0Delta})  F7 CSV", 10, Muted);
                 Text(42, 269, 386, 17, $"Trees L0/1/2 {fs.lod0}/{fs.lod1}/{fs.lod2}   Rocks {fs.rocks}   Towers {fs.towers}   >20ms {perf.spikesOver20Ms}", 10, Muted);
 
                 Box(42, 289, 384, 1, Hairline);
-                Text(42, 294, 386, 18, $"PHYS • {motor.Surface} / {(motor.Grounded ? motor.Mode.ToString() : "Air")}  {motor.Speed:F1} m/s ({motor.Acceleration:+0.0;-0.0;0})  Slope {motor.Slope:F1}°", 11, Ice);
-                Text(42, 313, 386, 18, $"Slip {motor.Slip:F1} m/s  Edge {motor.Edge:F2}  Load {motor.Load:F2} g  L {motor.LeftPressure:P0}  Fric {motor.Friction:F3}", 11, Color.white);
-                Text(42, 332, 386, 18, $"Spin {motor.Spin:F0}°  Flip {motor.Flip:F0}°  {(motor.Switch ? "Switch" : "Fwd")}  Hit {motor.LastHitSpeed:F1} m/s  Flex {motor.Compression:P0}", 10, Amber);
+                Text(42, 294, 386, 18, $"PHYS • {motor.Surface} / {(motor.Grounded ? motor.Mode.ToString() : "Air")}  {motor.Speed * units.LengthScale:F1} {units.LengthUnit}/s ({motor.Acceleration * units.LengthScale:+0.0;-0.0;0} {units.LengthUnit}/s²)  Slope {motor.Slope:F1}°", 11, Ice);
+                Text(42, 313, 386, 18, $"Slip {motor.Slip * units.LengthScale:F1} {units.LengthUnit}/s  Edge {motor.Edge:F2}  Load {motor.Load:F2} g  L {motor.LeftPressure:P0}  Fric {motor.Friction:F3}", 11, Color.white);
+                Text(42, 332, 386, 18, $"Spin {motor.Spin:F0}°  Flip {motor.Flip:F0}°  {(motor.Switch ? "Switch" : "Fwd")}  Hit {motor.LastHitSpeed * units.LengthScale:F1} {units.LengthUnit}/s  Flex {motor.Compression:P0}", 10, Amber);
                 Text(42, 352, 386, 18, $"AdaptLog: {q?.Adaptive.LastActionLog}", 10, Muted);
                 Box(28, 376, 412, 30, InkDeep);
                 Text(42, 380, 386, 20, $"Res {Screen.width}×{Screen.height}  VSync {QualitySettings.vSyncCount}  LOD {q?.LodBias * 100f:F0}%  Steps {run.LastFrameFixedSteps}", 10, Muted);

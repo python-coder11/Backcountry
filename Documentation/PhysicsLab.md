@@ -2,9 +2,11 @@
 
 v0.2 is open for tuning. Human approval of the skiing experience is required before v0.3.
 
+The lab displays feet and feet per second by default. Choose **Metric** under **Settings → Camera & HUD → Measurement Units** to match the SI values in the tuning tables and exported traces. Both displays use the same underlying tuning values.
+
 ## A first session
 
-1. Press **T** or **X** on the pad to leave Juniper Ridge for the lab. Use **[ / ]** or D-pad left/right to choose Moderate. Hold **W** or RT, release at 50 km/h and try linking three turns. Restart the same line with **R** or **Y**.
+1. Press **T** or **X** on the pad to leave Juniper Ridge for the lab. Use **[ / ]** or D-pad left/right to choose Moderate. Hold **W** or RT, release at 31 mph (50 km/h) and try linking three turns. Restart the same line with **R** or **Y**.
 2. Open **F2** or D-pad down. Save the project defaults to **A**. Change one setting, for example radius from 8.5 to 12 m, then **Save B**. The panel operates during play or pause. Use the mouse, or Tab and Shift-Tab to move, minus and equals to adjust, Enter to activate. A saved slot is replaced when you save over it.
 3. Choose **LinkedTurns** with the panel arrows. **Compare A / B** simulates the same 1,200 ticks twice, exports both traces and shows the results without changing your current setup. **Ride live settings** restarts at that trial's start, runs the script with the current settings and records it. The ride pauses at ten seconds. R cancels and resets. The script takes over steering, tuck, braking and jump while active.
 4. **Load A**, restart and ski manually. Repeat with **Load B**. Try both cameras. **Reset to defaults** restores the project asset values on the live copy and preserves A and B. Relaunching starts from the project defaults. Select Load to use a saved setup.

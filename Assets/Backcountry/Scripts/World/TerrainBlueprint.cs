@@ -29,11 +29,11 @@ namespace Backcountry
     public readonly struct MountainSpawn
     {
         public readonly string name;
-        public readonly float x, z, heading;
+        public readonly float x, z, heading, descentMeters;
         public readonly string tag;
         public readonly string description;
 
-        public MountainSpawn(string name, float x, float z, float heading = 0f, string tag = "", string description = "")
+        public MountainSpawn(string name, float x, float z, float heading = 0f, string tag = "", string description = "", float descentMeters = 0f)
         {
             this.name = name;
             this.x = x;
@@ -41,6 +41,7 @@ namespace Backcountry
             this.heading = heading;
             this.tag = tag;
             this.description = description;
+            this.descentMeters = descentMeters;
         }
     }
 
@@ -54,20 +55,20 @@ namespace Backcountry
         // Indices 0..5 preserve exact v0.6 spawns for automated verification, Scenic, EnvQA, LodQA & Bench parity.
         // Indices 6..20 unlock all major new peaks, bowls, forest mountain, terrain park, backcountry & base village!
         public static readonly MountainSpawn[] Spawns = {
-            new("Juniper Ridge",       0f,      0f,     0f,   "GROOMED  •  CENTRAL SPINE",       "Classic Juniper Boulevard drop-in continuing 5+ km through Juniper Junction to the valley floor."),
+            new("Juniper Ridge",       0f,      0f,     0f,   "GROOMED  •  CENTRAL SPINE",       "Classic Juniper Boulevard drop-in continuing through Juniper Junction to the valley floor.", 5000f),
             new("West Cirque Bowl",   -118f,    185f,   16f,  "DEEP POWDER  •  CIRQUE BOWL",     "Open glacial cirque filled with untouched wind-drifted powder snow beside Juniper Boulevard."),
             new("Timberline Cut",     ForestTrailX(355f), 355f, 12f, "NARROW TRAIL  •  FORESTED","Winding blue trail carved straight through dense snow-draped old-growth spruce."),
             new("Spruce Glades",       118f,    255f,  -6f,   "TREE SKIING  •  OFF-PISTE",       "Naturally spaced evergreen glades for agile off-piste tree turns."),
             new("Bumps Alley",        -74f,     835f,   6f,   "MOGULS  •  TECHNICAL",            "Rhythmic steep mogul face testing knee absorption and quick edge changes."),
-            new("Juniper Junction",  0f,      1245f,  180f, "CROSSROADS  •  TOURING & HUB",    "Juniper Mid-Mountain hub facing uphill — tour up or ski 4 km down to Juniper Base."),
-            new("Mount Juniper Summit",0f,     -740f,   20f,  "MAIN SUMMIT  •  6.2 KM DESCENT",  "Follow Upper Juniper Express into Juniper Boulevard, or bear east for Sentinel Face."),
-            new("Glacier Horn Summit",-1520f,  -880f,   18f,  "ALPINE PEAK  •  7.1 KM DESCENT",  "Highest 3,720 m exposed alpine horn above Glacier Cirque, Thunderhead Bowl & Grand Cascade."),
-            new("Silverhorn Peak",     2450f,  -240f,  -6f,   "EAST RESORT  •  5.9 KM DESCENT",  "Secondary resort mountain across Timber Creek Gorge with Sun Bowl & wide carving cruisers."),
+            new("Juniper Junction",  0f,      1245f,  180f, "CROSSROADS  •  TOURING & HUB",    "Juniper Mid-Mountain hub facing uphill — tour up or ski down to Juniper Base.", 4000f),
+            new("Mount Juniper Summit",0f,     -740f,   20f,  "MAIN SUMMIT",  "Follow Upper Juniper Express into Juniper Boulevard, or bear east for Sentinel Face.", 6200f),
+            new("Glacier Horn Summit",-1520f,  -880f,   18f,  "ALPINE PEAK",  "Highest exposed alpine horn above Glacier Cirque, Thunderhead Bowl & Grand Cascade.", 7100f),
+            new("Silverhorn Peak",     2450f,  -240f,  -6f,   "EAST RESORT",  "Secondary resort mountain across Timber Creek Gorge with Sun Bowl & wide carving cruisers.", 5900f),
             new("Cedar Crest Glades",  1480f,   1380f, -10f,  "FOREST MOUNTAIN  •  GLADES",      "Heavily forested mid-mountain hub packed with long technical glades & winding forest runs."),
-            new("Northwind Spire",    -2660f,   620f,   14f,  "BACKCOUNTRY PEAK  •  6.7 KM",     "Wild remote backcountry peak above Ghost Basin, tree chutes & Pine Hollow Valley."),
+            new("Northwind Spire",    -2660f,   620f,   14f,  "BACKCOUNTRY PEAK",     "Wild remote backcountry peak above Ghost Basin, tree chutes & Pine Hollow Valley.", 6700f),
             new("Sunridge Overlook",  -985f,    2226f,  42f,  "OBSERVATORY SITE  •  PANORAMA",   "Panoramic ridge overlooking three valleys; plunge east down Eagle Ridge or west into Sunridge Bowl."),
             new("Cascade Terrain Park",440f,    2460f,  0f,   "FREESTYLE  •  JUMPS & ROLLERS",   "Dedicated freestyle snow park with 3 progression tabletop kickers, rollers & halfpipe gully."),
-            new("Juniper Base",120f,    5060f,  180f, "FORGOTTEN VILLAGE  •  1,758 M",   "Look uphill from the open valley runout where the main mountain descents converge."),
+            new("Juniper Base",120f,    5060f,  180f, "FORGOTTEN VILLAGE  •  VALLEY FLOOR",   "Look uphill from the open valley runout where the main mountain descents converge."),
             new("Glacier Backside", -1650f, -995f, -133f, "BLACK  •  BEHIND THE HORN", "Drop northwest into Hidden Fork and follow Lost Creek into the woods."),
             new("Lost Creek", -3150f, -1110f, -44f, "BLUE  •  HIDDEN FORK", "Bank around the west wall into a sheltered forest valley."),
             new("Ghost Trees", -2750f, 661f, -57f, "BLACK  •  NORTHWIND", "Turn west down the wooded face toward Hidden Fork."),

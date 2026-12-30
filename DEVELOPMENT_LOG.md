@@ -674,3 +674,8 @@ Following human playtesting focused on core skiing feel (reporting getting rando
 - Pooled nearby collision meshes for all seven rock models. Free Ski uses swept side contacts for impacts and downward support queries for landings, sliding and leaving a lip. The pose uses the same support plane under the boots.
 - Passed 47 Edit Mode and 13 Play Mode tests including upper-mountain height parity, backward travel in both views, a boulder jump and slide, and side impacts.
 - Signed arm64 build on Apple M5 Metal passed smoke replay and image checks, 20 WorldQA views, 10 RockQA views including the ski-height traverse, 8 MechQA views, 6 LodQA views and 30 scenic views.
+
+## 2026-12-30 · US and metric display units
+
+- Defaulted new and existing saves to US units. Settings → Camera & HUD → Measurement Units switches the HUD, pause and map elevations, descent lengths, diagnostics, shadow distance and Physics Lab readouts. Physics, saved tuning and CSV exports remain in SI.
+- Passed 48 Edit Mode and 13 Play Mode tests, including legacy settings, conversion and persistence checks. Signed arm64 build passed 10 smoke, 20 WorldQA and 30 scenic captures on Metal. Inspected mph, miles, elevation, drop, trail cards and shadow distance.

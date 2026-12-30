@@ -1101,6 +1101,27 @@ namespace Backcountry.Tests
         }
 
         [Test]
+        public void UnitsDefaultToUSAndPersistWithoutRescalingSettings()
+        {
+            var s = new GameSettings();
+            JsonUtility.FromJsonOverwrite("{\"shadowDistance\":150}", s);
+            Assert.IsFalse(s.metricUnits);
+            Assert.AreEqual("MPH", s.SpeedUnit);
+            Assert.AreEqual(60, s.Speed(26.8224f));
+            Assert.AreEqual(5280, s.Length(1609.344f));
+            Assert.AreEqual(1f, s.Distance(1609.344f), .0001f);
+            s.metricUnits = true;
+            var saved = JsonUtility.FromJson<GameSettings>(JsonUtility.ToJson(s));
+            Assert.AreEqual(150f, saved.shadowDistance);
+            saved.ApplyPreset(GraphicsPreset.Balanced);
+            saved.ClampAll();
+            Assert.AreEqual("KM/H", saved.SpeedUnit);
+            Assert.AreEqual(36, saved.Speed(10));
+            Assert.AreEqual(1000, saved.Length(1000));
+            Assert.AreEqual(1f, saved.Distance(1000));
+        }
+
+        [Test]
         public void WeatherWrapsAndSurvivesQualityAndSaveChanges()
         {
             var settings = new GameSettings();

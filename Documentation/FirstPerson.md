@@ -8,7 +8,7 @@ Start at Juniper Ridge with the HUD hidden. Push off, settle into a tuck and mak
 
 The default aims for a stabilized action camera. It keeps a high viewpoint for reading the route and borrows the foreground framing of a chest mount. A skier can lose sight of both tips over a lip or when looking across the hill. The gear stays in the same world space as the trees.
 
-Use **Settings → Camera → First-Person Lens** or press **V** or gamepad **Select** while skiing in first person. Start with **Ultra Wide** for a broad view of the snow beside the skis. Choose **Fisheye** for the strongest bend near the frame edges. Both use the existing URP lens distortion effect on the forward view. They do not capture a 360° panorama.
+Use **Settings → Camera & HUD → First-Person Lens** or press **V** or gamepad **Select** while skiing in first person. Start with **Ultra Wide** for a broad view of the snow beside the skis. Choose **Fisheye** for the strongest bend near the frame edges. Both use the existing URP lens distortion effect on the forward view. They do not capture a 360° panorama.
 
 ![Same Juniper Boulevard turn in each of the four lens settings](FirstPersonLenses.jpg)
 
@@ -23,7 +23,7 @@ Adjust **Vertical Field of View** from 64° to 120° and **Lens Curvature** from
 
 | Setting | Initial value | What changes |
 | --- | --- | --- |
-| Dynamic Speed FOV | On | Up to 3.5° of additional vertical coverage at 30 m/s, about 2.9° at default movement. |
+| Dynamic Speed FOV | On | Up to 3.5° of additional vertical coverage at 67 mph (30 m/s), about 2.9° at default movement. |
 | Camera Movement | 70% | Acceleration, impact and flight pitch response, fore-aft inertia and speed effects. The eye still follows posture and the ground at zero. |
 | Turn Banking | 45% | Independent roll. Set it to zero for a level horizon in turns. |
 | Trick Camera | Stabilized | Holds the takeoff view in flight. Follow spin uses skier yaw. Both keep flips upright. |

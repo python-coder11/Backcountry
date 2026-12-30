@@ -72,6 +72,18 @@ namespace Backcountry
         public int shaderTier = 1; // 0 = Performance, 1 = Balanced/Adaptive, 2 = High/Ultra
         public int antiAliasing = (int)AntiAliasingChoice.SMAA;
         public int motionBlur = (int)MotionBlurChoice.Low;
+        // Only presentation changes. Physics, saved positions and telemetry stay in SI.
+        public bool metricUnits;
+        public float LengthScale => metricUnits ? 1f : 1f / .3048f;
+        public string LengthUnit => metricUnits ? "m" : "ft";
+        public string ElevationUnit => metricUnits ? "M" : "FT";
+        public string DistanceUnit => metricUnits ? "KM" : "MI";
+        public string SpeedUnit => metricUnits ? "KM/H" : "MPH";
+        public float Distance(float meters) => meters / (metricUnits ? 1000f : 1609.344f);
+        public int Speed(float metersPerSecond) => Mathf.RoundToInt(Distance(metersPerSecond * 3600f));
+        public int Length(float meters) => Mathf.RoundToInt(meters * LengthScale);
+        public string MapSize => metricUnits ? "8.2 × 8.2 KM" : "5.1 × 5.1 MI";
+
         public int weather;
         public string WeatherName => AlpineAtmosphere.Conditions[weather].name;
 

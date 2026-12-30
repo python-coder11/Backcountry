@@ -16,7 +16,7 @@ Press **M → Back Valleys**. Start at **Glacier Backside** to ski northwest beh
 
 ![First-person drop from Mount Juniper in the native Mac Metal player](Documentation/FirstPersonCarve.png)
 
-[First-person camera and equipment](Documentation/FirstPerson.md) use a stabilized action-camera view, paired with the [reconstructed alpine lighting, snow, and atmospheric rendering pipeline](Documentation/RenderingArchitecture.md). Press **V** or gamepad **Select** in first person to cycle [Standard, Wide, Ultra Wide and Fisheye](Documentation/FirstPersonLenses.jpg). Choose **Settings → Camera** to fine-tune field of view and curvature separately, adjust banking, stabilize tricks or add an amber tint. New players start on **Wide**. Existing saves keep their FOV. **Settings → Controls** includes controller vibration.
+[First-person camera and equipment](Documentation/FirstPerson.md) use a stabilized action-camera view, paired with the [reconstructed alpine lighting, snow, and atmospheric rendering pipeline](Documentation/RenderingArchitecture.md). Press **V** or gamepad **Select** in first person to cycle [Standard, Wide, Ultra Wide and Fisheye](Documentation/FirstPersonLenses.jpg). Choose **Settings → Camera & HUD** to fine-tune field of view and curvature separately, adjust banking, stabilize tricks or add an amber tint. New players start on **Wide**. Existing saves keep their FOV. **Settings → Controls** includes controller vibration.
 
 The skier uses one pose in both views. Press **H** for a clear view, hold **W** to tuck, and steer with **A** or **D**. Drag down with the right mouse button to see the gloves and ski edges. Press **C** and scroll in for a closer look at the skier.
 
@@ -72,7 +72,7 @@ For Play Mode, add the repository root in Unity Hub, open [JuniperRidge.unity](A
 | F7 | — | Toggle live frame-by-frame CSV performance trace (`Captures/PerfTrace-*.csv`) |
 | ⌘ Q | — | Quit the Mac player |
 
-The gamepad stick and triggers are analog. The speed display reads km/h. Losing focus pauses the run. Edit [Controls.inputactions](Assets/Backcountry/Settings/Controls.inputactions) in Unity to rebind gameplay actions.
+The gamepad stick and triggers are analog. The default US display uses mph, miles and feet. Choose **Settings → Camera & HUD → Measurement Units** to switch to Metric. The choice is saved between sessions. Losing focus pauses the run. Edit [Controls.inputactions](Assets/Backcountry/Settings/Controls.inputactions) in Unity to rebind gameplay actions.
 
 ## 4K & Adaptive Graphics on Mac
 
@@ -86,7 +86,7 @@ In Free Ski you can land on a boulder or slide over exposed granite. Expect more
 
 Both cameras follow the direction you face, even when you slide backward. Use free look to check behind you.
 
-Try **W** to push off, then release and hold a traverse. Feather **S** while steering for a skid. Hold **Left Shift** to pivot faster, then release it to set the edges. For a switch landing, hold Shift for a third of a second, tap Space, then steer hard for just under half a second in the air. Let go and let the spin coast. Keep W held through takeoff for a flat spin. To flip, release W first and press it again in the air with Shift. Slow below 5.5 m/s on the ground to change equipment.
+Try **W** to push off, then release and hold a traverse. Feather **S** while steering for a skid. Hold **Left Shift** to pivot faster, then release it to set the edges. For a switch landing, hold Shift for a third of a second, tap Space, then steer hard for just under half a second in the air. Let go and let the spin coast. Keep W held through takeoff for a flat spin. To flip, release W first and press it again in the air with Shift. Slow below 12 mph (5.5 m/s) on the ground to change equipment.
 
 Settings → Controls swaps the pivot and grab bindings and adjusts landing tolerance. **T / X** opens Practice with the original trial physics. **F6** restarts with diagnostics. [Movement test routes and design](Documentation/PhysicsLab.md#free-ski-movement) cover the mountain and lab.
 

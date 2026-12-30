@@ -374,8 +374,8 @@ namespace Backcountry
                 float prev = EffectiveShadowDistance;
                 EffectiveShadowDistance = Mathf.Max(minShadow, prev - 35f);
                 appliedSteps.Push(new AppliedStep(Lever.ShadowDistance, kind, prev, 0f, 0, false, p90, "GPU shadow dist"));
-                StatusLabel = $"GPU Adapt (Shad {EffectiveShadowDistance:F0}m)";
-                LastActionLog = $"DOWN GPU ShadowDist {prev:F0}->{EffectiveShadowDistance:F0}m (p90={p90:F1}ms)";
+                StatusLabel = "GPU Adapt (Shadow range)";
+                LastActionLog = $"DOWN GPU ShadowDist -{1f - EffectiveShadowDistance / prev:P0} (p90={p90:F1}ms)";
                 return true;
             }
             // 5. Smooth internal render-scale steps down to floor (always clamped <= baseRenderScale)
