@@ -541,7 +541,10 @@ namespace Backcountry
             // let MenuSystem handle all input cleanly without driving the skier!
             if (State == Phase.Menu || MenuOpen)
             {
-                if (State == Phase.Paused && actions["Pause"].WasPressedThisFrame() && menu.ScreenState == MenuScreen.Pause)
+                if (State == Phase.Paused && menu.ScreenState == MenuScreen.Pause && actions["Pause"].WasPressedThisFrame())
+                    ResumePlay();
+                else if (State == Phase.Paused && menu.ScreenState == MenuScreen.MountainSelect
+                    && Keys != null && Keys.mKey.wasPressedThisFrame)
                     ResumePlay();
                 return;
             }
@@ -552,7 +555,12 @@ namespace Backcountry
                 if (Lab.Recording) Lab.StopRecording();
                 else Lab.StartRecording(CourseName);
             }
-            if (actions["View"].WasPressedThisFrame()) ApplyPerspective(!FirstPerson);
+            if (actions["View"].WasPressedThisFrame())
+            {
+                ApplyPerspective(!FirstPerson);
+                if (!IsAutomated)
+                    hud?.ShowToast(FirstPerson ? "FIRST-PERSON VIEW" : "THIRD-PERSON VIEW", 1.4f);
+            }
             if (FirstPerson && actions["CycleLens"].WasPressedThisFrame())
             {
                 Settings.SelectLens((Settings.LensIndex + 1) % GameSettings.Lenses.Length);
@@ -566,6 +574,14 @@ namespace Backcountry
             {
                 if (actions["Tour"].WasPressedThisFrame()) ToggleMode(TraversalMode.SkiTouring);
                 else if (actions["Walk"].WasPressedThisFrame()) ToggleMode(TraversalMode.OnFoot);
+                else if (kb != null && !Lab.Open && kb.tabKey.wasPressedThisFrame)
+                {
+                    // One-key smart gear cycle: Ski -> Uphill Skins -> Walk On Foot -> Ski!
+                    var nextMode = Motor.Mode == TraversalMode.AlpineSkiing ? TraversalMode.SkiTouring
+                        : Motor.Mode == TraversalMode.SkiTouring ? TraversalMode.OnFoot
+                        : TraversalMode.AlpineSkiing;
+                    ToggleMode(nextMode);
+                }
             }
             if (kb != null && !Replay.HasValue)
             {
@@ -588,25 +604,15 @@ namespace Backcountry
                 {
                     Settings.hideHud = !Settings.hideHud;
                     Settings.SaveAsync(IsAutomated);
+                    if (!IsAutomated)
+                        hud?.ShowToast(Settings.hideHud ? "HUD HIDDEN  •  PRESS H TO SHOW" : "HUD VISIBLE", 1.8f);
                 }
                 if (kb.mKey.wasPressedThisFrame && !IsAutomated && StartIndex < 0)
                 {
                     State = Phase.Paused;
-                    menu.Open(MenuScreen.MountainSelect, MenuScreen.Pause, MountainSpawnIndex);
+                    // Return straight back to live skiing when closing the Trail Map!
+                    menu.Open(MenuScreen.MountainSelect, MenuScreen.None, MountainSpawnIndex);
                     return;
-                }
-                if (StartIndex < 0 && State != Phase.Paused)
-                {
-                    if (kb.digit1Key.wasPressedThisFrame) { SelectMountainSpawn(0); return; }
-                    else if (kb.digit2Key.wasPressedThisFrame) { SelectMountainSpawn(1); return; }
-                    else if (kb.digit3Key.wasPressedThisFrame) { SelectMountainSpawn(2); return; }
-                    else if (kb.digit4Key.wasPressedThisFrame) { SelectMountainSpawn(3); return; }
-                    else if (kb.digit5Key.wasPressedThisFrame) { SelectMountainSpawn(4); return; }
-                    else if (kb.digit6Key.wasPressedThisFrame) { SelectMountainSpawn(5); return; }
-                    else if (kb.digit7Key.wasPressedThisFrame) { SelectMountainSpawn(6); return; }
-                    else if (kb.digit8Key.wasPressedThisFrame) { SelectMountainSpawn(7); return; }
-                    else if (kb.digit9Key.wasPressedThisFrame) { SelectMountainSpawn(8); return; }
-                    else if (kb.digit0Key.wasPressedThisFrame) { SelectMountainSpawn(13); return; }
                 }
             }
 
@@ -627,7 +633,9 @@ namespace Backcountry
                 Restart();
                 return;
             }
-            if (actions["Reset"].WasPressedThisFrame())
+            if (actions["Reset"].WasPressedThisFrame()
+                || ((State == Phase.Finish || State == Phase.Collision)
+                    && (actions["Jump"].WasPressedThisFrame() || (kb != null && kb.enterKey.wasPressedThisFrame))))
             {
                 Restart();
                 return;
@@ -653,8 +661,22 @@ namespace Backcountry
 
         void ToggleMode(TraversalMode mode)
         {
-            if (Motor.SetMode(Motor.Mode == mode ? TraversalMode.AlpineSkiing : mode) && State == Phase.Ready)
-                State = Phase.Skiing;
+            var target = Motor.Mode == mode ? TraversalMode.AlpineSkiing : mode;
+            if (Motor.SetMode(target))
+            {
+                if (State == Phase.Ready) State = Phase.Skiing;
+                if (!IsAutomated)
+                {
+                    string label = target == TraversalMode.OnFoot ? "WALKING ON FOOT"
+                        : target == TraversalMode.SkiTouring ? "UPHILL SKINS"
+                        : "ALPINE SKIS";
+                    hud?.ShowToast(label, 1.5f);
+                }
+            }
+            else if (!IsAutomated && Motor.FreeExplore)
+            {
+                hud?.ShowToast(!Motor.Grounded ? "LAND FIRST TO SWITCH GEAR" : "SLOW DOWN TO SWITCH GEAR", 1.8f);
+            }
         }
 
         void Drive(SkiInput input)

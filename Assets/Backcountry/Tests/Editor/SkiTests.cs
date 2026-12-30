@@ -1527,6 +1527,20 @@ namespace Backcountry.Tests
             }
             Assert.Greater(peakButter, 0.7f, "Holding Shift + W on snow must engage a Nose Butter");
             StringAssert.Contains("BUTTER", tracker.LiveTitle, "TrickTracker must call out an active Nose Butter");
+
+            // 4. Assisted Auto-Stomp smoothly finishes a near-complete Backflip & Spin on key release (still bails if held upside down!)
+            skier.Reset(0f, 0f, 0f);
+            skier.LandingAssist = 1f;
+            Ride(240, new SkiInput { Tuck = 1f });
+            Ride(50, new SkiInput { PreloadHold = true });
+            Ride(1, new SkiInput { Jump = true });
+            // Hold S for ~305 deg of a backflip, then release — Auto-Stomp finishes smoothly to 360 & stomps!
+            for (int i = 0; i < 160 && !skier.Grounded; i++)
+            {
+                bool holdFlip = Mathf.Abs(skier.Flip) < 305f;
+                skier.Step(new SkiInput { AirPitch = holdFlip ? -1f : 0f, Brake = holdFlip ? 1f : 0f }, Dt);
+            }
+            Assert.IsTrue(skier.Grounded && !skier.Crash, "Releasing flip near upright with Auto-Stomp must land cleanly");
         }
     }
 }

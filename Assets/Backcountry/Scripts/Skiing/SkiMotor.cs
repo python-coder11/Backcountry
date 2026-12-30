@@ -633,13 +633,44 @@ namespace Backcountry
             Heading = WrapAngle(Heading + spinRate * dt);
             Flip += flipRate * dt;
 
-            // Distinct grab style selection (Q / F / Z / X / I / J / K / L / Mouse / Gamepad RB + Stick)
+            // Smart Auto-Stomp Landing Assist (when enabled in Settings, ON by default):
+            // Releasing W/S near upright gently finishes the flip so you spot the landing instead of faceplanting,
+            // and releasing A/D gently squares your skis forward or switch for buttery stomps!
+            if (LandingAssist > 0.5f)
+            {
+                if (Mathf.Abs(pitch) < 0.08f && Mathf.Abs(Flip) > 18f)
+                {
+                    float nearest360 = Mathf.Round(Flip / 360f) * 360f;
+                    float flipErr = nearest360 - Flip;
+                    if (Mathf.Abs(flipErr) < 78f)
+                    {
+                        float step = Mathf.Sign(flipErr) * Mathf.Min(Mathf.Abs(flipErr), 245f * dt);
+                        Flip += step;
+                    }
+                }
+                if (Mathf.Abs(turn) < 0.08f && Mathf.Abs(spinRate) < 85f && Mathf.Abs(Spin) > 35f && Speed > 3f)
+                {
+                    float travelYaw = Mathf.Atan2(Velocity.x, Velocity.z) * Mathf.Rad2Deg;
+                    float fwdErr = Mathf.DeltaAngle(Heading, travelYaw);
+                    float swErr  = Mathf.DeltaAngle(Heading, WrapAngle(travelYaw + 180f));
+                    float bestErr = Mathf.Abs(fwdErr) <= Mathf.Abs(swErr) ? fwdErr : swErr;
+                    if (Mathf.Abs(bestErr) < 48f)
+                    {
+                        float yawStep = Mathf.Sign(bestErr) * Mathf.Min(Mathf.Abs(bestErr), 180f * dt);
+                        Heading = WrapAngle(Heading + yawStep);
+                        Spin += yawStep;
+                    }
+                }
+            }
+
+            // Distinct grab style selection (Left-Click / Q / Gamepad RB + WASD/Stick, plus bonus F/Z/J/L/X shortcuts)
             GrabStyle wantStyle = input.GrabType;
             if (wantStyle == GrabStyle.None && input.Grab)
                 wantStyle = GrabStyle.Safety;
             bool grabbing = wantStyle != GrabStyle.None;
             if (grabbing) ActiveGrab = wantStyle;
-            Grab = Mathf.MoveTowards(Grab, grabbing ? 1f : 0f, 6f * dt);
+            float grabReleaseRate = LandingAssist > 0.5f ? 9.5f : 6f;
+            Grab = Mathf.MoveTowards(Grab, grabbing ? 1f : 0f, (grabbing ? 6.5f : grabReleaseRate) * dt);
             if (Grab < 0.04f && !grabbing) ActiveGrab = GrabStyle.None;
         }
 

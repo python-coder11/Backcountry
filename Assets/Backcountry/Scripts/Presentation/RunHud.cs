@@ -293,15 +293,24 @@ namespace Backcountry
                 for (int i = 0; i < 25; i++)
                     Box(sx + 16 + i * 5, sy + 64, 3, 6, i < motor.Speed ? (i < 21 ? Ice : Amber) : new Color(.22f, .31f, .38f, .65f));
 
-                // Discreet contextual start hint (disappears cleanly once moving!)
+                // Ultra-clean 2-line start hint showing only the 6 core controls (disappears once moving!)
                 if (run.State == Phase.Ready && !run.Lab.Open)
                 {
                     const float left = 28;
-                    Box(left, h - 116, 668, 90, Ink);
-                    Box(left, h - 116, 3, 90, Ice);
-                    Text(left + 16, h - 110, 640, 22, "W  Double-pole / Tuck    A D  Carve (Air: Spin)    S  Brake (Air: Backflip)", 14, Color.white);
-                    Text(left + 16, h - 85, 640, 20, "Hold Space  Load & Pop    Q F Z X / I J K L / Click  Grabs    Shift+W/S  Butter", 13, Ice);
-                    Text(left + 16, h - 61, 640, 18, $"M  {units.Distance(WorldData.WorldSpan):F1} {units.DistanceUnit} Trail Map & Pro Park   B  Skins   E  Walk   C  Camera   G  Color   Y  Weather", 12, Muted, TextAnchor.MiddleLeft, bold: false);
+                    Box(left, h - 88, 708, 62, Ink);
+                    Box(left, h - 88, 3, 62, Ice);
+                    Text(left + 16, h - 82, 678, 24, "W A S D  Ski · Air Spin & Flip     Space  Hold & Pop     Click / Q  Grab     Shift  Boost · Butter", 13, Color.white);
+                    Text(left + 16, h - 55, 678, 20, "M  Trail Map & Park     C  Camera     Tab  Skis / Skins / Walk     R  Restart     Esc  Controls", 12, Ice, TextAnchor.MiddleLeft, bold: false);
+                }
+
+                // Subtle jump-charge meter when holding Space / A on snow so jump preload feels unmistakable!
+                if (run.State == Phase.Skiing && motor.FreeExplore && motor.Grounded && !motor.Grinding && motor.Preload > 0.06f && !run.Lab.Open)
+                {
+                    const float pw = 148f, ph = 6f;
+                    float pxBar = (w - pw) * 0.5f, pyBar = h - 42f;
+                    Box(pxBar - 2, pyBar - 2, pw + 4, ph + 4, InkDeep);
+                    Box(pxBar, pyBar, pw * Mathf.Clamp01(motor.Preload), ph, motor.Preload > 0.85f ? Amber : Ice);
+                    Text(pxBar - 30, pyBar - 20, pw + 60, 16, "POP CHARGE", 10, Ice, TextAnchor.MiddleCenter);
                 }
 
                 // Live Freestyle Trick & Combo Callout (only shown while throwing or landing tricks!)
@@ -334,16 +343,17 @@ namespace Backcountry
                     }
                 }
 
-                if (!string.IsNullOrEmpty(toastText) && Time.unscaledTime < toastUntil)
-                {
-                    float remain = toastUntil - Time.unscaledTime;
-                    float alpha = Mathf.Clamp01(remain * 2.5f);
-                    const float tw = 290f, th = 32f;
-                    float tx = (w - tw) * 0.5f, ty = 68f;
-                    Box(tx, ty, tw, th, new Color(InkDeep.r, InkDeep.g, InkDeep.b, 0.86f * alpha));
-                    Box(tx, ty + th - 2f, tw, 2f, new Color(Amber.r, Amber.g, Amber.b, alpha));
-                    Text(tx, ty, tw, th, toastText, 12, new Color(1f, 1f, 1f, alpha), TextAnchor.MiddleCenter);
-                }
+                // End of !hudHidden block: still show toast notifications briefly even if player just pressed H to hide HUD!
+            }
+            if (!menuOpen && !string.IsNullOrEmpty(toastText) && Time.unscaledTime < toastUntil)
+            {
+                float remain = toastUntil - Time.unscaledTime;
+                float alpha = Mathf.Clamp01(remain * 2.5f);
+                const float tw = 310f, th = 32f;
+                float tx = (w - tw) * 0.5f, ty = 68f;
+                Box(tx, ty, tw, th, new Color(InkDeep.r, InkDeep.g, InkDeep.b, 0.86f * alpha));
+                Box(tx, ty + th - 2f, tw, 2f, new Color(Amber.r, Amber.g, Amber.b, alpha));
+                Text(tx, ty, tw, th, toastText, 12, new Color(1f, 1f, 1f, alpha), TextAnchor.MiddleCenter);
             }
 
             // Permanent Developer Performance Diagnostics (F3) & CSV Benchmark Recorder (F7)
@@ -427,7 +437,7 @@ namespace Backcountry
                 Box(w / 2 - 165, h / 2 - 116, 330, 3, Amber);
                 Text(w / 2 - 165, h / 2 - 104, 330, 48, title, 30, Color.white, TextAnchor.MiddleCenter);
                 Text(w / 2 - 165, h / 2 - 54, 330, 30, run.State == Phase.Paused ?
-                    "Esc / Start   Resume    R / Y   Reset" : "R / Y   Restart this line", 15, Ice, TextAnchor.MiddleCenter);
+                    "Esc / Start   Resume    R / Y   Reset" : "Space / R / Y   Restart this line", 15, Ice, TextAnchor.MiddleCenter);
             }
             GUI.matrix = saved;
         }
