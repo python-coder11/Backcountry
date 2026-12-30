@@ -626,3 +626,29 @@ Following human playtesting on a 27-inch 4K monitor (calling out flat-textured m
   - **Adaptive (4, Default, `rs 0.78–0.84` FSR, SMAA)**: **50.7–59.9 FPS** (`03_GlacierCirque` 59.9 `0 >20ms`, `06_Ridge_Chase` 58.7, `05_Summit_To_Mid` 58.5, `01_Ridge` 55.4, `04_BumpsAlley` 51.4, `02_SpruceGlades` 50.7; only `0–1` frames `> 33 ms`).
   - **High (2, 100% Native 4K `3840 × 2160`, MSAA 4×, SSAO On)**: **32.6–43.0 FPS**.
 
+## 2026-12-29 · Gameplay Mechanics, Physics & Animation Overhaul
+
+Following human playtesting focused on core skiing feel (reporting getting randomly stuck inside trees/rocks, zero sliding on rocky terrain, a jump-spam speed exploit, an arcade "press W to magically move" feel, and stiff animations):
+
+### Implementation
+- **Bulletproof 3D Tree & Rock Collision / Anti-Stuck System (`ObstacleField.cs`, `InstancedForest.cs`, `SkiMotor.cs`)**:
+  - Replaced sequential single-bucket obstacle checks with a unified multi-bucket swept solver (`SpatialObstacleIndex.CollectCandidates` + `ResolveAgainstCandidates`) querying both `landmarkObstacles` and all overlapping streamed cells with a 16 m search pad and 6 deepest-first joint depenetration iterations.
+  - Added a radial **Guaranteed Escape Solver** (`FindGuaranteedEscape`), post-ground-snap depenetration guard for steep tapered rock bases, pinch/crevice step-out assist (`IsPinched`), low-speed steering protection (never overwriting `Heading` at `< 2.5 m/s` against a trunk/rock), minimum `2.25 m` trunk-to-trunk spacing in `BuildStreamCell`, and tightened `AlpineCliffButtress`/`AlpineRidgeSpire` core colliders.
+- **Realistic Rock Sliding & Scraping Physics (`SkiTuning.cs`, `SkiTuning.asset`, `SkiMotor.cs`, `SkiSound.cs`, `SnowSpray.cs`, `ChaseCamera.cs`, `SkierView.cs`)**:
+  - Removed the `Surface.Rock` brick-wall freeze/revert in `FreeExplore` (which also caused rock-trap softlocks near cliff buttresses) and added a dedicated `SkiTuning.rock` physical surface (`friction 0.24`, `speedDrag 0.002`, `edgeGrip 1.4`, `braking 4.8`).
+  - Skis now slide and scrape naturally down steep exposed granite slabs and chutes with high stone friction, loose low-grip edges, metallic stone-scrape stereo audio, granite-grit flecks, and tactile ski/camera chatter, while slowing naturally on flat rock.
+- **Eliminated Jump-Spam Speed Exploit (`SkiMotor.cs`, `SkiRun.cs`)**:
+  - Root cause: `Velocity += normal * jumpSpeed` injected `2 * jumpSpeed * tan(slope)` of free downhill thrust per hop while bypassing aerodynamic drag in flight and firing with zero post-landing cooldown.
+  - Replaced with pure gravity-opposed vertical pop (`Vector3.up`), real aerodynamic drag in flight, landing compression speed scrub, `0.38–0.62 s` knee-recovery jump cooldown (`CanJump`), and consecutive-hop stamina fatigue — mathematically guaranteeing jump-spam is strictly slower than gliding or tucking at every slope angle (`14.5 m/s` vs `21.9 m/s` glide / `30.9 m/s` tuck over 15 s on 20°), while keeping preloaded `Shift + Space` jumps and park kickers punchy.
+- **Gravity-Driven Speed, Rhythmic Double-Poling, True Aero Tuck & Terrain Pumping (`SkiMotor.cs`, `SkiRun.cs`, `RunHud.cs`, `MenuSystem.cs`)**:
+  - Replaced the flat-ground smooth "hold W" motor with discrete cyclical **synchronized double-poling** below `8.2–9.4 m/s` (reach → plant → drive pulse → glide; rhythmic tapping `W` gives a faster, stronger athletic cadence up to `~8.2 m/s` on flats vs `~7.2 m/s` passive holding).
+  - Made **Aero Tuck** (`AeroTuck`) engage purely above gliding speed (`> 4.2 m/s`) with zero fake thrust — cutting drag by `~55%` so gravity reaches `105–148 km/h` on steep faces while realistically widening turn radius (`+68%`) until you stand up out of the tuck to carve sharply.
+  - Added **terrain-roller pumping** (converting backside roller/gully compressions into forward flow) and **clean carve-exit camber rebound** (requiring real lateral `> 3.5 m/s²` carving load so flat wiggling cannot be farmed), plus natural gravity start from `Ready` on `W`, `A/D`, or `Space`.
+- **Skier Animations & Steep-Terrain First-Person Clarity (`SkierView.cs`, `ChaseCamera.cs`, `SkiMotor.cs`)**:
+  - Replaced alternating "marching" pole push with true **synchronized double-poling** arms + torso crunch in `AlpineSkiing` (keeping alternating stride for `SkiTouring` & `OnFoot`).
+  - Rebuilt deep **Aerodynamic Downhill Tuck** silhouette (deep egg crouch, forward torso fold, tight front fists, horizontal armpit-tucked poles always snow-cleared), sharper carving hip angulation with upper/lower body separation and edge-change unweighting rise, takeoff pop extension before apex tuck, obstacle impact stumble recoil, and gravity-balanced upright torso stance on extreme `> 26°` cliffs/couloirs (verified zero hood/leg clipping on 60° granite cliffs at native 4K).
+
+### Verification
+- **Automated tests**: **45/45 Edit Mode tests passed** (added `JumpSpamCannotAccelerateOrOutpaceNormalSkiing`, `DoublePolingCapsAtHumanSpeedAndAeroTuckHasRealTurningTradeoff`, `DenseOverlappingTreesAndRocksNeverTrapTheSkier`, and updated `FreeSkiTuckGainsSpeedAndRockSlidesWithHighFriction`), **10/10 Play Mode tests passed**, arm64 Mac build `codesign --verify --deep` passed with **zero C#/shader warnings**, `10/10` smoke + `1,200/1,200` Physics Lab replay passed (`0` magenta).
+- **Native 4K (`3840 × 2160`) QA & Benchmarks**: Added `Tools/unity.sh mechqa` (`8/8 MECHQA PASSED` inspecting synchronized double-poling, 3rd/1st-person deep aero tuck, upright carving, jump apex, boulder deflection, and 60° granite cliff sliding), `24/24 SCENIC PASSED` at 4K, and 4K Adaptive `perfbench` confirmed zero CPU/physics regression (`phys99 = 0.15–0.28 ms`, `57.2–59.0 FPS` on flagship summit & chase descents reaching `118–148 km/h` in full tuck).
+

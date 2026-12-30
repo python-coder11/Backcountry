@@ -78,6 +78,7 @@ namespace Backcountry
                 ScenicMode = Array.IndexOf(args, "-backcountryScenic") >= 0;
                 envQaMode = Array.IndexOf(args, "-backcountryEnvQA") >= 0;
                 rockQaMode = Array.IndexOf(args, "-backcountryRockQA") >= 0;
+                mechQaMode = Array.IndexOf(args, "-backcountryMechQA") >= 0;
                 lodQaMode = Array.IndexOf(args, "-backcountryLodQA") >= 0;
                 worldQaMode = Array.IndexOf(args, "-backcountryWorldQA") >= 0;
                 Time.captureFramerate = 30;
@@ -86,12 +87,14 @@ namespace Backcountry
 
         public bool ScenicMode { get; }
         public bool WorldQaMode => worldQaMode;
+        public bool MechQaMode => mechQaMode;
         public bool BenchMode => benchMode;
         public bool PerfBenchMode => perfBenchMode;
         public bool EnduranceMode => enduranceMode;
         public bool GoldRunMode => goldRunMode;
         readonly bool envQaMode;
         readonly bool rockQaMode;
+        readonly bool mechQaMode;
         readonly bool lodQaMode;
         readonly bool worldQaMode;
         readonly bool benchMode;
@@ -1135,6 +1138,99 @@ namespace Backcountry
             }
         }
 
+        void MechQaTour()
+        {
+            // Native 4K (3840x2160) Gameplay Mechanics & Animation QA Tour:
+            // Verifies synchronized double-poling, deep aero tuck pose (3rd & 1st person),
+            // upright carving angulation, jump takeoff/apex, rock sliding & tree/rock deflection!
+            int step = frame - 14;
+            if (step < 0) return;
+            var keys = new KeyboardState();
+            var mouse = new MouseState();
+
+            switch (step)
+            {
+                // 1. Synchronized Double-Poling push-off on flat Juniper Base Plaza (3rd-person angled side view)
+                case 1:
+                    run.EnterFreeSki(13);
+                    run.TeleportFreeExplore(120f, 5120f, 0f);
+                    run.ApplyPerspective(false);
+                    if (run.Settings != null) run.Settings.hideHud = false;
+                    break;
+                case 18: Check("mech4k-01-double-pole-drive", run.Motor.PolePush > 0.1f && run.Motor.Speed > 1.2f); break;
+
+                // 2. Deep Aerodynamic Downhill Tuck at high speed on Juniper Ridge (3rd-person angled side view)
+                case 24:
+                    run.EnterFreeSki(0);
+                    run.ApplyPerspective(false);
+                    break;
+                case 210: Check("mech4k-02-aero-tuck-3rd", run.Motor.AeroTuck > 0.7f && run.Motor.Speed > 19f); break;
+
+                // 3. First-Person Deep Aero Tuck (low viewpoint, sleek framed gloves & rushing speed!)
+                case 212: run.ApplyPerspective(true); break;
+                case 232: Check("mech4k-03-aero-tuck-1st", run.FirstPerson && run.Motor.AeroTuck > 0.7f && run.Motor.Speed > 21f); break;
+
+                // 4. Release Tuck -> Stand up & Carve Hard Left (3rd-person hip angulation & counter-chest!)
+                case 234: run.ApplyPerspective(false); break;
+                case 262: Check("mech4k-04-upright-carve-3rd", Mathf.Abs(run.Motor.Edge) > 0.65f && run.Motor.AeroTuck < 0.25f); break;
+
+                // 5. First-Person Upright Carve with HUD speed readout
+                case 264: run.ApplyPerspective(true); break;
+                case 282: Check("mech4k-05-upright-carve-1st", run.FirstPerson && Mathf.Abs(run.Motor.Edge) > 0.55f); break;
+
+                // 6. Preloaded Big Air Jump Apex on open Juniper Boulevard (3rd-person athletic tuck & clean flight!)
+                case 286:
+                    run.TeleportFreeExplore(0f, 180f, 0f);
+                    run.ApplyPerspective(false);
+                    break;
+                case 352: Check("mech4k-06-jump-apex-3rd", !run.Motor.Grounded); break;
+
+                // 7. Obstacle Glancing & Anti-Stuck Test in EnvTestArea boulders/trees (drive right past boulder!)
+                case 372:
+                    run.EnterFreeSki(5);
+                    run.EnableEnvTestArea();
+                    run.TeleportFreeExplore(-21.2f, 1339f, 0f);
+                    run.ApplyPerspective(false);
+                    break;
+                case 408: Check("mech4k-07-rock-deflect-clear", run.Motor.Speed > 1.0f); break;
+
+                // 8. Steep Alpine Rock-Face Sliding QA (open treeless East Cliff granite apron facing downhill west!)
+                case 412:
+                    run.EnterFreeSki(0);
+                    run.TeleportFreeExplore(195f, 175f, 270f);
+                    run.ApplyPerspective(true);
+                    break;
+                case 450: Check("mech4k-08-rock-slide-1st", run.FirstPerson && run.Motor.Speed > 3.0f); break;
+
+                case 456:
+                    Debug.Log(failed ? "MECHQA FAILED" : "MECHQA PASSED");
+                    Application.Quit(failed ? 1 : 0);
+                    break;
+            }
+
+            if (step >= 5 && step < 22)
+            {
+                keys.Set(Key.W, true);
+                if (step >= 5 && step < 16) { mouse = mouse.WithButton(MouseButton.Right); mouse.delta = new Vector2(18f, 0f); }
+            }
+            if (step >= 28 && step < 233)
+            {
+                keys.Set(Key.W, true);
+                if (step >= 194 && step < 209) { mouse = mouse.WithButton(MouseButton.Right); mouse.delta = new Vector2(16f, 0f); }
+            }
+            if (step >= 236 && step < 264) keys.Set(Key.A, true);
+            if (step >= 266 && step < 284) keys.Set(Key.D, true);
+            if (step >= 290 && step < 342) keys.Set(Key.W, true);
+            if (step >= 326 && step < 342) keys.Set(Key.LeftShift, true);
+            if (step == 342) keys.Set(Key.Space, true);
+            if (step >= 345 && step < 362) keys.Set(Key.Q, true);
+            if (step >= 376 && step < 410) { keys.Set(Key.W, true); keys.Set(Key.D, step > 394); }
+            if (step >= 416 && step < 452) keys.Set(Key.W, true);
+
+            InputSystem.QueueStateEvent(Keys, keys);
+            InputSystem.QueueStateEvent(Pointer, mouse);
+        }
+
         // Six continuous POV shots at 30 Hz. Render the game's stereo mix on the same clock as the PNGs.
         void FilmInput()
         {
@@ -1407,6 +1503,11 @@ namespace Backcountry
             if (rockQaMode)
             {
                 RockQaTour();
+                return;
+            }
+            if (mechQaMode)
+            {
+                MechQaTour();
                 return;
             }
             if (lodQaMode)

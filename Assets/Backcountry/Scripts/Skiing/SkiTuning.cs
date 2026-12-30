@@ -51,23 +51,26 @@ namespace Backcountry
         public Snow groomed = new(.017f, 0, 12, 13);
         public Snow powder = new(.065f, .005f, 8, 16);
         public Snow ice = new(.006f, 0, 3, 8);
+        public Snow rock = new(.24f, .002f, 1.4f, 4.8f);
 
         public bool Valid()
         {
             bool Between(float v, float min, float max) => v >= min && v <= max;
-            bool SurfaceValid(Snow s) => Between(s.friction,0,.2f) && Between(s.speedDrag,0,.05f)
+            bool SurfaceValid(Snow s, float maxFriction = .2f) => Between(s.friction,0,maxFriction) && Between(s.speedDrag,0,.05f)
                 && Between(s.edgeGrip,0,40) && Between(s.braking,0,30);
             return Between(pivotRate,0,240) && Between(spinRate,0,720) && Between(flipRate,0,720)
                 && Between(loadBoost,0,.6f) && Between(maxEdgeDegrees,0,70) && Between(gravity,1,20) && Between(uprightDrag,0,.05f) && Between(tuckDrag,0,.05f)
                 && Between(weightTransfer,.1f,20) && Between(carveRadius,1,50) && Between(lateralG,.1f,4)
                 && Between(recenter,0,3) && Between(jumpSpeed,0,10) && Between(airTurnRate,0,120)
-                && Between(recoverySeconds,.01f,2) && SurfaceValid(groomed) && SurfaceValid(powder) && SurfaceValid(ice);
+                && Between(recoverySeconds,.01f,2) && SurfaceValid(groomed) && SurfaceValid(powder) && SurfaceValid(ice)
+                && SurfaceValid(rock, .5f);
         }
 
         public Snow For(Surface surface) => surface switch
         {
             Surface.Powder => powder,
             Surface.Ice => ice,
+            Surface.Rock => rock,
             _ => groomed
         };
     }

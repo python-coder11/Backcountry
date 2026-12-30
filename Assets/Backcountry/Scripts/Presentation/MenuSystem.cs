@@ -617,10 +617,10 @@ namespace Backcountry
                 Box(rx, refY, rw, 230, new Color(0.04f, 0.075f, 0.12f, 0.72f));
                 Text(rx + 18, refY + 10, rw - 36, 22, "CONTROLS REFERENCE  (KEYBOARD / MOUSE  &  GAMEPAD)", 12, Amber);
                 string[] leftLines = {
-                    "W / RT              Push off, pole, tuck & climb",
-                    "A D / Left Stick    Carve, pivot & steer",
-                    "S / LT              Brake, skid & tight turns",
-                    "Space / A           Jump & backcountry jump turn",
+                    "W / RT              Tap: double-pole • Hold fast: aero tuck",
+                    "A D / Left Stick    Carve turns (release tuck to carve tighter)",
+                    "S / LT              Brake, hockey stop & tight skids",
+                    "Space / A           Jump (hold Shift to preload big air)",
                     "Right Drag / R-Stick Free-look",
                     "T / X   Practice with free ski controls"
                 };

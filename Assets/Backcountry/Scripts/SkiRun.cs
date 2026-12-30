@@ -409,8 +409,8 @@ namespace Backcountry
                 Motor = new SkiMotor(mountain.Snow, Lab.Live);
             }
             Motor.Obstacles = mountain.Obstacles;
-            // Keep scripted smoke/playmode/lab baselines deterministic while allowing WorldQA/PerfBench full 8.2 km FreeExplore!
-            Motor.FreeExplore = capture == null || capture.WorldQaMode || capture.PerfBenchMode || capture.EnduranceMode;
+            // Keep scripted smoke/playmode/lab baselines deterministic while allowing WorldQA/MechQA/PerfBench full 8.2 km FreeExplore!
+            Motor.FreeExplore = capture == null || capture.WorldQaMode || capture.MechQaMode || capture.PerfBenchMode || capture.EnduranceMode;
 
             if (StartIndex < 0)
             {
@@ -573,7 +573,10 @@ namespace Backcountry
 
         void Drive(SkiInput input)
         {
-            if (State == Phase.Ready && (input.Tuck > .1f || Mathf.Abs(input.Turn) > .3f && Motor.Mode != TraversalMode.AlpineSkiing))
+            // Release cleanly into live gravity skiing when pushing off (W), turning skis (A/D), or hopping in (Space)
+            if (State == Phase.Ready && (input.Tuck > .1f
+                || (Motor.FreeExplore && (Mathf.Abs(input.Turn) > .25f || input.Jump))
+                || (Mathf.Abs(input.Turn) > .3f && Motor.Mode != TraversalMode.AlpineSkiing)))
                 State = Phase.Skiing;
             if (State != Phase.Skiing) return;
             Controls = input;
@@ -620,7 +623,7 @@ namespace Backcountry
                 input = Controls;
             }
 
-            input.Jump = jumpWindow > 0 && Motor.Grounded;
+            input.Jump = jumpWindow > 0 && Motor.CanJump;
             jumpWindow = input.Jump ? 0 : Mathf.Max(0, jumpWindow - Time.fixedDeltaTime);
             Motor.LandingAssist = Settings.assistLandings ? 1 : 0;
 

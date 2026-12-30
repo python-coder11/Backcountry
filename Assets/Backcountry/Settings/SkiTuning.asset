@@ -30,3 +30,4 @@ MonoBehaviour:
   groomed: {friction: 0.017, speedDrag: 0, edgeGrip: 12, braking: 13}
   powder: {friction: 0.065, speedDrag: 0.005, edgeGrip: 8, braking: 16}
   ice: {friction: 0.006, speedDrag: 0, edgeGrip: 3, braking: 8}
+  rock: {friction: 0.24, speedDrag: 0.002, edgeGrip: 1.4, braking: 4.8}

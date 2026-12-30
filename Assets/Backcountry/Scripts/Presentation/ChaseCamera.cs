@@ -139,31 +139,36 @@ namespace Backcountry
                 float inverted = Mathf.InverseLerp(0.55f, -0.15f, (pose.Rotation * Vector3.up).y);
                 offset = Vector3.Lerp(offset, Vector3.up * 1.22f, inverted);
                 eyeOffset = Vector3.Lerp(eyeOffset, offset, reset ? 1f : 1f - Mathf.Exp(-11f * clampedDt));
-                Vector3 absorbed = Vector3.ClampMagnitude(eyeOffset - offset, .095f);
+                Vector3 absorbed = Vector3.ClampMagnitude(eyeOffset - offset, .062f);
                 float accel = Mathf.Clamp(pose.Acceleration / 12f, -1f, 1f);
                 inertia = Mathf.Lerp(inertia, pose.Grounded ? accel : 0f, smooth);
                 shoulderCheck = Mathf.Lerp(shoulderCheck, pose.Switch ? 1f : 0f, fastSmooth);
 
-                // Tactile first-person snow feel: velvety buoyant float in powder, crisp hum on corduroy, sharp chatter on ice!
-                bool onSnow = pose.Grounded && !touringOrFoot && pose.Surface != Surface.Rock;
+                // Tactile first-person surface feel: velvety float in powder, crisp hum on corduroy,
+                // sharp chatter on ice, and gritty irregular granite rattle when sliding across rock!
+                bool onGroundSki = pose.Grounded && !touringOrFoot;
+                bool onSnow = onGroundSki && pose.Surface != Surface.Rock;
                 powderFeel = Mathf.Lerp(powderFeel, onSnow && pose.Surface == Surface.Powder ? 1f : 0f, smooth);
                 iceFeel    = Mathf.Lerp(iceFeel, onSnow && pose.Surface == Surface.Ice ? 1f : 0f, smooth);
-                float targetG = onSnow ? Mathf.Clamp01((pose.Load - 0.85f) * 0.72f) : 0f;
+                float targetG = onGroundSki ? Mathf.Clamp01((pose.Load - 0.85f) * 0.72f) : 0f;
                 carveG = Mathf.Lerp(carveG, targetG, fastSmooth);
-                float targetDip = onSnow ? Mathf.Clamp01(pose.Compression * 1.35f) : 0f;
+                float targetDip = onGroundSki ? Mathf.Clamp01(pose.Compression * 1.35f + pose.Stumble * 0.45f) : 0f;
                 landingDip = Mathf.Lerp(landingDip, targetDip, targetDip > landingDip ? fastSmooth : smooth);
 
                 float edgeAmt = Mathf.Abs(pose.Edge);
                 float slipAmt = Mathf.Clamp01(Mathf.Abs(pose.Slip) / 4f + pose.Brake);
                 float groundedScale = onSnow ? speed * (1f - trickBlend) * camMotion : 0f;
 
-                // Soft buoyant low-frequency wave in deep powder vs crisp high-frequency chatter on hardpack/ice
+                // Soft buoyant low-frequency wave in deep powder vs crisp high-frequency chatter on hardpack/ice/rock
                 float powBobY = powderFeel * Mathf.Sin(tactileTime * 3.8f) * 0.016f * groundedScale;
                 float powRoll = powderFeel * Mathf.Sin(tactileTime * 2.9f + 0.7f) * 0.55f * groundedScale;
                 float firmMask = (1f - powderFeel) * groundedScale;
-                float chatterAmp = firmMask * (0.14f + 0.24f * edgeAmt + 0.28f * slipAmt) * (1f + 0.85f * iceFeel);
-                float microPitch = (Mathf.Sin(tactileTime * 31f) * 0.6f + Mathf.Sin(tactileTime * 53f) * 0.4f) * chatterAmp;
-                float microRoll  = Mathf.Sin(tactileTime * 39f + 1.3f) * chatterAmp * 0.85f;
+                float rockAmp = pose.RockScrape * (1f - trickBlend) * camMotion * 1.25f;
+                float chatterAmp = firmMask * (0.14f + 0.24f * edgeAmt + 0.28f * slipAmt) * (1f + 0.85f * iceFeel) + rockAmp;
+                float microPitch = (Mathf.Sin(tactileTime * 31f) * 0.6f + Mathf.Sin(tactileTime * 53f) * 0.4f) * chatterAmp
+                    + pose.Stumble * Mathf.Sin(tactileTime * 22f) * 1.8f * camMotion;
+                float microRoll  = Mathf.Sin(tactileTime * 39f + 1.3f) * chatterAmp * 0.85f
+                    + pose.Stumble * Mathf.Sin(tactileTime * 19f + 0.5f) * 2.4f * camMotion;
 
                 // Gentle breathing cadence while stopped taking in a summit or glade vista
                 float still = pose.Grounded ? 1f - Mathf.Clamp01(pose.Speed / 1.4f) : 0f;

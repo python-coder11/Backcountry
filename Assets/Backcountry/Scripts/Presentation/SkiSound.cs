@@ -83,9 +83,10 @@ namespace Backcountry
             bool touring = m.Mode == TraversalMode.SkiTouring;
 
             // Alpine wind builds nonlinearly with speed & audibly hushes when ducking into sheltered spruce glades
-            targetWind = 0.050f + (0.34f * pace + 0.68f * pace * pace) * (1f - 0.38f * targetForest);
-            // Subtle ski-shell / goggle air rush on fast carves & drops
-            targetShell = !onFoot && !touring ? pace * pace * (0.25f + 0.75f * Mathf.Abs(m.Edge)) : 0f;
+            float tuckRush = m.AeroTuck * pace * 0.22f;
+            targetWind = 0.050f + (0.34f * pace + 0.74f * pace * pace + tuckRush) * (1f - 0.38f * targetForest);
+            // Subtle ski-shell / goggle air rush on fast carves, aero tucks & drops
+            targetShell = !onFoot && !touring ? pace * pace * (0.28f + 0.72f * Mathf.Max(Mathf.Abs(m.Edge), m.AeroTuck * 0.85f)) : 0f;
 
             Vector3 source = Vector3.Lerp(skis[1].Point, skis[0].Point, skis[0].Pressure);
             targetPan = Mathf.Clamp(Vector3.Dot(listener.right, source - listener.position) * .88f, -.38f, .38f);
@@ -108,13 +109,26 @@ namespace Backcountry
                 pendingPoleClick = touring ? .42f : .35f;
             }
 
-            if (!m.Grounded || onFoot || surface == Surface.Rock)
+            if (!m.Grounded || onFoot)
             {
                 targetScrape = 0f;
                 targetEdgeRing = 0f;
                 targetPowder = 0f;
                 targetPlume = Mathf.Clamp01(powderPlume * 0.4f);
                 targetTourSwish = 0f;
+                return;
+            }
+
+            // Realistic gritty steel-edge-on-granite rock scraping sound when sliding across exposed rock slabs!
+            if (surface == Surface.Rock)
+            {
+                float rockDrive = Mathf.Clamp01(m.RockScrape + Mathf.Sqrt(pace) * 0.55f);
+                targetTourSwish = 0f;
+                targetPowder = 0f;
+                targetPlume = 0f;
+                targetScrape = rockDrive * (1.25f + 0.45f * Mathf.Abs(m.Edge));
+                targetEdgeRing = rockDrive * 0.95f;
+                targetBrightness = 0.94f;
                 return;
             }
 

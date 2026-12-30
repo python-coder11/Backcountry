@@ -60,6 +60,13 @@ namespace Backcountry
         public Quaternion Rotation { get; private set; }
         public float StridePhase { get; private set; }
         public float PolePush { get; private set; }
+        public float PoleCycle { get; private set; }
+        public float AeroTuck { get; private set; }
+        public float PumpBoost { get; private set; }
+        public float RockScrape { get; private set; }
+        public float Stumble { get; private set; }
+        public float JumpCooldown { get; private set; }
+        public bool CanJump => Grounded && (!FreeExplore || JumpCooldown <= 0f);
         public float Preload { get; private set; }
         public float Grab { get; private set; }
         public float Flip { get; private set; }
@@ -71,7 +78,8 @@ namespace Backcountry
         public float LastHitSpeed { get; private set; }
         public float LandingAssist { get; set; } = 1;
         float spinRate, flipRate, hockeySide;
-        bool pitchArmed;
+        float jumpFatigue, poleStrokeTime, poleStrokeDur, poleTapBonus, crestMemory, carveEnergy, prevAbsEdge;
+        bool pitchArmed, prevTuckHeld;
         Vector3 takeoffUp, airUp;
         public float Slip => Vector3.Dot(Velocity, Orientation(normal) * Vector3.right);
         public float Speed => Velocity.magnitude;
@@ -98,6 +106,17 @@ namespace Backcountry
             SideForce = 0;
             StridePhase = 0;
             PolePush = 0;
+            PoleCycle = 0;
+            AeroTuck = 0;
+            PumpBoost = 0;
+            RockScrape = 0;
+            Stumble = 0;
+            JumpCooldown = 0;
+            jumpFatigue = crestMemory = carveEnergy = prevAbsEdge = 0;
+            poleStrokeTime = -1f;
+            poleStrokeDur = 0.80f;
+            poleTapBonus = 1f;
+            prevTuckHeld = false;
             LastObstacleContact = default;
             normal = Normal(Position);
             Rotation = Orientation(normal);
@@ -106,6 +125,10 @@ namespace Backcountry
         public void Stop()
         {
             spinRate = flipRate = Flip = Spin = Grab = Preload = HockeyStop = AirTime = hockeySide = 0;
+            AeroTuck = PumpBoost = RockScrape = Stumble = JumpCooldown = 0;
+            jumpFatigue = crestMemory = carveEnergy = prevAbsEdge = 0;
+            poleStrokeTime = -1f;
+            prevTuckHeld = false;
             Crash = false;
             LastHitSpeed = 0;
             Velocity = Vector3.zero;
@@ -196,9 +219,12 @@ namespace Backcountry
             }
         }
 
-        void Glide(float speed, float dt, bool technical)
+        void Glide(float speed, float dt, bool technical, float rawTuck, bool tuckTapped)
         {
             var surface = tuning.For(Surface);
+            // In open-world skiing, powder glides with buoyant freeride flow (still noticeably slower than groomers)
+            float surfFriction = FreeExplore && Surface == Surface.Powder ? surface.friction * 0.78f : surface.friction;
+            float surfSpeedDrag = FreeExplore && Surface == Surface.Powder ? surface.speedDrag * 0.62f : surface.speedDrag;
             Vector3 downhill = Vector3.ProjectOnPlane(Vector3.down, normal) * tuning.gravity;
             Vector3 v = Velocity + downhill * dt;
             float edge = Mathf.Abs(Edge);
@@ -210,21 +236,102 @@ namespace Backcountry
             }
             Load = Mathf.Clamp(support / tuning.gravity, 0, 3);
 
-            // Low-speed pivoting, sidestepping & flat pole-pushing in open-world exploration
+            // Low-speed rhythmic double-poling / skating, sidestepping & high-speed aerodynamic tuck in open-world skiing
             PolePush = 0f;
+            PumpBoost = Mathf.MoveTowards(PumpBoost, 0f, dt * 3.8f);
             if (FreeExplore)
             {
                 Vector3 skiForward = Vector3.ProjectOnPlane(Quaternion.Euler(0, Heading, 0) * Vector3.forward, normal).normalized;
-                // Pole-assisted propulsion across flats, saddles and gentle terrain
-                if (Tuck > 0.08f && speed < 5.4f && Brake < 0.2f)
+
+                // 1. Rhythmic Double-Poling & Ski-Skating (discrete physical stroke pulses below ~8.5-9.5 m/s;
+                //    NO smooth invisible electric motor! Tapping W rhythmically yields snappier, stronger strokes!)
+                bool canPole = speed < 9.4f && Brake < 0.2f && !Switch;
+                if (canPole && (tuckTapped || (rawTuck > 0.15f && poleStrokeTime < 0f)))
                 {
-                    float flatFactor = Mathf.Clamp01(1f - speed / 5.4f);
-                    float uphillPenalty = Mathf.Clamp01(1f - Mathf.Max(0f, skiForward.y) * 4.5f);
-                    float push = Tuck * 5.2f * flatFactor * uphillPenalty;
-                    v += skiForward * (push * dt);
-                    PolePush = Tuck * flatFactor * uphillPenalty;
-                    StridePhase += (1.8f + speed * 0.5f) * dt;
+                    if (tuckTapped && (poleStrokeTime < 0f || poleStrokeTime >= poleStrokeDur * 0.62f))
+                    {
+                        // Crisp athletic double-pole tap: starts ready to plant cleanly with a rhythmic cadence bonus!
+                        poleTapBonus = 1.34f;
+                        poleStrokeDur = 0.66f;
+                        poleStrokeTime = poleStrokeTime < 0f ? poleStrokeDur * 0.24f : 0f;
+                    }
+                    else if (poleStrokeTime < 0f)
+                    {
+                        // Holding W at low speed cycles steady human double-pole strokes
+                        poleTapBonus = 1.0f;
+                        poleStrokeDur = 0.84f;
+                        poleStrokeTime = poleStrokeDur * 0.24f;
+                    }
                 }
+
+                if (poleStrokeTime >= 0f)
+                {
+                    poleStrokeTime += dt;
+                    float u = poleStrokeTime / Mathf.Max(0.2f, poleStrokeDur);
+                    if (u >= 1f)
+                    {
+                        if (canPole && rawTuck > 0.15f)
+                        {
+                            poleTapBonus = 1.0f;
+                            poleStrokeDur = 0.84f;
+                            poleStrokeTime -= poleStrokeDur;
+                            u = poleStrokeTime / poleStrokeDur;
+                        }
+                        else
+                        {
+                            poleStrokeTime = -1f;
+                            u = 1f;
+                        }
+                    }
+
+                    if (poleStrokeTime >= 0f)
+                    {
+                        PoleCycle = u * (Mathf.PI * 2f);
+                        // Discrete physical stroke: 0..0.28 reach forward, 0.28..0.74 plant & drive pulse, 0.74..1.0 glide!
+                        float drive = (u >= 0.28f && u <= 0.74f)
+                            ? Mathf.Sin(((u - 0.28f) / 0.46f) * Mathf.PI)
+                            : 0f;
+                        float maxPoleSpeed = poleTapBonus > 1.05f ? 9.4f : 8.2f;
+                        float speedTaper = Mathf.Clamp01(1f - speed / maxPoleSpeed);
+                        float uphillPenalty = Mathf.Clamp01(1f - Mathf.Max(0f, skiForward.y) * 2.4f);
+                        float rockPenalty = Surface == Surface.Rock ? 0.52f : 1f;
+                        float pushAccel = drive * 10.6f * poleTapBonus * speedTaper * uphillPenalty * rockPenalty;
+                        v += skiForward * (pushAccel * dt);
+                        // Active poling presence drives synchronized double-pole arm & torso animation
+                        PolePush = Mathf.Clamp01(speedTaper * uphillPenalty * (0.45f + 0.55f * drive));
+                        StridePhase += (2.4f + speed * 0.35f) * dt;
+                    }
+                }
+                else
+                {
+                    PoleCycle = Mathf.MoveTowards(PoleCycle, 0f, dt * 6f);
+                }
+
+                // 2. True Aerodynamic Downhill Tuck: engages purely at gliding speed (> 4.5 m/s) to cut air drag
+                //    (ZERO fake forward thrust!), naturally rising slightly when cranking sharp edge angles!
+                float speedGate = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(4.2f, 8.6f, speed));
+                float targetAero = (!Switch && Brake < 0.12f)
+                    ? Mathf.Clamp01(Tuck * speedGate * (1f - 0.36f * edge))
+                    : 0f;
+                AeroTuck = Mathf.MoveTowards(AeroTuck, targetAero, dt * (targetAero > AeroTuck ? 3.8f : 6.2f));
+
+                // 3. Terrain-Roller Pumping: pressing skis down the backside of rollers / gully compressions
+                //    converts vertical terrain relief into authentic forward momentum!
+                if (Load < 0.90f && speed > 4.2f)
+                    crestMemory = Mathf.Min(1f, crestMemory + (0.90f - Load) * 3.8f * dt);
+                else
+                    crestMemory = Mathf.MoveTowards(crestMemory, 0f, 1.25f * dt);
+
+                if (crestMemory > 0.04f && Load > 1.03f && speed > 4.2f && Brake < 0.1f && Surface != Surface.Rock)
+                {
+                    float compLoad = Mathf.Clamp01((Load - 1.03f) * 1.45f);
+                    float activePump = 0.42f + 0.58f * Mathf.Max(rawTuck, technical ? 0.95f : 0f);
+                    float pumpAccel = compLoad * crestMemory * activePump * 4.6f;
+                    Vector3 travelDir = v.sqrMagnitude > 1e-4f ? v.normalized : skiForward;
+                    v += travelDir * (pumpAccel * dt);
+                    PumpBoost = Mathf.Max(PumpBoost, Mathf.Clamp01(pumpAccel / 2.8f));
+                }
+
                 // Plant one ski across the hill at walking pace (when not finishing a high-speed hockey stop).
                 if (speed < 1.6f && hockeySide == 0f && Brake > .6f && Mathf.Abs(Edge) > .1f)
                 {
@@ -238,6 +345,10 @@ namespace Backcountry
                 if (PolePush > 0)
                     v += Orientation(normal) * Vector3.right * (Edge * PolePush * 2 * dt);
             }
+            else
+            {
+                AeroTuck = 0f;
+            }
 
             // Outside support rises with the lateral load requested by the skier.
             float radius = tuning.carveRadius * Mathf.Cos(edge * tuning.maxEdgeDegrees * Mathf.Deg2Rad);
@@ -249,9 +360,11 @@ namespace Backcountry
             float capacity = tuning.gravity * tuning.lateralG * Load * Mathf.Sqrt(bite)
                 * (1 - .45f * Compression);
 
-            // Tighter short-radius turn / controlled skid authority when blending light braking + steering in FreeExplore
+            // Real skiing trade-off: staying tucked low widens your turn radius (super-G arcs);
+            // rising out of the tuck restores snappy slalom carving & tight skid turns!
+            float tuckRadiusScale = FreeExplore ? 1f + 0.68f * AeroTuck : 1f;
             float tightTurnBoost = FreeExplore ? 1f + 0.55f * Brake : 1f;
-            float effRadius = radius / tightTurnBoost;
+            float effRadius = (radius * tuckRadiusScale) / tightTurnBoost;
 
             // Edge angle shortens the projected sidecut radius.
             float curvature = Edge * (.5f + .625f * pressure) / effRadius;
@@ -294,8 +407,8 @@ namespace Backcountry
                     float baseYawDeg = yaw * Mathf.Rad2Deg;
                     if (speed <= 2.6f)
                     {
-                        // Grounded low-speed turning / stepping in place (no frantic spinning).
-                        float slowRate = Mathf.Lerp(technical ? 86f : 68f, technical ? 0.72f * tuning.pivotRate : 0f, Mathf.SmoothStep(0, 1, speed / 2.6f));
+                        // Responsive grounded low-speed kick-turn / step around in place (easy to turn off obstacles/flats).
+                        float slowRate = Mathf.Lerp(technical ? 105f : 92f, technical ? 0.72f * tuning.pivotRate : 0f, Mathf.SmoothStep(0, 1, speed / 2.6f));
                         Heading = WrapAngle(Heading + (baseYawDeg + Edge * slowRate) * dt);
                     }
                     else
@@ -305,7 +418,7 @@ namespace Backcountry
                         float driftDeg = Mathf.DeltaAngle(refTravel, Heading);
                         float pivotAuth = technical
                             ? 0.72f
-                            : 0.20f * Mathf.InverseLerp(0.65f, 1f, edge);
+                            : 0.20f * Mathf.InverseLerp(0.65f, 1f, edge) * (1f - 0.65f * AeroTuck);
 
                         // Prevent continuous 360-degree spinning on snow during normal turns: taper extra brushed
                         // pivot smoothly to zero as the skis reach a natural ~42-deg skid angle.
@@ -344,17 +457,53 @@ namespace Backcountry
                 v = Vector3.ClampMagnitude(v, availableSpeed);
                 // A released edge lets the skier sideslip. Grip recovers as they stand back up.
                 if (technical) v = Vector3.MoveTowards(v, Vector3.Project(v, across), surface.braking * Brake * dt);
+
+                // 4. Clean Carve-Exit Rebound: loading a genuine high-g rail-to-rail arc stores ski camber energy
+                //    that snaps forward as you release the edge into the next turn (cannot be farmed by flat wiggling!)
+                if (edge > 0.42f && skid < 0.20f && Brake < 0.08f && speed > 6.5f
+                    && Mathf.Abs(SideForce) > 3.5f && Surface != Surface.Rock && Surface != Surface.Ice)
+                {
+                    carveEnergy = Mathf.Min(1f, carveEnergy + edge * Mathf.Clamp01(Load) * 0.95f * dt);
+                }
+                else if (carveEnergy > 0.05f && edge < prevAbsEdge - 0.01f && Brake < 0.1f && skid < 0.26f)
+                {
+                    float releaseSnap = Mathf.Min(carveEnergy, (prevAbsEdge - edge) * 2.2f + dt * 1.8f);
+                    carveEnergy = Mathf.Max(0f, carveEnergy - releaseSnap);
+                    if (v.sqrMagnitude > 1f)
+                    {
+                        v += v.normalized * (releaseSnap * 1.55f);
+                        PumpBoost = Mathf.Max(PumpBoost, Mathf.Clamp01(releaseSnap * 3.5f));
+                    }
+                }
+                else
+                {
+                    carveEnergy = Mathf.MoveTowards(carveEnergy, 0f, (skid > 0.25f ? 2.4f : 0.75f) * dt);
+                }
+                prevAbsEdge = edge;
             }
-            float drag = Mathf.Lerp(tuning.uprightDrag, tuning.tuckDrag, Tuck);
-            if (FreeExplore) drag *= Mathf.Lerp(0.89f, 0.76f, Tuck);
-            drag += surface.speedDrag;
+            float drag;
+            if (FreeExplore)
+            {
+                // Distinct real alpine drag contrast: upright athletic skiing (~75-85 km/h on reds)
+                // vs sleek aerodynamic tuck (~105-135+ km/h on steep faces) purely via drag reduction!
+                drag = Mathf.Lerp(tuning.uprightDrag * 0.78f, tuning.tuckDrag * 0.56f, AeroTuck);
+            }
+            else
+            {
+                drag = Mathf.Lerp(tuning.uprightDrag, tuning.tuckDrag, Tuck);
+            }
+            drag += surfSpeedDrag;
             float brakeMult = 1f;
             if (FreeExplore && !technical && Brake > 0.12f)
             {
                 float transverse = Mathf.Abs(Mathf.Sin(Mathf.DeltaAngle(Travel, Heading) * Mathf.Deg2Rad));
                 brakeMult = 0.80f + 0.42f * transverse;
             }
-            float resistance = surface.friction * tuning.gravity * Load + drag * v.sqrMagnitude
+            // Sloppy high-angle skidding dissipates extra snow-plowing resistance (rewarding clean carving!)
+            float skidDrag = FreeExplore && !technical && Brake < 0.1f && skid > 0.22f
+                ? (skid - 0.22f) * (skid - 0.22f) * surface.braking * 0.18f
+                : 0f;
+            float resistance = surfFriction * tuning.gravity * Load + drag * v.sqrMagnitude + skidDrag
                 + surface.braking * (FreeExplore && technical ? 0 : Brake * brakeMult) * Mathf.Min(1, Load / normal.y);
             Velocity = Vector3.MoveTowards(v, Vector3.zero, resistance * dt);
         }
@@ -403,18 +552,30 @@ namespace Backcountry
             Grab = Mathf.MoveTowards(Grab, input.Grab ? 1 : 0, 6 * dt);
         }
 
-        void Land(Vector3 up)
+        void Land(Vector3 up, Surface landSurface)
         {
             // Both ski ends are valid. Measure the error from the nearer end.
             Vector3 flat = Vector3.ProjectOnPlane(Velocity, up);
             float across = Mathf.Abs(Vector3.Dot(flat, Orientation(up) * Vector3.right));
             float pitchError = Mathf.Abs(WrapAngle(Flip));
             float allowance = Mathf.Clamp01(LandingAssist);
+            float rockHarshness = landSurface == Surface.Rock ? Impact * 0.25f : 0f;
             float imbalance = Mathf.Max(0, across - 2 - allowance * 2)
-                + Mathf.Max(0, pitchError - 12 - allowance * 18) * .13f + Grab * 2;
-            Crash = Impact > 13 || pitchError > 75 || imbalance > 12;
+                + Mathf.Max(0, pitchError - 12 - allowance * 18) * .13f + Grab * 2 + rockHarshness;
+            Crash = Impact > (landSurface == Surface.Rock ? 10.5f : 13f) || pitchError > 75 || imbalance > 12;
             Compression = Mathf.Clamp01((Impact + imbalance) / 8);
-            Velocity = Crash ? Vector3.zero : flat * Mathf.Exp(-.065f * imbalance);
+            // Landing compression absorbs vertical drop energy and scrubs a realistic fraction of glide speed
+            float impactScrub = Mathf.Max(0f, Impact - 1.0f) * (landSurface == Surface.Powder ? 0.022f : 0.016f);
+            Velocity = Crash ? Vector3.zero : flat * Mathf.Exp(-(.065f * imbalance + impactScrub));
+            // Real knee-absorption recovery prevents pogo-stick jump spamming on tick 1 of landing!
+            JumpCooldown = 0.38f + Compression * 0.24f;
+            if (landSurface == Surface.Rock && Impact > 3.2f)
+            {
+                LastObstacleContact = new ObstacleContact {
+                    Hit = true, Kind = ObstacleKind.Rock, ResolvedPosition = Position,
+                    Normal = up, ImpactSpeed = Impact, ImpactCos = 0.75f
+                };
+            }
             flipRate = spinRate = Flip = Grab = 0;
         }
 
@@ -425,13 +586,26 @@ namespace Backcountry
             Impact = 0;
             LastObstacleContact = default;
             Compression = Mathf.MoveTowards(Compression, 0, dt / tuning.recoverySeconds);
+            Stumble = Mathf.MoveTowards(Stumble, 0f, dt * 2.2f);
+            if (Grounded)
+            {
+                JumpCooldown = Mathf.Max(0f, JumpCooldown - dt);
+                jumpFatigue = Mathf.MoveTowards(jumpFatigue, 0f, dt * 0.45f);
+            }
+            float rawTuck = Mathf.Clamp01(input.Tuck);
+            bool tuckHeld = rawTuck > 0.22f;
+            bool tuckTapped = tuckHeld && !prevTuckHeld;
+            prevTuckHeld = tuckHeld;
+
             float braking = Mathf.Clamp01(input.Brake);
             Brake = speed == 0 ? braking : Mathf.MoveTowards(Brake, braking, dt * 8);
-            Tuck = Mathf.MoveTowards(Tuck, Mathf.Clamp01(input.Tuck) * (1 - Brake), dt * 5);
+            Tuck = Mathf.MoveTowards(Tuck, rawTuck * (1 - Brake), dt * 5);
             float turn = Mathf.Clamp(input.Turn, -1, 1);
 
             if (Mode != TraversalMode.AlpineSkiing)
             {
+                AeroTuck = 0f;
+                PumpBoost = 0f;
                 if (Grounded)
                     StepTouringOrFoot(input, dt);
                 else
@@ -442,26 +616,65 @@ namespace Backcountry
             }
             else
             {
-                Edge = Mathf.MoveTowards(Edge, Grounded ? turn : 0, dt * tuning.weightTransfer);
+                float edgeRate = FreeExplore ? tuning.weightTransfer * (1f - 0.30f * AeroTuck) : tuning.weightTransfer;
+                Edge = Mathf.MoveTowards(Edge, Grounded ? turn : 0, dt * edgeRate);
                 if (Grounded)
                 {
-                    Glide(speed, dt, input.Technical);
+                    Glide(speed, dt, input.Technical, rawTuck, tuckTapped);
                     if (FreeExplore)
                     {
                         Preload = Mathf.MoveTowards(Preload, input.Technical ? 1 : 0, 3 * dt);
                         Compression = Mathf.Max(Compression, Mathf.Clamp01((Load - 1) * .22f));
                     }
-                    if (input.Jump)
+                    bool jumpAccepted = input.Jump && CanJump;
+                    if (jumpAccepted)
                     {
-                        Velocity += normal * (tuning.jumpSpeed * (1 + tuning.loadBoost * Preload));
+                        if (FreeExplore)
+                        {
+                            // Pure gravity-opposed vertical pop + stamina fatigue:
+                            // eliminates the slope-normal downhill speed exploit while keeping preloaded jumps & kickers crisp!
+                            float fatigueMult = Mathf.Lerp(1f, 0.44f, jumpFatigue);
+                            float popSpeed = tuning.jumpSpeed * (0.94f + (tuning.loadBoost + 0.02f) * Preload) * fatigueMult;
+                            Velocity += Vector3.up * popSpeed;
+                            // Slight ski-base flex check on quick unloaded flat/slope hops
+                            if (speed > 2.5f && Preload < 0.2f)
+                            {
+                                Vector3 hVel = new(Velocity.x, 0f, Velocity.z);
+                                float hMag = hVel.magnitude;
+                                if (hMag > 0.5f)
+                                {
+                                    float check = Mathf.Min(0.42f, hMag * 0.032f);
+                                    Velocity -= new Vector3((hVel.x / hMag) * check, 0f, (hVel.z / hMag) * check);
+                                }
+                            }
+                            jumpFatigue = Mathf.Clamp01(jumpFatigue + 0.52f);
+                            poleStrokeTime = -1f;
+                            AeroTuck = 0f;
+                        }
+                        else
+                        {
+                            Velocity += normal * (tuning.jumpSpeed * (1 + tuning.loadBoost * Preload));
+                        }
                         Preload = 0;
+                        Grounded = false;
                     }
-                    Grounded = !input.Jump;
                 }
                 else
                 {
-                    if (FreeExplore) RotateInAir(input, turn, dt);
-                    else Heading = Mathf.Clamp(Heading + turn * tuning.airTurnRate * dt, -90, 90);
+                    AeroTuck = Mathf.MoveTowards(AeroTuck, 0f, dt * 6f);
+                    PumpBoost = Mathf.MoveTowards(PumpBoost, 0f, dt * 5f);
+                    if (FreeExplore)
+                    {
+                        RotateInAir(input, turn, dt);
+                        // Real aerodynamic air resistance continues acting in flight (prevents jump-spam bypassing drag!)
+                        float airDrag = Mathf.Lerp(tuning.uprightDrag * 1.05f, tuning.tuckDrag * 1.10f,
+                            Mathf.Clamp01(Grab * 0.65f + Tuck * 0.35f));
+                        Velocity = Vector3.MoveTowards(Velocity, Vector3.zero, airDrag * Velocity.sqrMagnitude * dt);
+                    }
+                    else
+                    {
+                        Heading = Mathf.Clamp(Heading + turn * tuning.airTurnRate * dt, -90, 90);
+                    }
                     Velocity += Vector3.down * (tuning.gravity * dt);
                 }
             }
@@ -509,7 +722,7 @@ namespace Backcountry
                 AirTime = 0f;
             }
 
-            // Swept 3D environmental obstacle collision resolution (trunks, boulders, crags, outcrops, logs)
+            // Swept 3D environmental obstacle collision resolution (trunks, boulders, crags, outcrops, cliff buttresses, logs)
             if (Obstacles != null && Obstacles.ResolveMovement(prevPos, next, Velocity, 0.34f, 1.72f, out var hit))
             {
                 LastObstacleContact = hit;
@@ -521,6 +734,15 @@ namespace Backcountry
                 {
                     next.y = hitGround;
                     Grounded = true;
+                }
+                // Post-ground-snap depenetration guard: pushing downhill on a steep slope lowers next.y,
+                // which could touch the wider base of a tapered rock/buttress capsule — re-verify cleanly!
+                if (FreeExplore && Obstacles.ResolveMovement(next, next, Vector3.zero, 0.34f, 1.72f, out var postHit))
+                {
+                    next = postHit.ResolvedPosition;
+                    up = Normal(next);
+                    float postGround = snow.Height(next.x, next.z);
+                    if (Grounded || next.y <= postGround) next.y = postGround;
                 }
 
                 if (!FreeExplore)
@@ -536,12 +758,14 @@ namespace Backcountry
                 ResolvePhysicalObstacleImpact(in hit, up);
             }
 
+            Surface nextSurface = snow.SurfaceAt(next.x, next.z);
             if (FreeExplore && Mode == TraversalMode.AlpineSkiing && !wasGrounded && Grounded)
-                Land(up);
+                Land(up, nextSurface);
 
-            // Catch the skis at the snow line. Airborne crossings are free, and boots
-            // can traverse a face after a bad landing or a saved-position restore.
-            if (Grounded && Mode != TraversalMode.OnFoot && snow.SurfaceAt(next.x, next.z) == Surface.Rock)
+            // Realistic rock interaction:
+            // In FreeExplore, skis SLIDE & SCRAPE across exposed granite slabs/scree with high friction & low edge grip
+            // (never freezing into an invisible brick wall or snapping back inside nearby rock colliders!).
+            if (!FreeExplore && Grounded && Mode != TraversalMode.OnFoot && nextSurface == Surface.Rock)
             {
                 float strike = Mathf.Max(speed, Impact);
                 if (wasGrounded)
@@ -565,10 +789,18 @@ namespace Backcountry
             }
             Position = next;
             normal = up;
+            RockScrape = FreeExplore && Grounded && Mode == TraversalMode.AlpineSkiing && nextSurface == Surface.Rock
+                ? Mathf.Clamp01(Speed / 10f)
+                : 0f;
             Acceleration = (Speed - speed) / Mathf.Max(dt, 1e-4f);
+            // On extreme >26 deg couloirs & cliff faces, skis still hug the true slope while the body stays
+            // naturally balanced upright against gravity instead of sticking perpendicular out of a sheer wall!
+            Vector3 skiBodyUp = FreeExplore && Grounded
+                ? Vector3.Slerp(normal, Vector3.up, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(26f, 62f, Slope)) * 0.62f)
+                : normal;
             Vector3 targetUp = Mode == TraversalMode.OnFoot
                 ? Vector3.Slerp(up, Vector3.up, 0.72f)
-                : (Grounded ? normal : Vector3.Slerp(normal, Vector3.up, .45f));
+                : (Grounded ? skiBodyUp : Vector3.Slerp(normal, Vector3.up, .45f));
             if (FreeExplore && !Grounded && Mode == TraversalMode.AlpineSkiing)
             {
                 // Smoothly level the airborne reference frame toward the upcoming landing slope
@@ -591,7 +823,7 @@ namespace Backcountry
             if (Mode != TraversalMode.AlpineSkiing)
             {
                 // OnFoot / SkiTouring: clean solid blocking & smooth tangential slide, zero bounce or snagging
-                Vector3 slid = vTang * 0.82f;
+                Vector3 slid = vTang * 0.85f + n * 0.12f;
                 Velocity = Grounded ? Vector3.ProjectOnPlane(slid, up) : new Vector3(slid.x, Velocity.y, slid.z);
                 return;
             }
@@ -599,30 +831,56 @@ namespace Backcountry
             bool heavyDirect = hit.IsDirect && hit.ImpactSpeed >= 4.5f;
             if (heavyDirect)
             {
-                // Direct solid impact: strong realistic speed loss & knee absorption, smooth recovery (no stuck freeze!)
-                Vector3 damped = Vector3.ClampMagnitude(vTang * 0.20f + n * Mathf.Min(0.42f, vInto * 0.045f), 1.80f);
+                // Direct solid impact: strong speed loss + crisp outward recoil separation so slope gravity
+                // NEVER immediately glues the skier back against the uphill face of a trunk or boulder!
+                Vector3 tangDir = vTang.sqrMagnitude > 0.04f ? vTang.normalized : Vector3.Cross(Vector3.up, n).normalized;
+                float bounceOut = Mathf.Clamp(0.95f + vInto * 0.07f, 0.95f, 1.85f);
+                Vector3 damped = Vector3.ClampMagnitude(vTang * 0.24f + tangDir * 0.38f + n * bounceOut, 2.25f);
                 Velocity = Grounded ? Vector3.ProjectOnPlane(damped, up) : new Vector3(damped.x, Mathf.Min(Velocity.y, 0.5f), damped.z);
                 Impact = Mathf.Max(Impact, Mathf.Min(6f, hit.ImpactSpeed * 0.45f));
                 Compression = Mathf.Clamp01(Compression + Mathf.Clamp(hit.ImpactSpeed / 14f, 0.45f, 0.92f));
+                Stumble = Mathf.Clamp01(Stumble + Mathf.Clamp(hit.ImpactSpeed / 11f, 0.55f, 1.0f));
+                AeroTuck = 0f;
                 Edge *= 0.25f;
+                if (Grounded && damped.sqrMagnitude > 0.25f)
+                {
+                    float escapeDeg = Mathf.Atan2(damped.x, damped.z) * Mathf.Rad2Deg;
+                    if (Switch) escapeDeg += 180f;
+                    Heading = WrapAngle(Mathf.LerpAngle(Heading, escapeDeg, 0.38f));
+                }
             }
             else
             {
-                // Glancing deflection: realistic tangential slide, proportional momentum bleed, gentle heading deflection
+                // Glancing deflection & low-speed tree/rock brushing: smooth tangential slide + clean outward clearance!
                 float grazeRatio = Mathf.Clamp01(hit.ImpactCos / 0.62f);
-                float retention = Mathf.Lerp(0.88f, 0.54f, grazeRatio);
-                Vector3 deflected = vTang * retention + n * Mathf.Min(0.30f, vInto * 0.04f);
+                float retention = Mathf.Lerp(0.90f, 0.58f, grazeRatio);
+                float sepOut = Mathf.Clamp(0.32f + vInto * 0.055f, 0.32f, 0.90f);
+                Vector3 deflected = vTang * retention + n * sepOut;
+
+                // Anti-wedge step-out: if pinched in a multi-obstacle V-crevice or actively steering around a trunk/rock
+                // at low speed, smoothly push outward & laterally in the steering direction so the skier NEVER gets wedged!
+                if (Grounded && (hit.IsPinched || (hit.ImpactSpeed < 3.5f && Mathf.Abs(Edge) > 0.15f)))
+                {
+                    Vector3 tangRight = new Vector3(-n.z, 0f, n.x);
+                    float sideSign = Mathf.Abs(Edge) > 0.10f ? Mathf.Sign(Edge) : (Vector3.Dot(vTang, tangRight) >= 0f ? 1f : -1f);
+                    float escapeScale = hit.IsPinched ? 2.4f : 1.15f;
+                    deflected += n * (hit.IsPinched ? 1.55f : 0.45f) + tangRight * (sideSign * escapeScale);
+                }
+
                 Velocity = Grounded ? Vector3.ProjectOnPlane(deflected, up) : new Vector3(deflected.x, Velocity.y, deflected.z);
 
-                if (Grounded && deflected.sqrMagnitude > 0.35f)
+                // Only deflect ski heading on real moving grazes (> 2.5 m/s) — never fight the player's steering
+                // when turning out of a tree or boulder pocket at low speed!
+                if (Grounded && hit.ImpactSpeed >= 2.5f && deflected.sqrMagnitude > 0.35f)
                 {
                     float deflectHeading = Mathf.Atan2(deflected.x, deflected.z) * Mathf.Rad2Deg;
                     if (Switch) deflectHeading += 180;
-                    Heading = WrapAngle(Mathf.LerpAngle(Heading, deflectHeading, Mathf.Lerp(0.32f, 0.64f, grazeRatio)));
+                    Heading = WrapAngle(Mathf.LerpAngle(Heading, deflectHeading, Mathf.Lerp(0.30f, 0.60f, grazeRatio)));
                 }
                 float mildImp = hit.ImpactSpeed * hit.ImpactCos * 0.35f;
                 Impact = Mathf.Max(Impact, mildImp);
                 Compression = Mathf.Clamp01(Compression + Mathf.Clamp(mildImp / 8f, 0.08f, 0.46f));
+                Stumble = Mathf.Clamp01(Stumble + Mathf.Clamp(mildImp / 7f, 0.12f, 0.55f));
             }
         }
     }

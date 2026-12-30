@@ -134,6 +134,7 @@ namespace Backcountry
         readonly Vector4[] uploadParams = new Vector4[BatchLimit];
         readonly float[] uploadFades = new float[BatchLimit];
         readonly MaterialPropertyBlock mpb = new();
+        readonly List<ObstacleVolume> sharedCandidates = new(64);
 
         int streamFrame;
         int lastCenterCx = int.MinValue, lastCenterCz = int.MinValue;
@@ -272,17 +273,17 @@ namespace Backcountry
                     target.AddCapsule(Pt(0.15f, 1.45f, 0.15f), Pt(0.25f, 2.85f, 0.15f),
                         1.65f * avgScale, 1.15f * avgScale, ObstacleKind.Rock);
                     break;
-                case 13: // Monumental AlpineCliffButtress (~27 m)
-                    target.AddCapsule(Pt(-6.8f, 1.2f, 0.0f), Pt(6.8f, 1.2f, 0.0f),
-                        4.2f * avgScale, 4.2f * avgScale, ObstacleKind.Rock);
-                    target.AddCapsule(Pt(0.0f, 1.0f, -0.8f), Pt(0.0f, 8.2f, 0.4f),
-                        4.8f * avgScale, 3.2f * avgScale, ObstacleKind.Rock);
+                case 13: // Monumental AlpineCliffButtress (~27 m): hug solid granite core tightly, zero invisible air balloons!
+                    target.AddCapsule(Pt(-5.8f, 1.2f, 0.2f), Pt(5.8f, 1.2f, 0.2f),
+                        3.15f * avgScale, 3.15f * avgScale, ObstacleKind.Rock);
+                    target.AddCapsule(Pt(0.0f, 1.0f, 0.2f), Pt(0.0f, 7.6f, 0.5f),
+                        3.55f * avgScale, 2.35f * avgScale, ObstacleKind.Rock);
                     break;
-                case 14: // Jagged AlpineRidgeSpire (~24 m)
-                    target.AddCapsule(Pt(-6.2f, 1.0f, 0.0f), Pt(6.2f, 1.0f, 0.0f),
-                        3.4f * avgScale, 3.4f * avgScale, ObstacleKind.Rock);
-                    target.AddCapsule(Pt(0.0f, 1.2f, 0.0f), Pt(0.0f, 9.5f, 0.0f),
-                        3.6f * avgScale, 1.8f * avgScale, ObstacleKind.Rock);
+                case 14: // Jagged AlpineRidgeSpire (~24 m): tight core hugging rock ridge teeth
+                    target.AddCapsule(Pt(-5.2f, 1.0f, 0.0f), Pt(5.2f, 1.0f, 0.0f),
+                        2.55f * avgScale, 2.55f * avgScale, ObstacleKind.Rock);
+                    target.AddCapsule(Pt(0.0f, 1.2f, 0.0f), Pt(0.0f, 8.8f, 0.0f),
+                        2.75f * avgScale, 1.45f * avgScale, ObstacleKind.Rock);
                     break;
             }
         }
@@ -715,6 +716,8 @@ namespace Backcountry
 
             void AddTree(float x, float z, byte archetype, float scale, float yaw, float tiltDeg, float snowLoad)
             {
+                // Guarantee clean navigable spacing between tree trunks so two trunks NEVER form an impossible skier trap!
+                if (bucket.cellObstacles.HasObstacleWithin(x, z, 2.25f)) return;
                 float y = snow.Height(x, z);
                 var pos = new Vector3(x, y - 0.12f, z);
                 var rot = Quaternion.Euler(Range(-tiltDeg, tiltDeg), yaw, Range(-tiltDeg, tiltDeg));
@@ -1294,43 +1297,31 @@ namespace Backcountry
             out ObstacleContact contact)
         {
             contact = default;
-            bool anyHit = false;
-            Vector3 curTo = to;
+            // Generous 16 m search pad catches monumental rock outcrops & buttresses protruding across stream cell edges
+            // before the skier ever enters their volume, and solves ALL landmark + stream obstacles jointly!
+            float pad = Mathf.Max(16f, bodyRadius + 4f);
+            float minX = Mathf.Min(from.x, to.x) - pad;
+            float maxX = Mathf.Max(from.x, to.x) + pad;
+            float minZ = Mathf.Min(from.z, to.z) - pad;
+            float maxZ = Mathf.Max(from.z, to.z) + pad;
 
-            // 1. Test persistent global landmarks (lift towers, signs, EnvTestArea, regression trunk)
-            if (landmarkObstacles.ResolveMovement(from, curTo, velocity, bodyRadius, bodyHeight, out var lmHit))
-            {
-                contact = lmHit;
-                curTo = lmHit.ResolvedPosition;
-                anyHit = true;
-            }
+            sharedCandidates.Clear();
+            landmarkObstacles.CollectCandidates(minX, maxX, minZ, maxZ, sharedCandidates);
 
-            // 2. Test ONLY the 1–4 streamed 128 m cells overlapping [from..to] (O(1) across 64 km^2!)
-            float minX = Mathf.Min(from.x, curTo.x) - 4f;
-            float maxX = Mathf.Max(from.x, curTo.x) + 4f;
-            float minZ = Mathf.Min(from.z, curTo.z) - 4f;
-            float maxZ = Mathf.Max(from.z, curTo.z) + 4f;
             int cx0 = Mathf.FloorToInt(minX / CellSize);
             int cx1 = Mathf.FloorToInt(maxX / CellSize);
             int cz0 = Mathf.FloorToInt(minZ / CellSize);
             int cz1 = Mathf.FloorToInt(maxZ / CellSize);
-
             for (int cz = cz0; cz <= cz1; cz++)
             for (int cx = cx0; cx <= cx1; cx++)
             {
-                if (!streamMap.TryGetValue((cx, cz), out var cell)) continue;
-                if (cell.cellObstacles.ResolveMovement(from, curTo, velocity, bodyRadius, bodyHeight, out var cHit))
-                {
-                    curTo = cHit.ResolvedPosition;
-                    if (!anyHit || cHit.ImpactCos * cHit.ImpactSpeed > contact.ImpactCos * contact.ImpactSpeed)
-                        contact = cHit;
-                    else
-                        contact.ResolvedPosition = curTo;
-                    anyHit = true;
-                }
+                if (streamMap.TryGetValue((cx, cz), out var cell))
+                    cell.cellObstacles.CollectCandidates(minX, maxX, minZ, maxZ, sharedCandidates);
             }
 
-            return anyHit;
+            if (sharedCandidates.Count == 0) return false;
+            return SpatialObstacleIndex.ResolveAgainstCandidates(
+                sharedCandidates, from, to, velocity, bodyRadius, bodyHeight, out contact);
         }
 
         void PushSlot(int slot, in Matrix4x4 matrix, in Vector4 param, float fade)

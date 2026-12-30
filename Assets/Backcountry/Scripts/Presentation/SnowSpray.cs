@@ -152,9 +152,36 @@ namespace Backcountry
             bool firstPerson = false, Camera cam = null)
         {
             float clampedDt = Mathf.Min(dt, 0.05f);
-            if (!pose.Grounded || pose.Mode != TraversalMode.AlpineSkiing || pose.Surface == Surface.Rock)
+            if (!pose.Grounded || pose.Mode != TraversalMode.AlpineSkiing)
             {
                 PowderPlumeIntensity = Mathf.Lerp(PowderPlumeIntensity, 0f, 1f - Mathf.Exp(-6f * clampedDt));
+                return;
+            }
+
+            // Sliding across exposed rock kicks up sparse dry granite-grit flecks instead of billowing white powder!
+            if (pose.Surface == Surface.Rock)
+            {
+                PowderPlumeIntensity = Mathf.Lerp(PowderPlumeIntensity, 0f, 1f - Mathf.Exp(-8f * clampedDt));
+                if (pose.Speed > 1.5f)
+                {
+                    float gritRate = Mathf.InverseLerp(1.5f, 16f, pose.Speed) * (36f + 55f * Mathf.Abs(pose.Edge));
+                    grainRemainder += density * (clampedDt * gritRate);
+                    int gritCount = Mathf.Min(12, (int)grainRemainder);
+                    grainRemainder -= gritCount;
+                    for (int i = 0; i < gritCount; i++)
+                    {
+                        ref readonly var ski = ref contacts[i & 1];
+                        float side = (i & 1) == 0 ? -1f : 1f;
+                        sprayGrains.Emit(new ParticleSystem.EmitParams {
+                            position = ski.Point + ski.Forward * Random.Range(-0.25f, 0.45f) + ski.Up * 0.03f,
+                            velocity = pose.Velocity * 0.55f + ski.Right * (side * Random.Range(0.7f, 2.2f))
+                                     + ski.Up * Random.Range(0.45f, 1.35f),
+                            startLifetime = Random.Range(0.16f, 0.30f),
+                            startSize = Random.Range(0.08f, 0.16f),
+                            startColor = new Color(0.56f, 0.55f, 0.53f, 0.72f)
+                        }, 1);
+                    }
+                }
                 return;
             }
 

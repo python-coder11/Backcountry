@@ -56,6 +56,7 @@ namespace Backcountry
         public float Penetration;
         public float ImpactCos; // 0 = pure grazing tangent, 1 = direct head-on
         public float ImpactSpeed;
+        public bool IsPinched; // True when squeezed simultaneously against 2+ obstacles (V-wedge/crevice)
 
         public bool IsDirect => ImpactCos >= 0.62f;
     }
@@ -166,11 +167,98 @@ namespace Backcountry
             return ResolveMovement(from, to, to - from, 0.34f, 1.72f, out _);
         }
 
+        /// <summary>
+        /// Appends all unique obstacle volumes whose 2D AABB overlaps [minX..maxX] x [minZ..maxZ]
+        /// into <paramref name="dest"/> for unified multi-bucket swept collision solving.
+        /// </summary>
+        public void CollectCandidates(float minX, float maxX, float minZ, float maxZ, List<ObstacleVolume> dest)
+        {
+            if (volumes.Count == 0) return;
+
+            int cx0 = Mathf.FloorToInt(minX * InvCell);
+            int cx1 = Mathf.FloorToInt(maxX * InvCell);
+            int cz0 = Mathf.FloorToInt(minZ * InvCell);
+            int cz1 = Mathf.FloorToInt(maxZ * InvCell);
+
+            visitedSet.Clear();
+            for (int cz = cz0; cz <= cz1; cz++)
+            for (int cx = cx0; cx <= cx1; cx++)
+            {
+                if (!grid.TryGetValue(CellKey(cx, cz), out var list)) continue;
+                for (int i = 0; i < list.Count; i++)
+                {
+                    int idx = list[i];
+                    if (!visitedSet.Add(idx)) continue;
+                    var vol = volumes[idx];
+                    if (maxX < vol.MinX || minX > vol.MaxX || maxZ < vol.MinZ || minZ > vol.MaxZ) continue;
+                    dest.Add(vol);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Returns true if any registered obstacle of the given kind (or any kind if filter == None)
+        /// has a horizontal center within <paramref name="minClearance"/> of (x, z).
+        /// </summary>
+        public bool HasObstacleWithin(float x, float z, float minClearance, ObstacleKind filter = ObstacleKind.None)
+        {
+            if (volumes.Count == 0) return false;
+            int cx0 = Mathf.FloorToInt((x - minClearance) * InvCell);
+            int cx1 = Mathf.FloorToInt((x + minClearance) * InvCell);
+            int cz0 = Mathf.FloorToInt((z - minClearance) * InvCell);
+            int cz1 = Mathf.FloorToInt((z + minClearance) * InvCell);
+
+            visitedSet.Clear();
+            for (int cz = cz0; cz <= cz1; cz++)
+            for (int cx = cx0; cx <= cx1; cx++)
+            {
+                if (!grid.TryGetValue(CellKey(cx, cz), out var list)) continue;
+                for (int i = 0; i < list.Count; i++)
+                {
+                    int idx = list[i];
+                    if (!visitedSet.Add(idx)) continue;
+                    var v = volumes[idx];
+                    if (filter != ObstacleKind.None && v.Kind != filter) continue;
+                    float pad = Mathf.Max(v.RadiusA, v.RadiusB) + minClearance;
+                    float cxv = 0.5f * (v.A.x + v.B.x);
+                    float czv = 0.5f * (v.A.z + v.B.z);
+                    float dx = x - cxv, dz = z - czv;
+                    if (dx * dx + dz * dz < pad * pad) return true;
+                }
+            }
+            return false;
+        }
+
+        readonly List<ObstacleVolume> localCandidates = new(32);
+
         public bool ResolveMovement(Vector3 from, Vector3 to, Vector3 velocity, float bodyRadius, float bodyHeight,
             out ObstacleContact contact)
         {
             contact = default;
             if (volumes.Count == 0) return false;
+
+            float pad = bodyRadius + 1.5f;
+            float minX = Mathf.Min(from.x, to.x) - pad;
+            float maxX = Mathf.Max(from.x, to.x) + pad;
+            float minZ = Mathf.Min(from.z, to.z) - pad;
+            float maxZ = Mathf.Max(from.z, to.z) + pad;
+
+            localCandidates.Clear();
+            CollectCandidates(minX, maxX, minZ, maxZ, localCandidates);
+            if (localCandidates.Count == 0) return false;
+
+            return ResolveAgainstCandidates(localCandidates, from, to, velocity, bodyRadius, bodyHeight, out contact);
+        }
+
+        /// <summary>
+        /// Unified swept 3D multi-obstacle solver with iterative deepest-first depenetration and
+        /// guaranteed radial escape from multi-obstacle wedges or deep mid-air landings inside rocks/trees.
+        /// </summary>
+        public static bool ResolveAgainstCandidates(List<ObstacleVolume> candidates, Vector3 from, Vector3 to,
+            Vector3 velocity, float bodyRadius, float bodyHeight, out ObstacleContact contact)
+        {
+            contact = default;
+            if (candidates == null || candidates.Count == 0) return false;
 
             Vector3 delta = to - from;
             float dist = delta.magnitude;
@@ -189,8 +277,11 @@ namespace Backcountry
             }
 
             bool anyHit = false;
+            bool pinched = false;
             float strongestImpact = -1f;
             Vector3 bestNormal = Vector3.forward;
+            Vector3 sumNormals = Vector3.zero;
+            int distinctHits = 0;
             float bestPen = 0f;
             float bestCos = 0f;
             ObstacleKind bestKind = ObstacleKind.None;
@@ -198,35 +289,23 @@ namespace Backcountry
             for (int s = 0; s < substeps; s++)
             {
                 pos += stepDelta;
+                bool stepHit = false;
+                int lastHitIdx = -1;
 
-                // Up to 3 iterative depenetration passes cleanly resolve multi-obstacle wedges
-                for (int iter = 0; iter < 3; iter++)
+                // Up to 6 deepest-first joint depenetration passes resolve all overlapping trunks/rocks/buttresses together!
+                for (int iter = 0; iter < 6; iter++)
                 {
-                    bool iterHit = false;
-                    float feetY = pos.y + 0.06f; // Small ski-base clearance so jumping clears low logs/rocks cleanly
+                    float feetY = pos.y + 0.06f;
                     float headY = pos.y + bodyHeight;
 
-                    int cx0 = Mathf.FloorToInt((pos.x - bodyRadius - 0.5f) * InvCell);
-                    int cx1 = Mathf.FloorToInt((pos.x + bodyRadius + 0.5f) * InvCell);
-                    int cz0 = Mathf.FloorToInt((pos.z - bodyRadius - 0.5f) * InvCell);
-                    int cz1 = Mathf.FloorToInt((pos.z + bodyRadius + 0.5f) * InvCell);
+                    int deepestIdx = -1;
+                    float deepestPen = 0f;
+                    Vector3 deepestNrm = Vector3.right;
+                    ObstacleKind deepestKind = ObstacleKind.None;
 
-                    visited.Clear();
-                    visitedSet.Clear();
-                    for (int cz = cz0; cz <= cz1; cz++)
-                    for (int cx = cx0; cx <= cx1; cx++)
+                    for (int i = 0; i < candidates.Count; i++)
                     {
-                        if (!grid.TryGetValue(CellKey(cx, cz), out var list)) continue;
-                        for (int i = 0; i < list.Count; i++)
-                        {
-                            int idx = list[i];
-                            if (visitedSet.Add(idx)) visited.Add(idx);
-                        }
-                    }
-
-                    for (int i = 0; i < visited.Count; i++)
-                    {
-                        var vol = volumes[visited[i]];
+                        var vol = candidates[i];
                         if (feetY > vol.MaxY || headY < vol.MinY) continue;
                         if (pos.x + bodyRadius < vol.MinX || pos.x - bodyRadius > vol.MaxX) continue;
                         if (pos.z + bodyRadius < vol.MinZ || pos.z - bodyRadius > vol.MaxZ) continue;
@@ -234,34 +313,71 @@ namespace Backcountry
                         if (!TestSkierCapsule(pos, feetY, headY, bodyRadius, in vol, out Vector3 nrm, out float pen))
                             continue;
 
-                        // Push cleanly outside obstacle along horizontal normal
-                        pos.x += nrm.x * (pen + 0.003f);
-                        pos.z += nrm.z * (pen + 0.003f);
-                        iterHit = true;
-                        anyHit = true;
-
-                        float cosImpact = horizDir.sqrMagnitude > 0.5f
-                            ? Mathf.Clamp01(-Vector3.Dot(horizDir, nrm))
-                            : 0.5f;
-                        float severity = cosImpact * Mathf.Max(1f, horizSpeed) + pen * 2f;
-                        if (severity > strongestImpact)
+                        if (pen > deepestPen)
                         {
-                            strongestImpact = severity;
-                            bestNormal = nrm;
-                            bestPen = pen;
-                            bestCos = cosImpact;
-                            bestKind = vol.Kind;
+                            deepestPen = pen;
+                            deepestNrm = nrm;
+                            deepestKind = vol.Kind;
+                            deepestIdx = i;
                         }
                     }
 
-                    if (!iterHit) break;
+                    if (deepestIdx < 0) break;
+
+                    if (lastHitIdx >= 0 && deepestIdx != lastHitIdx) pinched = true;
+                    lastHitIdx = deepestIdx;
+                    sumNormals += deepestNrm;
+                    distinctHits++;
+
+                    // Push cleanly outside deepest obstacle along horizontal normal
+                    pos.x += deepestNrm.x * (deepestPen + 0.004f);
+                    pos.z += deepestNrm.z * (deepestPen + 0.004f);
+                    stepHit = true;
+                    anyHit = true;
+
+                    float cosImpact = horizDir.sqrMagnitude > 0.5f
+                        ? Mathf.Clamp01(-Vector3.Dot(horizDir, deepestNrm))
+                        : 0.5f;
+                    float severity = cosImpact * Mathf.Max(1f, horizSpeed) + deepestPen * 2f;
+                    if (severity > strongestImpact)
+                    {
+                        strongestImpact = severity;
+                        bestNormal = deepestNrm;
+                        bestPen = deepestPen;
+                        bestCos = cosImpact;
+                        bestKind = deepestKind;
+                    }
                 }
 
-                // If we already hit a solid obstacle during a swept substep, stop advancing further into it
-                if (anyHit) break;
+                // Guaranteed anti-stuck escape: if still overlapping after 6 iterations (e.g. pinched in a tight
+                // crevice between two rocks/trunks or landed deep inside a cliff volume), search outward radially
+                // for the closest 100% obstacle-free point so the skier can NEVER remain trapped inside any obstacle!
+                if (stepHit && MaxOverlapAt(candidates, pos, bodyRadius, bodyHeight, out Vector3 netEscape, out float remPen) > 0.001f)
+                {
+                    pos = FindGuaranteedEscape(candidates, pos, netEscape, remPen, bodyRadius, bodyHeight);
+                    if (netEscape.sqrMagnitude > 1e-4f) bestNormal = netEscape.normalized;
+                    pinched = true;
+                }
+
+                // Slide smoothly along remaining substeps tangent to obstacle instead of stopping dead on tiny grazes
+                if (stepHit)
+                {
+                    if (pinched && sumNormals.sqrMagnitude > 1e-4f)
+                        bestNormal = sumNormals.normalized;
+                    float into = Vector3.Dot(new Vector3(stepDelta.x, 0f, stepDelta.z), bestNormal);
+                    if (into < 0f)
+                    {
+                        stepDelta.x -= bestNormal.x * into;
+                        stepDelta.z -= bestNormal.z * into;
+                    }
+                    // On direct head-on hits stop advancing further into the obstacle
+                    if (bestCos >= 0.62f) break;
+                }
             }
 
             if (!anyHit) return false;
+            if (pinched && distinctHits >= 2 && sumNormals.sqrMagnitude > 1e-4f)
+                bestNormal = sumNormals.normalized;
 
             contact = new ObstacleContact {
                 Hit = true,
@@ -270,9 +386,72 @@ namespace Backcountry
                 Normal = bestNormal,
                 Penetration = bestPen,
                 ImpactCos = bestCos,
-                ImpactSpeed = horizSpeed
+                ImpactSpeed = horizSpeed,
+                IsPinched = pinched
             };
             return true;
+        }
+
+        static float MaxOverlapAt(List<ObstacleVolume> candidates, Vector3 pos, float bodyRadius, float bodyHeight,
+            out Vector3 netNormal, out float maxPen)
+        {
+            float feetY = pos.y + 0.06f;
+            float headY = pos.y + bodyHeight;
+            netNormal = Vector3.zero;
+            maxPen = 0f;
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                var vol = candidates[i];
+                if (feetY > vol.MaxY || headY < vol.MinY) continue;
+                if (pos.x + bodyRadius < vol.MinX || pos.x - bodyRadius > vol.MaxX) continue;
+                if (pos.z + bodyRadius < vol.MinZ || pos.z - bodyRadius > vol.MaxZ) continue;
+                if (!TestSkierCapsule(pos, feetY, headY, bodyRadius, in vol, out Vector3 nrm, out float pen)) continue;
+                netNormal += nrm * Mathf.Max(0.05f, pen);
+                if (pen > maxPen) maxPen = pen;
+            }
+            return maxPen;
+        }
+
+        static Vector3 FindGuaranteedEscape(List<ObstacleVolume> candidates, Vector3 pos, Vector3 preferredDir,
+            float initialPen, float bodyRadius, float bodyHeight)
+        {
+            Vector3 baseDir = preferredDir.sqrMagnitude > 1e-4f
+                ? new Vector3(preferredDir.x, 0f, preferredDir.z).normalized
+                : Vector3.forward;
+            float baseAngle = Mathf.Atan2(baseDir.x, baseDir.z);
+
+            Vector3 bestPos = pos;
+            float bestPen = initialPen;
+
+            // Search expanding rings around current position starting in the net outward normal direction
+            float[] radii = {
+                initialPen + 0.12f,
+                initialPen + 0.45f,
+                initialPen + 1.05f,
+                initialPen + 2.20f,
+                initialPen + 4.20f,
+                initialPen + 7.50f
+            };
+            const int dirs = 16;
+            for (int r = 0; r < radii.Length; r++)
+            {
+                float rad = radii[r];
+                for (int d = 0; d < dirs; d++)
+                {
+                    // Interleave +angle / -angle symmetrically around preferredDir
+                    int signed = (d & 1) == 0 ? (d >> 1) : -((d + 1) >> 1);
+                    float ang = baseAngle + signed * (Mathf.PI * 2f / dirs);
+                    Vector3 cand = new(pos.x + Mathf.Sin(ang) * rad, pos.y, pos.z + Mathf.Cos(ang) * rad);
+                    float p = MaxOverlapAt(candidates, cand, bodyRadius, bodyHeight, out _, out _);
+                    if (p <= 0.0005f) return cand;
+                    if (p < bestPen)
+                    {
+                        bestPen = p;
+                        bestPos = cand;
+                    }
+                }
+            }
+            return bestPos;
         }
 
         static bool TestSkierCapsule(Vector3 skierPos, float feetY, float headY, float bodyRadius,

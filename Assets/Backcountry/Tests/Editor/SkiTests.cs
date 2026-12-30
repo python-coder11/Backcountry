@@ -146,7 +146,7 @@ namespace Backcountry.Tests
             Assert.That(skier.Speed, Is.InRange(19f, 21f));
         }
 
-        [Test] public void FreeSkiTuckGainsSpeedAndRockStopsSkisButAllowsBoots()
+        [Test] public void FreeSkiTuckGainsSpeedAndRockSlidesWithHighFriction()
         {
             var tuck = new SkiInput { Tuck = 1f };
             Ride(2400, tuck);
@@ -154,17 +154,25 @@ namespace Backcountry.Tests
             skier.Reset(0f, 0f);
             skier.FreeExplore = true;
             Ride(2400, tuck);
-            Assert.Greater(skier.Speed, baseline * 1.07f);
+            Assert.Greater(skier.Speed, baseline * 1.15f, "True low aero tuck should outpace upright/baseline downhill purely via lower drag");
+            Assert.Greater(skier.AeroTuck, 0.85f, "Holding tuck at high downhill speed should engage full AeroTuck");
             TestContext.WriteLine($"20 s tuck: reference {baseline:F2}, free ski {skier.Speed:F2} m/s");
+
+            // Skiing onto exposed rock must SLIDE & SCRAPE smoothly under gravity instead of freezing into a brick wall!
             var before = skier.Position;
+            float enterSpeed = skier.Speed;
             slope.surface = Surface.Rock;
-            Ride(1, tuck);
-            Assert.AreEqual(ObstacleKind.Rock, skier.LastObstacleContact.Kind);
-            Ride(60, tuck);
-            Assert.AreEqual(before, skier.Position);
+            Ride(120, tuck); // 1 second sliding on 20 deg rock slab
+            Assert.Greater(skier.Position.z, before.z + 5f, "Skier must slide smoothly across steep rock instead of freezing dead");
+            Assert.Less(skier.Speed, enterSpeed - 2f, "High granite friction must scrub speed noticeably faster than snow");
+            Assert.Greater(skier.RockScrape, 0.1f, "Sliding on rock should expose active RockScrape feedback");
+
+            // Stopping and switching to OnFoot boots on rock still walks smoothly
+            Ride(360, new SkiInput { Brake = 1f });
             Assert.IsTrue(skier.SetMode(TraversalMode.OnFoot));
+            Vector3 bootStart = skier.Position;
             Ride(120, tuck);
-            Assert.Greater(skier.Position.z, before.z);
+            Assert.Greater(Vector3.Distance(skier.Position, bootStart), 3f, "OnFoot boots must walk freely across rock");
         }
 
         [Test] public void BrakingStopsAndHoldsOnSlope()
@@ -400,8 +408,9 @@ namespace Backcountry.Tests
             Vector3 launch = skier.Velocity;
             Assert.Greater(Vector3.Dot(launch, skier.Rotation * Vector3.up), tuning.jumpSpeed);
             Ride(56, new SkiInput { Turn = 1, Technical = true, Grab = true });
-            Assert.AreEqual(launch.x, skier.Velocity.x, .001f);
-            Assert.AreEqual(launch.z, skier.Velocity.z, .001f);
+            Assert.AreEqual(launch.x, skier.Velocity.x, .001f, "Mid-air steering must not shift sideways trajectory");
+            Assert.That(skier.Velocity.z, Is.InRange(launch.z * 0.85f, launch.z + 0.001f),
+                "Airborne trajectory must respect real aerodynamic drag without gaining free forward speed");
             Assert.Greater(skier.Grab, .9f);
             Ride(100);
             Assert.IsTrue(skier.Grounded && skier.Switch && !skier.Crash);
@@ -1155,6 +1164,136 @@ namespace Backcountry.Tests
             }
             Assert.IsNotNull(visuals.alpineRock.GetTexture("_DetailNormal"), "AlpineRock material must bind 2K detail normal");
             Assert.IsNotNull(visuals.snowTerrain.GetTexture("_RockNormal"), "SnowTerrain material must bind 2K granite normal+height");
+        }
+
+        [Test]
+        public void JumpSpamCannotAccelerateOrOutpaceNormalSkiing()
+        {
+            // 1. On a 20 deg slope: spamming Space every tick must NEVER beat gliding or tucking!
+            var glideMotor = new SkiMotor(slope, tuning) { FreeExplore = true };
+            var tuckMotor = new SkiMotor(slope, tuning) { FreeExplore = true };
+            var spamMotor = new SkiMotor(slope, tuning) { FreeExplore = true };
+
+            for (int i = 0; i < 1800; i++) // 15 full seconds
+            {
+                glideMotor.Step(default, Dt);
+                tuckMotor.Step(new SkiInput { Tuck = 1f }, Dt);
+                spamMotor.Step(new SkiInput { Jump = true }, Dt);
+            }
+            TestContext.WriteLine($"15s on 20 deg slope: glide={glideMotor.Speed:F2} m/s, tuck={tuckMotor.Speed:F2} m/s, jumpSpam={spamMotor.Speed:F2} m/s");
+            Assert.Less(spamMotor.Speed, glideMotor.Speed, "Jump-spamming must NEVER be faster than simply gliding downhill");
+            Assert.Less(spamMotor.Speed, tuckMotor.Speed * 0.75f, "Jump-spamming must stay far slower than an aero tuck");
+            Assert.Less(spamMotor.Position.z, glideMotor.Position.z, "Jump-spamming must cover less distance than gliding");
+
+            // 2. At high speed (already cruising at 22 m/s), spamming Jump with W held must still lose speed vs pure tuck!
+            tuckMotor.Reset(0f, 0f);
+            spamMotor.Reset(0f, 0f);
+            for (int i = 0; i < 960; i++)
+            {
+                tuckMotor.Step(new SkiInput { Tuck = 1f }, Dt);
+                spamMotor.Step(new SkiInput { Tuck = 1f }, Dt);
+            }
+            for (int i = 0; i < 1200; i++)
+            {
+                tuckMotor.Step(new SkiInput { Tuck = 1f }, Dt);
+                spamMotor.Step(new SkiInput { Tuck = 1f, Jump = true }, Dt);
+            }
+            TestContext.WriteLine($"High-speed 10s check: pureTuck={tuckMotor.Speed:F2} m/s, tuck+jumpSpam={spamMotor.Speed:F2} m/s");
+            Assert.Less(spamMotor.Speed, tuckMotor.Speed - 2f, "Spamming Jump while tucked must scrub speed instead of boosting");
+
+            // 3. On flat snow: jumping from glide slows you down and enforces post-landing cooldown
+            var flat = new Snowfield(new float[60, 60], -40, -40);
+            var flatMotor = new SkiMotor(flat, tuning) { FreeExplore = true };
+            flatMotor.Reset(0f, 0f);
+            for (int i = 0; i < 360; i++) flatMotor.Step(new SkiInput { Tuck = 1f }, Dt);
+            float preFlatSpeed = flatMotor.Speed;
+            for (int i = 0; i < 600; i++) flatMotor.Step(new SkiInput { Jump = true }, Dt);
+            Assert.Less(flatMotor.Speed, preFlatSpeed, "Jumping repeatedly on flat terrain must never create forward speed");
+        }
+
+        [Test]
+        public void DoublePolingCapsAtHumanSpeedAndAeroTuckHasRealTurningTradeoff()
+        {
+            // 1. On flat ground, holding W cycles realistic double-pole strokes & caps at human poling speed (~6-8.5 m/s)
+            var flat = new Snowfield(new float[80, 80], -40, -40);
+            var holdMotor = new SkiMotor(flat, tuning) { FreeExplore = true };
+            var tapMotor = new SkiMotor(flat, tuning) { FreeExplore = true };
+            holdMotor.Reset(0f, 0f);
+            tapMotor.Reset(0f, 0f);
+
+            float maxHoldSpeed = 0f, maxTapSpeed = 0f;
+            for (int i = 0; i < 1200; i++) // 10 seconds across flat
+            {
+                holdMotor.Step(new SkiInput { Tuck = 1f }, Dt);
+                // Rhythmic tap every ~0.68 s (82 ticks)
+                bool tapWindow = (i % 82) < 18;
+                tapMotor.Step(new SkiInput { Tuck = tapWindow ? 1f : 0f }, Dt);
+                maxHoldSpeed = Mathf.Max(maxHoldSpeed, holdMotor.Speed);
+                maxTapSpeed = Mathf.Max(maxTapSpeed, tapMotor.Speed);
+            }
+            TestContext.WriteLine($"10s flat poling: holdMax={maxHoldSpeed:F2} m/s, rhythmicTapMax={maxTapSpeed:F2} m/s");
+            Assert.That(maxHoldSpeed, Is.InRange(5.0f, 8.6f), "Holding W on flat must cap at realistic human double-poling speed");
+            Assert.Greater(maxTapSpeed, maxHoldSpeed + 0.35f, "Rhythmic double-pole tapping should outpace passive holding on flats");
+            Assert.Less(maxTapSpeed, 10.0f, "Even rhythmic poling on flats must respect human physical speed limits");
+
+            // 2. Downhill AeroTuck has wider turn radius than upright carving (no consequence-free full-tuck slalom!)
+            var upright = new SkiMotor(slope, tuning) { FreeExplore = true };
+            var tucked = new SkiMotor(slope, tuning) { FreeExplore = true };
+            for (int i = 0; i < 720; i++)
+            {
+                upright.Step(new SkiInput { Tuck = 1f }, Dt);
+                tucked.Step(new SkiInput { Tuck = 1f }, Dt);
+            }
+            // Now carve right for 0.8 s: upright releases W, tucked holds W
+            for (int i = 0; i < 96; i++)
+            {
+                upright.Step(new SkiInput { Turn = 1f, Tuck = 0f }, Dt);
+                tucked.Step(new SkiInput { Turn = 1f, Tuck = 1f }, Dt);
+            }
+            TestContext.WriteLine($"Carve heading delta: upright={upright.Heading:F1} deg, tucked={tucked.Heading:F1} deg");
+            Assert.Greater(upright.Heading, tucked.Heading + 8f,
+                "Standing up out of a tuck must carve noticeably tighter than staying tucked");
+        }
+
+        [Test]
+        public void DenseOverlappingTreesAndRocksNeverTrapTheSkier()
+        {
+            var obs = new SpatialObstacleIndex();
+            // Create a brutal multi-obstacle trap:
+            // 1) A tight V-wedge of 3 overlapping tree trunks & boulders right in the fall line at z = 25
+            float y25 = slope.Height(0f, 25f);
+            obs.AddCapsule(new Vector3(-0.52f, y25 - 1f, 25f), new Vector3(-0.52f, y25 + 12f, 25f), 0.35f, 0.20f, ObstacleKind.TreeTrunk);
+            obs.AddCapsule(new Vector3( 0.52f, y25 - 1f, 25f), new Vector3( 0.52f, y25 + 12f, 25f), 0.35f, 0.20f, ObstacleKind.TreeTrunk);
+            obs.AddSphere(new Vector3(0.0f, y25 + 0.6f, 26.1f), 1.05f, ObstacleKind.Rock);
+
+            // 2) A monumental overlapping 2-capsule cliff buttress at (0, z = 45)
+            float y45 = slope.Height(0f, 45f);
+            obs.AddCapsule(new Vector3(-5.0f, y45 + 1f, 45f), new Vector3(5.0f, y45 + 1f, 45f), 3.2f, 3.2f, ObstacleKind.Rock);
+            obs.AddCapsule(new Vector3(0f, y45 + 1f, 45f), new Vector3(0f, y45 + 8f, 45f), 3.5f, 2.2f, ObstacleKind.Rock);
+
+            // Test A: Ski at high speed straight into the tight V-wedge, then steer right to escape
+            var motor = new SkiMotor(slope, tuning) { FreeExplore = true, Obstacles = obs };
+            motor.Reset(0f, 4f, 0f);
+            for (int i = 0; i < 420; i++)
+                motor.Step(new SkiInput { Tuck = 1f }, Dt);
+            // Skier must NOT be trapped inside any trunk/rock core!
+            Assert.IsFalse(obs.HitObstacle(motor.Position, motor.Position),
+                "Skier driven into a tight V-wedge must resolve cleanly outside all obstacles");
+
+            // Now steer right + pole off — skier must freely escape past the obstacle cluster!
+            Vector3 trappedCheck = motor.Position;
+            for (int i = 0; i < 360; i++)
+                motor.Step(new SkiInput { Tuck = 1f, Turn = 0.85f }, Dt);
+            Assert.Greater(Vector3.Distance(motor.Position, trappedCheck), 4.0f,
+                "Skier must be able to steer freely away from dense obstacles without getting stuck");
+            Assert.IsFalse(obs.HitObstacle(motor.Position, motor.Position),
+                "Skier must remain outside all obstacles while escaping");
+
+            // Test B: Drop skier directly INSIDE the center of a massive cliff buttress — guaranteed escape solver must eject cleanly!
+            motor.Reset(0f, 45f, 0f);
+            motor.Step(new SkiInput { Tuck = 0.5f }, Dt);
+            Assert.IsFalse(obs.HitObstacle(motor.Position, motor.Position),
+                "Guaranteed escape solver must cleanly eject skier even if dropped inside a huge rock buttress");
         }
     }
 }

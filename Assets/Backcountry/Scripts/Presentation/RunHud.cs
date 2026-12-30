@@ -294,11 +294,11 @@ namespace Backcountry
                 if (run.State == Phase.Ready && !run.Lab.Open)
                 {
                     const float left = 28;
-                    Box(left, h - 110, 610, 84, Ink);
+                    Box(left, h - 110, 640, 84, Ink);
                     Box(left, h - 110, 3, 84, Ice);
-                    Text(left + 16, h - 103, 580, 24, "W / RT  Push off, pole & tuck      A D / Stick  Carve      S / LT  Brake", 14, Color.white);
-                    Text(left + 16, h - 77, 580, 20, "Space  Jump   B  Skins   E  Bootpack   C  Camera   G  Color Grade   H  HUD", 13, Ice);
-                    Text(left + 16, h - 54, 580, 18, "Esc  Pause   M  8.2 km Trail Map   1–9, 0  Quick Drops   Right Drag  Free Look", 12, Muted, TextAnchor.MiddleLeft, bold: false);
+                    Text(left + 16, h - 103, 610, 24, "W / RT  Tap to double-pole (hold at speed to tuck)   A D  Carve   S  Brake", 14, Color.white);
+                    Text(left + 16, h - 77, 610, 20, "Space  Jump (Shift to preload)   B  Skins   E  Bootpack   C  Camera   G  Color", 13, Ice);
+                    Text(left + 16, h - 54, 610, 18, "Esc  Pause   M  8.2 km Trail Map   1–9, 0  Quick Drops   Right Drag  Free Look", 12, Muted, TextAnchor.MiddleLeft, bold: false);
                 }
 
                 if (!string.IsNullOrEmpty(toastText) && Time.unscaledTime < toastUntil)
