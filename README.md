@@ -68,6 +68,7 @@ For Play Mode, add the repository root in Unity Hub, open [JuniperRidge.unity](A
 | F3 | D-pad up | Toggle Developer Diagnostics (`FPS`, 1% low, active CPU/Wait/GPU ms, cadence, frame-time graph, per-subsystem ms, streaming queue/pool, draws/tris, LOD counts, adaptive log) |
 | F4 | — | Start or stop 120 Hz physics telemetry recording |
 | F5 | — | Cycle graphics quality preset (`Performance` / `Balanced` / `High` / `Ultra` / `Adaptive` / `Custom`) |
+| Y | — | Cycle Clear, Overcast, Fog, Snowfall and Alpenglow. Also available in Settings → Graphics → Weather. |
 | F7 | — | Toggle live frame-by-frame CSV performance trace (`Captures/PerfTrace-*.csv`) |
 | ⌘ Q | — | Quit the Mac player |
 

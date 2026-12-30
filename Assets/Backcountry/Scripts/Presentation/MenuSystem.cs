@@ -512,7 +512,7 @@ namespace Backcountry
             Box(px + 32, py + 72, pw - 64, 1, Hairline);
 
             float rx = px + 44f, ry = py + 84f, rw = pw - 88f;
-            float rowPitch = settingsTab == 0 ? 38f : 48f;
+            float rowPitch = settingsTab == 0 ? 37f : 48f;
             float rowH = settingsTab == 0 ? 33f : 40f;
             int row = 0;
             bool graphicsChanged = false, resChanged = false, otherChanged = false, customTweak = false;
@@ -564,6 +564,7 @@ namespace Backcountry
                 CycleRow("Display Mode", ((DisplayModeChoice)s.displayMode).ToString(), d => { s.displayMode = (s.displayMode + d + 3) % 3; resChanged = true; }, isGraphics: true);
                 CycleRow($"Resolution  ·  {Screen.width} × {Screen.height}", s.ResolutionLabel(), d => { s.resolutionIndex = (s.resolutionIndex + d + GameSettings.Resolutions.Length) % GameSettings.Resolutions.Length; resChanged = true; }, isGraphics: true);
                 CycleRow("Quality Preset", ((GraphicsPreset)s.preset).ToString(), d => { s.ApplyPreset((GraphicsPreset)((s.preset + d + 6) % 6)); }, isGraphics: true);
+                CycleRow("Weather (Y)", s.WeatherName, s.CycleWeather);
                 CycleRow("Color Grade (G)", s.ColorGradeName, d => { s.colorGrade = (s.colorGrade + d + 5) % 5; }, isGraphics: true);
                 string paceSub = !string.IsNullOrEmpty(s.ActivePacing.CadenceLabel) ? $"  ·  {s.ActivePacing.CadenceLabel}" : "";
                 CycleRow($"Target Frame Rate{paceSub}", s.TargetFpsLabel(), d => {
@@ -629,7 +630,7 @@ namespace Backcountry
                     $"{grab}    Air grab • S + steer to sidestep",
                     "B / B   Tour     E / L3   Bootpack",
                     "C / R3              Switch First-Person / Third-Person",
-                    "H / G / Esc         Hide HUD  /  Color Grade  /  Pause",
+                    "H / G / Y / Esc   HUD / Color Grade / Weather / Pause",
                     "1–9, 0 / R / F2 / F3 / F7  Drops / Reset / Lab / Perf / CSV"
                 };
                 for (int i = 0; i < rightLines.Length; i++)

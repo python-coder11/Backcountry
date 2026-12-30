@@ -1370,6 +1370,18 @@ namespace Backcountry
                 case 738: Check("grade-4-kodak-film", true); break;
 
                 case 744:
+                    run.Settings.colorGrade = 0;
+                    run.Quality.ApplyCurrent(false, true, run.Perf);
+                    break;
+                case 750: Check("weather-clear", run.Settings.weather == 0); break;
+                case 752: case 812: case 872: case 932:
+                    keys.Set(Key.Y, true);
+                    break;
+                case 810: Check("weather-overcast", run.Settings.weather == 1); break;
+                case 870: Check("weather-fog", run.Settings.weather == 2); break;
+                case 930: Check("weather-snowfall", run.Settings.weather == 3); break;
+                case 990: Check("weather-alpenglow", run.Settings.weather == 4); break;
+                case 996:
                     Debug.Log(failed ? "SCENIC FAILED" : "SCENIC PASSED");
                     Application.Quit(failed ? 1 : 0);
                     break;

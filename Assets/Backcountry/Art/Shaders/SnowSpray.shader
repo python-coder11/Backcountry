@@ -24,6 +24,8 @@ Shader "Backcountry/SnowSpray"
 
             TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
 
+            float _AirborneFlake;
+
             struct Vertex
             {
                 float4 pos : POSITION;
@@ -51,6 +53,14 @@ Shader "Backcountry/SnowSpray"
 
             half4 Frag(Pixel p) : SV_Target
             {
+                // Precipitation uses one soft crystal per billboard, independent of the spray atlas.
+                if (_AirborneFlake > .5)
+                {
+                    float2 q = p.uv - .5;
+                    half core = 1.0 - smoothstep(.006, .20, dot(q, q));
+                    half fade = smoothstep(.45, 1.8, distance(p.world, _WorldSpaceCameraPos));
+                    return half4(p.color.rgb * (GetHorizonCoolColor() + .72), core * p.color.a * fade);
+                }
                 // Static authored snow-spray sprite sampling (zero swimming world-space noise!)
                 half4 tex = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, p.uv);
                 float dist = distance(p.world, _WorldSpaceCameraPos);

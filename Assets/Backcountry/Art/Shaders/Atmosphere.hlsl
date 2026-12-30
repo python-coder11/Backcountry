@@ -28,6 +28,8 @@ half3 GetAlpineSunColor()
 
 #define AlpineSun (GetAlpineSunColor())
 
+half AlpineOvercast() { return smoothstep(.48, .96, _AlpineSunTint.w); }
+
 half3 GetZenithColor()      { return _AlpineSkyZenith.z   > 0.01 ? half3(_AlpineSkyZenith.xyz)   : half3(0.020, 0.085, 0.335); }
 half3 GetMidSkyColor()      { return _AlpineSkyMid.z      > 0.01 ? half3(_AlpineSkyMid.xyz)      : half3(0.068, 0.238, 0.600); }
 half3 GetHorizonCoolColor() { return _AlpineHorizonCool.z > 0.01 ? half3(_AlpineHorizonCool.xyz) : half3(0.365, 0.555, 0.805); }
@@ -77,6 +79,42 @@ float BackcountryFbm2(float2 p)
     float n0 = BackcountryNoise(p);
     float n1 = BackcountryNoise(mul(rot, p) * 2.04 + float2(17.1, 31.7));
     return n0 * 0.667 + n1 * 0.333;
+}
+
+// Folded beds intersect steep runoff channels. Both rock meshes and terrain use the
+// same world coordinates so the large formations continue across their seams.
+float3 AlpineCliffField(float3 world, float dist)
+{
+    float2 slope = float2(world.x - world.z * .61, world.z + world.x * .47);
+    float bed = world.y + dot(slope, float2(.11, -.18));
+    float fold = BackcountryFbm2(slope * .0053 + bed * .0026) - .5;
+    float2 wall = float2(slope.x + bed * .16, slope.y - bed * .21);
+    wall += fold * float2(118, -83);
+    float gully = BackcountryFbm2(wall * .018 + bed * .003);
+    float seam = BackcountryFbm2(float2(slope.y * .028 + fold, bed * .068 + gully * 1.8));
+    float2 fault = float2(slope.x + .42 * slope.y, bed - .32 * slope.y);
+    float block = BackcountryFbm2(fault * float2(.072,.134) + float2(seam, gully));
+    float crack = abs(BackcountryFbm2(float2(slope.y + bed * .51, bed + slope.x * .21) * .18 + block) - .5);
+    float chips = BackcountryNoise(wall * .43 + bed * .29 + block);
+    float detail = (chips - .5) * (1.0 - smoothstep(620.0, 2400.0, dist));
+    float ridge = 1.0 - abs(gully * 2.0 - 1.0);
+    float relief = ridge * 4.8 + seam * 3.7 + block * 3.4 + detail * .57 + crack * 2.6;
+    float shelter = (gully - .5) * 1.35 + (seam - .5) * .87 + (block - .5) * .64 + detail * .24;
+    return float3(relief, shelter, .24 * ridge + .27 * seam + .34 * block + .68 * crack + detail * .28);
+}
+
+half3 CliffStone(float tone)
+{
+    return lerp(half3(.048,.054,.068), half3(.246,.235,.224), smoothstep(.14,.95,tone));
+}
+
+half3 CliffReliefNormal(float3 world, half3 n, float height)
+{
+    float3 dx = ddx(world), dy = ddy(world);
+    float3 u = cross(dy, n), v = cross(n, dx);
+    float determinant = dot(dx, u);
+    float3 gradient = (ddx(height) * u + ddy(height) * v) * sign(determinant);
+    return normalize(n - gradient / max(abs(determinant), 1e-6));
 }
 
 // Continuous mineral bands across the terrain and embedded granite meshes.
@@ -157,6 +195,7 @@ half3 EvaluateAlpineSky(float3 dir, float3 sunDir)
 
     // Crisp, deep high-altitude clear-morning Rayleigh sky:
     // Rich azure-cerulean immediately above mountain peaks -> deep cobalt zenith, clean narrow luminous horizon belt!
+    half overcast = AlpineOvercast();
     half3 zenith  = GetZenithColor();
     half3 midSky  = GetMidSkyColor();
     half3 horizon = EvaluateAlpineHorizon(v, sunDir);
@@ -181,7 +220,7 @@ half3 EvaluateAlpineSky(float3 dir, float3 sunDir)
         float2 uv = v.xz / (h + 0.155);
 
         float cVal = SampleAlpineCloudField(uv, drift, atmos);
-        float threshLow = lerp(0.66, 0.45, saturate(cloudCov));
+        float threshLow = lerp(.66, .45, saturate(cloudCov)) - .14 * overcast;
         float threshHigh = threshLow + 0.22;
         float density = smoothstep(threshLow, threshHigh, cVal);
         float elevMask = smoothstep(0.018, 0.11, h) * (1.0 - smoothstep(0.76, 0.99, h) * 0.42);
@@ -201,6 +240,7 @@ half3 EvaluateAlpineSky(float3 dir, float3 sunDir)
             half3 cloudCol       = lerp(cloudShadowCol, cloudLitCol, 0.34 + 0.66 * lit)
                                  + half3(0.68, 0.62, 0.50) * silverRim;
 
+            cloudCol = lerp(cloudCol, midSky * (.78 + .65 * lit + .24 * cVal), overcast);
             cloudCol = lerp(horizon, cloudCol, smoothstep(0.018, 0.14, h));
             sky = lerp(sky, cloudCol, density * 0.86 * saturate(0.45 + 0.55 * atmos));
         }
@@ -218,10 +258,9 @@ half3 EvaluateAlpineSky(float3 dir, float3 sunDir)
     float rayAng = atan2(sunPlane.y, sunPlane.x);
     float rays = pow(abs(cos(rayAng * 6.0)), 18.0) * 0.07 * pow(sunCos, 64.0) * atmos;
 
-    sky += half3(1.04, 0.94, 0.78) * (mieWide + mieTight + rays);
-    sky += half3(1.36, 1.24, 1.06) * mieCore;
-    sky += half3(9.5, 8.8, 7.5) * sunDisc;
-
+    half3 glow = lerp(half3(1.04, .94, .78), GetHorizonWarmColor(), .58);
+    sky += glow * (mieWide + mieTight + rays + 1.32 * mieCore + 9.5 * sunDisc)
+         * (1.0 - overcast) * (1.0 - overcast);
     return sky;
 }
 
@@ -236,6 +275,10 @@ half3 EvaluateAlpineAmbient(half3 normal)
     half3 skyFill     = half3(0.185, 0.335, 0.615); // Crisp clear cold alpine blue sky dome
     half3 horizonFill = half3(0.265, 0.365, 0.505); // Luminous alpine air fill on vertical faces
     half3 snowBounce  = half3(0.355, 0.425, 0.535); // Bright upward bounce reflected off sunlit snowpack!
+    half cloud = AlpineOvercast();
+    skyFill = lerp(skyFill, GetMidSkyColor() * .67 + half3(.28,.31,.35), cloud);
+    horizonFill = lerp(horizonFill, GetHorizonCoolColor() * .85, cloud);
+    snowBounce = lerp(snowBounce, GetHorizonCoolColor() * .72, cloud);
     return skyFill * up + horizonFill * (side * 0.76) + snowBounce * (down * 0.90) + half3(0.025, 0.032, 0.048);
 }
 
@@ -256,8 +299,8 @@ half3 ApplyAlpineAtmosphere(half3 color, float3 worldPos, float3 sunDir)
 {
     float3 toPoint = worldPos - _WorldSpaceCameraPos;
     float distSq = dot(toPoint, toPoint);
-    // Exact mathematical early-out: nearClear = smoothstep(45, 210, dist) is identically 0 inside 45 m!
-    if (distSq <= 2025.0) return color;
+    float fog = smoothstep(4.0, 22.0, _AlpineSkyZenith.w);
+    if (distSq <= 16.0 || (fog == 0.0 && distSq <= 2025.0)) return color;
 
     float dist = sqrt(distSq);
     float3 viewDir = toPoint / dist;
@@ -284,8 +327,7 @@ half3 ApplyAlpineAtmosphere(half3 color, float3 worldPos, float3 sunDir)
     float intMist = abs(dyMist) > 1e-3 ? (1.0 - exp(-dyMist)) / dyMist : (1.0 - 0.5 * dyMist);
     float odMist = dist * 0.000068 * mistScale * (0.45 + 0.55 * atmos) * exp(-relY0Mist) * max(0.0, intMist);
 
-    // Keep foreground & near-mid terrain (0..180 m) crystal clear like crisp sub-zero winter air
-    float nearClear = smoothstep(45.0, 210.0, dist);
+    float nearClear = lerp(smoothstep(45.0, 210.0, dist), smoothstep(4.0, 46.0, dist), fog);
     float totalOD = (odRay + odMist) * nearClear;
 
     float rawCos = dot(viewDir, sunDir);
@@ -300,12 +342,13 @@ half3 ApplyAlpineAtmosphere(half3 color, float3 worldPos, float3 sunDir)
 
     half mistShare = saturate(odMist / max(1e-5, odRay + odMist));
     half3 inScatter = lerp(rayleighCol, mistCol, mistShare);
+    half3 horizon = EvaluateAlpineHorizon(viewDir, sunDir);
+    inScatter = lerp(inScatter, horizon, max(AlpineOvercast(), .55 * mistShare));
 
     // Distant skyline smoothly blends into horizon sky luminance (skipped for near/mid forest geometry < 900 m)
     if (dist > 900.0)
     {
-        half3 skyHorizon = EvaluateAlpineHorizon(float3(viewDir.x, max(0.0, viewDir.y), viewDir.z), sunDir);
-        inScatter = lerp(inScatter, skyHorizon, saturate(dist / 16000.0) * 0.55);
+        inScatter = lerp(inScatter, horizon, saturate((dist - 900.0) / 15100.0) * .55);
     }
 
     // Subtle wavelength-dependent extinction: distant ridges shift naturally cool blue while sunlit crests stay crisp!
@@ -319,7 +362,7 @@ half3 ApplyAlpineAtmosphere(half3 color, float3 worldPos, float3 sunDir)
         float valleyPresence = saturate(odMist * 2.5);
         float shaftMask = pow(sunCos, 6.0) * (0.68 + 0.32 * shaftNoise)
                         * smoothstep(80.0, 720.0, dist) * (0.22 + 0.78 * valleyPresence);
-        result += half3(0.42, 0.36, 0.27) * shaftMask * 0.12 * atmos;
+        result += half3(0.42, 0.36, 0.27) * shaftMask * 0.12 * atmos * (1.0 - AlpineOvercast());
     }
 
     return result;

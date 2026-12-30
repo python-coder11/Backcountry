@@ -3,12 +3,7 @@ using UnityEngine.Rendering;
 
 namespace Backcountry
 {
-    /// <summary>
-    /// Modular alpine lighting, sky, atmospheric-perspective, and airborne diamond-dust controller.
-    /// Establishes the primary "Clear Cold Alpine Morning" reference condition via shared global
-    /// shader uniforms so future dynamic weather, sunrise/sunset, cloud-inversion, snowfall, and
-    /// night states can transition seamlessly across every shader in the world.
-    /// </summary>
+    // Shared sky, lighting, height fog and wind-driven precipitation.
     public sealed class AlpineAtmosphere
     {
         public readonly struct Profile
@@ -69,6 +64,33 @@ namespace Backcountry
             horizonWarm: new Vector3(0.840f, 0.745f, 0.615f), mistScaleHeight: 260f,
             windDir:     new Vector2(0.84f, 0.54f), windSpeed: 1.0f);
 
+        public static readonly (string name, Profile light, float snowfall)[] Conditions = {
+            ("Clear", ClearColdMorning, 0f),
+            ("Overcast", new Profile(
+                new(.46f,.48f,.52f), .87f, new(.23f,.29f,.40f), 2.8f,
+                new(.39f,.46f,.56f), 3f, new(.60f,.68f,.79f), -360f,
+                new(.86f,.85f,.80f), 520f, new(.84f,.54f), 2f), 0f),
+            ("Fog", new Profile(
+                new(.17f,.18f,.21f), .97f, new(.43f,.51f,.59f), 54f,
+                new(.55f,.63f,.71f), 6f, new(.65f,.73f,.80f), 240f,
+                new(.85f,.86f,.85f), 1350f, new(.84f,.54f), .48f), 0f),
+            ("Snowfall", new Profile(
+                new(.24f,.26f,.31f), 1f, new(.18f,.23f,.33f), 23f,
+                new(.35f,.43f,.55f), 5f, new(.54f,.63f,.76f), 110f,
+                new(.74f,.78f,.83f), 1400f, new(.84f,.54f), 3.6f), 1f),
+            ("Alpenglow", new Profile(
+                new(2.45f,1.29f,.73f), .46f, new(.048f,.052f,.19f), 3.5f,
+                new(.27f,.22f,.40f), 1.7f, new(.71f,.43f,.49f), -540f,
+                new(1.55f,.68f,.30f), 370f, new(.84f,.54f), .75f), 0f)
+        };
+
+        Profile current;
+        float snowfall;
+        int previous = -1;
+        float transition;
+        Profile start;
+        float startSnow;
+
         static readonly int SunTintId      = Shader.PropertyToID("_AlpineSunTint");
         static readonly int SkyZenithId    = Shader.PropertyToID("_AlpineSkyZenith");
         static readonly int SkyMidId       = Shader.PropertyToID("_AlpineSkyMid");
@@ -80,7 +102,6 @@ namespace Backcountry
         readonly ParticleSystem dust;
         ParticleSystem.EmissionModule emission;
         ParticleSystem.VelocityOverLifetimeModule vel;
-        ParticleSystem.MinMaxCurve velXCurve, velZCurve;
         float lastRate = -1f;
 
         /// <summary>
@@ -113,25 +134,14 @@ namespace Backcountry
             dust.Stop();
             var main = dust.main;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
-            main.maxParticles = 140;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(3.4f, 5.8f);
+            main.maxParticles = 2400;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(2.1f, 3.6f);
             main.startSpeed = new ParticleSystem.MinMaxCurve(0.15f, 0.45f);
             main.startSize = new ParticleSystem.MinMaxCurve(0.035f, 0.075f);
             main.gravityModifier = 0.012f;
             main.startColor = new ParticleSystem.MinMaxGradient(
                 new Color(0.96f, 0.98f, 1.00f, 0.24f),
                 new Color(1.00f, 0.99f, 0.95f, 0.36f));
-
-            var texAnim = dust.textureSheetAnimation;
-            texAnim.enabled = true;
-            texAnim.mode = ParticleSystemAnimationMode.Grid;
-            texAnim.numTilesX = 4;
-            texAnim.numTilesY = 4;
-            texAnim.animation = ParticleSystemAnimationType.SingleRow;
-            texAnim.rowMode = ParticleSystemAnimationRowMode.Custom;
-            texAnim.rowIndex = 3;
-            texAnim.frameOverTime = new ParticleSystem.MinMaxCurve(0f);
-            texAnim.startFrame = new ParticleSystem.MinMaxCurve(0f, 1f);
 
             emission = dust.emission;
             emission.enabled = true;
@@ -145,12 +155,6 @@ namespace Backcountry
             vel = dust.velocityOverLifetime;
             vel.enabled = true;
             vel.space = ParticleSystemSimulationSpace.World;
-            velXCurve = new ParticleSystem.MinMaxCurve(0.55f, 1.15f);
-            velZCurve = new ParticleSystem.MinMaxCurve(0.35f, 0.75f);
-            vel.x = velXCurve;
-            vel.y = new ParticleSystem.MinMaxCurve(-0.16f, 0.08f);
-            vel.z = velZCurve;
-
             var col = dust.colorOverLifetime;
             col.enabled = true;
             var grad = new Gradient();
@@ -161,18 +165,43 @@ namespace Backcountry
 
             var rend = dust.GetComponent<ParticleSystemRenderer>();
             rend.sharedMaterial = sprayMat;
+            var block = new MaterialPropertyBlock();
+            block.SetFloat("_AirborneFlake", 1f);
+            rend.SetPropertyBlock(block);
+            rend.maxParticleSize = .022f;
             rend.renderMode = ParticleSystemRenderMode.Billboard;
             rend.shadowCastingMode = ShadowCastingMode.Off;
             rend.receiveShadows = false;
             dust.Play();
         }
 
-        public void Update(Camera cam, float speed, float atmosIntensity)
+        public void Update(Camera cam, float speed, float atmosIntensity, int weather)
         {
             if (cam == null) return;
-            anchor.position = cam.transform.position + cam.transform.forward * 11f + Vector3.up * 2.0f;
+            var target = Conditions[weather];
+            if (weather != previous)
+            {
+                start = current;
+                startSnow = snowfall;
+                transition = previous < 0 ? 1f : 0f;
+                previous = weather;
+            }
+            transition = Mathf.Min(1f, transition + Time.unscaledDeltaTime * .65f);
+            float blend = Mathf.SmoothStep(0f, 1f, transition);
+            current = Profile.Lerp(start, target.light, blend);
+            snowfall = Mathf.Lerp(startSnow, target.snowfall, blend);
+            ApplyProfile(current);
+
+            Vector3 forward = Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up).normalized;
+            Vector3 wind = new Vector3(current.windDir.x, 0f, current.windDir.y) * current.windSpeed;
+            anchor.position = cam.transform.position + forward * 10f + Vector3.up * (2f + snowfall) - wind * snowfall;
+            var main = dust.main;
+            main.startSize = new ParticleSystem.MinMaxCurve(.008f + .024f * snowfall, .019f + .066f * snowfall);
+            main.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(.96f,.98f,1f,.24f + .55f * snowfall),
+                new Color(1f,.99f,.95f,.36f + .60f * snowfall));
             float active = Mathf.Clamp(atmosIntensity, 0f, 1.25f);
-            float rate = active < 0.05f ? 0f : (14f + Mathf.Clamp01(speed / 26f) * 18f) * active;
+            float rate = active < 0.05f ? 0f : Mathf.Lerp(14f + Mathf.Clamp01(speed / 26f) * 18f, 790f + 30f * Mathf.Min(speed, 28f), snowfall) * active;
             if (Mathf.Abs(rate - lastRate) > 0.5f)
             {
                 lastRate = rate;
@@ -180,13 +209,10 @@ namespace Backcountry
             }
             if (rate > 0f)
             {
-                float gust = 0.85f + 0.40f * Mathf.Sin(Time.time * 0.38f);
-                velXCurve.constantMin = 0.55f * gust;
-                velXCurve.constantMax = 1.15f * gust;
-                velZCurve.constantMin = 0.35f * gust;
-                velZCurve.constantMax = 0.75f * gust;
-                vel.x = velXCurve;
-                vel.z = velZCurve;
+                float gust = (.85f + .40f * Mathf.Sin(Time.time * .38f)) * current.windSpeed;
+                vel.y = new ParticleSystem.MinMaxCurve(-.16f - 2.45f * snowfall, .08f - 1.55f * snowfall);
+                vel.x = new ParticleSystem.MinMaxCurve(current.windDir.x * gust * .65f, current.windDir.x * gust * 1.35f);
+                vel.z = new ParticleSystem.MinMaxCurve(current.windDir.y * gust * .65f, current.windDir.y * gust * 1.35f);
             }
         }
     }

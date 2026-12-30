@@ -204,12 +204,18 @@ Shader "Backcountry/AlpineRock"
                     rockRough = lerp(0.94, 0.60, saturate(rockH * 0.65 + edgeWear * 0.45));
                 }
 
+                float3 field = AlpineCliffField(p.world, dist);
+                half farWall = isGranite ? smoothstep(55.0, 330.0, dist) : 0.0;
+                half3 stone = CliffStone(field.z);
+                rockCol = lerp(rockCol, stone * tint, farWall);
+                rockN = normalize(lerp(rockN, CliffReliefNormal(p.world, geoN, field.x), farWall * .68));
+
                 // 1. Realistic ledge-only snow shelves (thick snow on flat horizontal benches & strata pockets;
                 //    sheer chiseled rock faces stay crisp, dry, dark alpine granite with delicate edge frost!)
                 float snowNoise = BackcountryFbm2(p.world.xz * 0.26 + p.world.y * 0.16);
                 float fineBreak = nearFade > 0.01 ? BackcountryNoise(p.world.xz * 1.45 + p.world.y * 0.85) : 0.5;
                 half ledgeBias = p.color.g > 0.01 ? p.color.g : 0.65;
-                half upScore = rockN.y * .28 + geoN.y * .72 + (.5 - rockH) * .14;
+                half upScore = field.y * (.12 + .34 * farWall) + rockN.y * .28 + geoN.y * .72 + (.5 - rockH) * .14;
                 half capSnow = smoothstep(0.46, 0.72, upScore + (snowNoise - 0.48) * 0.24 + (fineBreak - 0.5) * 0.12 + (ledgeBias - 0.58) * 0.16)
                              * _SnowCap * lerp(.68, 1.0, saturate(instSnow));
 

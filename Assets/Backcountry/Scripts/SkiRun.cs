@@ -497,6 +497,12 @@ namespace Backcountry
             {
                 if (kb.f5Key.wasPressedThisFrame) Quality?.Cycle(IsAutomated, Perf);
                 if (kb.f7Key.wasPressedThisFrame && Diagnostics) Perf?.ToggleCsvRecording();
+                if (kb.yKey.wasPressedThisFrame)
+                {
+                    Settings.CycleWeather(1);
+                    Settings.SaveAsync(IsAutomated);
+                    hud?.ShowToast($"WEATHER  ·  {Settings.WeatherName.ToUpper()}");
+                }
                 if (kb.gKey.wasPressedThisFrame && Settings != null)
                 {
                     Settings.colorGrade = (Settings.colorGrade + 1) % 5;
@@ -731,7 +737,7 @@ namespace Backcountry
                 poseCamMs = (Stopwatch.GetTimestamp() - t0) * TicksToMs;
                 mountain?.UpdateStreaming(chase.transform.position, Vector3.zero, shadowDist, lodBias, terrainBudget, cellBudget);
                 t0 = Stopwatch.GetTimestamp();
-                atmosphere?.Update(chase, 2f, atmosEff);
+                atmosphere?.Update(chase, 2f, atmosEff, Settings.weather);
                 mountain?.RenderForest(chase, lodBias, shadowDist, lod1Shadows);
                 forestRenderMs = (Stopwatch.GetTimestamp() - t0) * TicksToMs;
             }
@@ -778,7 +784,7 @@ namespace Backcountry
                 poseCamMs = (Stopwatch.GetTimestamp() - t0) * TicksToMs;
 
                 t0 = Stopwatch.GetTimestamp();
-                atmosphere?.Update(chase, interp.Speed, atmosEff);
+                atmosphere?.Update(chase, interp.Speed, atmosEff, Settings.weather);
                 mountain?.RenderForest(chase, lodBias, shadowDist, lod1Shadows);
                 forestRenderMs = (Stopwatch.GetTimestamp() - t0) * TicksToMs;
                 snap = cameraCut = false;

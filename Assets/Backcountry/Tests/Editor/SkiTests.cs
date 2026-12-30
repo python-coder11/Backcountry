@@ -1083,6 +1083,25 @@ namespace Backcountry.Tests
         }
 
         [Test]
+        public void WeatherWrapsAndSurvivesQualityAndSaveChanges()
+        {
+            var settings = new GameSettings();
+            Assert.AreEqual("Clear", settings.WeatherName);
+            settings.CycleWeather(-1);
+            Assert.AreEqual("Alpenglow", settings.WeatherName);
+            settings.CycleWeather(1);
+            Assert.AreEqual("Clear", settings.WeatherName);
+            settings.weather = 3;
+            settings.ApplyPreset(GraphicsPreset.Balanced);
+            var saved = JsonUtility.FromJson<GameSettings>(JsonUtility.ToJson(settings));
+            saved.ClampAll();
+            Assert.AreEqual("Snowfall", saved.WeatherName);
+            saved.weather = -10;
+            saved.ClampAll();
+            Assert.AreEqual("Clear", saved.WeatherName);
+        }
+
+        [Test]
         public void AlpineRenderingPresetsAndSmoothTrailInterpolation()
         {
             // 1. Verify Q5 AA & motion-blur preset hierarchy preserves coherent visual identity across tiers

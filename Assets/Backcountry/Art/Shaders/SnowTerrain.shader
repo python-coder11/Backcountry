@@ -95,8 +95,7 @@ Shader "Backcountry/SnowTerrain"
                 return normalize(t * tsN.x + b * tsN.y + baseN * tsN.z);
             }
 
-            // Multi-Scale 4K Photographic Triplanar Alpine Granite with Height Parallax & Sun Self-Shadowing!
-            // Eliminates flat-texture cliff ramps from 1 m up close to 4 km across entire Teton mountain walls.
+            // Photographic fracture detail is confined to nearby rock.
             void SampleTriplanarAlpineGranite(float3 worldPos, half3 worldN, half3 V, half3 L, float dist,
                 out half3 rockCol, out half3 rockN, out half rockRough, out half ledgeSnowMask, out half rockMicroShadow)
             {
@@ -106,13 +105,14 @@ Shader "Backcountry/SnowTerrain"
 
                 // Organic geological dip + fold warping breaks all uniform horizontal brick striping across 200 m cliffs!
                 float strata = BackcountryFbm2(float2(worldPos.x * 0.032 - worldPos.z * 0.026, worldPos.y * 0.045));
-                float foldWarp = sin(worldPos.x * 0.022 + worldPos.z * 0.015) * 6.5 + (strata - 0.5) * 16.0;
+                float foldWarp = (strata - .5) * 18.0;
+                float crossWarp = (BackcountryFbm2(worldPos.xz * .035 - worldPos.y * .019) - .5) * .62;
                 float bed = worldPos.y + worldPos.x * 0.19 - worldPos.z * 0.12 + foldWarp;
 
                 // Scale 1 — Mega-Mountain Stratified Cliff Slabs (~34 m period: massive fractured granite walls at 0.2..4 km!)
-                float2 uvMX = float2(worldPos.z * 0.028 + bed * 0.008, bed * 0.034 - worldPos.z * 0.007);
-                float2 uvMY = worldPos.xz * 0.034;
-                float2 uvMZ = float2(worldPos.x * 0.028 - bed * 0.008, bed * 0.034 + worldPos.x * 0.007);
+                float2 uvMX = float2(worldPos.z * 0.028 + crossWarp + bed * 0.008, bed * 0.034 - worldPos.z * 0.007);
+                float2 uvMY = worldPos.xz * .034 + float2(crossWarp, foldWarp * .023);
+                float2 uvMZ = float2(worldPos.x * 0.028 - crossWarp - bed * 0.008, bed * 0.034 + worldPos.x * 0.007);
 
                 half3 mColX = SAMPLE_TEXTURE2D(_RockAlbedo, sampler_RockAlbedo, uvMX).rgb;
                 half3 mColY = SAMPLE_TEXTURE2D(_RockAlbedo, sampler_RockAlbedo, uvMY).rgb;
@@ -141,8 +141,8 @@ Shader "Backcountry/SnowTerrain"
 
                 if (midFade > 0.02)
                 {
-                    float2 pX = float2(worldPos.z, worldPos.y);
-                    float2 pZ = float2(worldPos.x, worldPos.y);
+                    float2 pX = float2(worldPos.z + crossWarp * 4.0, worldPos.y + foldWarp * .16);
+                    float2 pZ = float2(worldPos.x - crossWarp * 4.0, worldPos.y + foldWarp * .16);
                     // 29-deg rotated coordinates (cos=0.875, sin=0.485)
                     float2 uvDX = float2(pX.x * 0.875 - pX.y * 0.485, pX.x * 0.485 + pX.y * 0.875) * 0.105 + 0.37;
                     float2 uvDY = float2(worldPos.x * 0.875 - worldPos.z * 0.485, worldPos.x * 0.485 + worldPos.z * 0.875) * 0.115 + 0.19;
@@ -439,37 +439,57 @@ Shader "Backcountry/SnowTerrain"
                 half f0 = snowF0;
                 half effectiveRock = 0.0;
 
-                if (rockW > 0.18)
+                half farWall = smoothstep(55.0, 330.0, dist);
+                // Restore steep faces lost to coarse mask interpolation without exposing pistes.
+                rockW = max(rockW, (1.0 - smoothstep(.52, .79, geoN.y)) * farWall * (1.0 - groomedW));
+                if (rockW > .035)
                 {
-                    half3 face = normalize(cross(ddy(p.world), ddx(p.world)));
-                    face *= dot(face, geoN) < 0 ? -1 : 1;
-                    half3 cliffBaseN = isPanorama ? geoN : normalize(lerp(geoN, face, 0.52));
-                    half3 rockCol, rockN;
-                    half rockRough, ledgeSnowMask, rockMicroShadow;
-                    SampleTriplanarAlpineGranite(p.world, cliffBaseN, V, L, dist, rockCol, rockN, rockRough, ledgeSnowMask, rockMicroShadow);
+                    float3 field = AlpineCliffField(p.world, dist);
+                    half3 reliefN = CliffReliefNormal(p.world, geoN, field.x);
+                    half3 stone = CliffStone(field.z);
+                    // Isolate fractures from the scan's baked light gradient. Two oblique
+                    // projections avoid stretching on walls parallel to either world axis.
+                    float2 slab = float2(p.world.x + .39 * p.world.z, p.world.y - .23 * p.world.x);
+                    float2 joint = float2(p.world.z - .47 * p.world.x, p.world.y + .31 * p.world.z);
+                    float2 bend = float2(field.y * .16, field.x * .026);
+                    float2 uvA = slab * .014 + bend;
+                    float2 uvB = joint * .022 - bend.yx;
+                    half3 a = SAMPLE_TEXTURE2D(_RockAlbedo, sampler_RockAlbedo, uvA).rgb;
+                    half3 b = SAMPLE_TEXTURE2D(_RockAlbedo, sampler_RockAlbedo, uvB).rgb;
+                    half3 lowA = SAMPLE_TEXTURE2D_BIAS(_RockAlbedo, sampler_RockAlbedo, uvA, 3.5).rgb;
+                    half3 lowB = SAMPLE_TEXTURE2D_BIAS(_RockAlbedo, sampler_RockAlbedo, uvB, 3.5).rgb;
+                    half weight = saturate(.5 + .43 * (abs(geoN.x) - abs(geoN.z)) + field.y * .38);
+                    half3 fracture = lerp(a - lowA, b - lowB, weight);
+                    stone *= clamp(1.0 + fracture * 5.4, .40, 1.62);
+                    half3 rockCol = stone;
+                    half3 rockN = reliefN;
+                    half rockRough = .86, ledgeSnowMask = 0.0, rockMicroShadow = 1.0;
+                    if (dist < 330.0)
+                    {
+                        SampleTriplanarAlpineGranite(p.world, geoN, V, L, dist, rockCol, rockN, rockRough, ledgeSnowMask, rockMicroShadow);
+                        half mixField = .22 + .78 * farWall;
+                        rockCol = lerp(rockCol, stone, mixField);
+                        rockN = normalize(lerp(rockN, reliefN, mixField));
+                        rockRough = lerp(rockRough, .86, farWall);
+                        rockMicroShadow = lerp(rockMicroShadow, 1.0, farWall);
+                        ledgeSnowMask *= 1.0 - farWall;
+                    }
 
-                    float bed = p.world.y + p.world.x * 0.14 - p.world.z * 0.09;
-                    float joints = BackcountryFbm2(float2((p.world.x - p.world.z * 0.48) * 0.24, bed * 0.64));
-                    float fineFrost = nearFade > 0.01 ? BackcountryNoise(p.world.xz * 1.45 + p.world.y * 0.9) : 0.5;
-
-                    // Natural snow-pocketed cliff faces: horizontal strata ledges & diagonal fractures
-                    // hold crisp strips of windblown alpine snow even across steep mountain walls!
-                    half ledgeCatch = saturate(ledgeSnowMask * 0.88 + smoothstep(0.50, 0.84, rockN.y) * 0.35);
-                    half boundary = rockW + (joints - 0.5) * 0.32 + (0.58 - rockN.y) * 0.18 - ledgeCatch * 0.36;
-
-                    half frostDust = smoothstep(0.28, 0.50, boundary + (fineFrost - 0.5) * 0.14) * (1.0 - smoothstep(0.50, 0.65, boundary));
-                    half rockSolid = smoothstep(0.44, 0.60, boundary);
-                    effectiveRock = saturate(rockSolid + frostDust * 0.45);
-
-                    // Crisp snow veins nestled in rock crevices & ledges break up steep granite walls organically
-                    half creviceSnow = ledgeSnowMask * smoothstep(.34, .71, joints) * smoothstep(.06, .62, cliffBaseN.y);
-                    half3 dustedRock = lerp(rockCol, snowAlbedo * 0.94, saturate(frostDust * 0.55 + creviceSnow * 0.78));
-                    albedo = lerp(snowAlbedo, dustedRock, effectiveRock);
-                    N = normalize(lerp(snowN, rockN, saturate(rockSolid * (1.0 - creviceSnow * 0.55) + frostDust * 0.42)));
-                    roughness = lerp(snowRoughness, rockRough, effectiveRock * (1.0 - creviceSnow * 0.68));
-                    f0 = lerp(snowF0, 0.042, effectiveRock);
-                    // Apply micro-relief sun self-shadowing across exposed granite walls!
-                    shadow *= lerp(1.0, rockMicroShadow, effectiveRock * (1.0 - creviceSnow * 0.75));
+                    // Snow collects in sheltered gullies and on benches. Break up the
+                    // coarse mask boundary at the same scale as the rock underneath.
+                    half up = lerp(geoN.y, rockN.y, .36);
+                    half shelf = smoothstep(.38, .84, up + field.y * .54);
+                    half channel = smoothstep(.12, .55, field.y) * smoothstep(.13, .68, geoN.y);
+                    half exposure = rockW - .45 - field.y * .62 + fracture.g * .84 + (.59 - up) * .26;
+                    exposure -= .27 * shelf + .30 * channel + .13 * ledgeSnowMask;
+                    half solid = smoothstep(-.15, .15, exposure);
+                    effectiveRock = solid * smoothstep(.035, .28, rockW);
+                    half rime = 1.0 - smoothstep(.03, .21, abs(exposure));
+                    albedo = lerp(snowAlbedo, lerp(rockCol, snowAlbedo, .18 * rime), effectiveRock);
+                    N = normalize(lerp(snowN, rockN, effectiveRock));
+                    roughness = lerp(snowRoughness, rockRough, effectiveRock);
+                    f0 = lerp(snowF0, .042, effectiveRock);
+                    shadow *= lerp(1.0, rockMicroShadow, effectiveRock);
                     iceW *= 1.0 - effectiveRock;
                 }
 

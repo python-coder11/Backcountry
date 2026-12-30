@@ -72,6 +72,15 @@ namespace Backcountry
         public int shaderTier = 1; // 0 = Performance, 1 = Balanced/Adaptive, 2 = High/Ultra
         public int antiAliasing = (int)AntiAliasingChoice.SMAA;
         public int motionBlur = (int)MotionBlurChoice.Low;
+        public int weather;
+        public string WeatherName => AlpineAtmosphere.Conditions[weather].name;
+
+        public void CycleWeather(int direction)
+        {
+            int count = AlpineAtmosphere.Conditions.Length;
+            weather = (weather + direction + count) % count;
+        }
+
         public int colorGrade = (int)ColorGradePreset.AlpineCinema;
 
         // Camera & Immersion
@@ -302,6 +311,7 @@ namespace Backcountry
             shaderTier = Mathf.Clamp(shaderTier, 0, 2);
             antiAliasing = Mathf.Clamp(antiAliasing, 0, 4);
             motionBlur = Mathf.Clamp(motionBlur, 0, 3);
+            weather = Mathf.Clamp(weather, 0, AlpineAtmosphere.Conditions.Length - 1);
             colorGrade = Mathf.Clamp(colorGrade, 0, 4);
             baseFov = Mathf.Clamp(baseFov, 64f, 120f);
             lensCurvature = Mathf.Clamp01(lensCurvature);
