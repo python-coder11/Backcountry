@@ -3,11 +3,6 @@ using static Backcountry.SkiRun;
 
 namespace Backcountry
 {
-    /// <summary>
-    /// Alpine gameplay HUD (bearing, elevation, location, traversal mode, speed,
-    /// contextual prompts & Hide-HUD toggle) cleanly separated from Developer Diagnostics (F3)
-    /// and Physics Lab (F2, preserving exact automated test layout coordinates).
-    /// </summary>
     sealed class RunHud : AlpineUI
     {
         int page, focus = -1, dragging = -1, count;
@@ -16,10 +11,8 @@ namespace Backcountry
         readonly int trialCount = System.Enum.GetValues(typeof(Trial)).Length;
         readonly string[] metrics = { "6 s", "End", "Brake", "Slip", "Air", "Hit" };
         float frameTime;
-        // Cached HUD strings minimize per-frame GC allocations when HUD is visible
-        int lastSpeed = -1, lastElevation = int.MinValue, lastDistHundredths = -1, lastDrop = -1, lastModeId = -1, lastStartId = int.MinValue;
-        bool lastFp, lastMetric;
-        string cachedSpeedStr = "0", cachedSubStr = "";
+        int lastSpeed = -1;
+        string cachedSpeedStr = "0";
         string toastText;
         float toastUntil;
 
@@ -29,41 +22,86 @@ namespace Backcountry
             toastUntil = Time.unscaledTime + duration;
         }
 
-        float gaugeSpeed;
-
-        static readonly string[] Directions = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
-
-        void DrawBearing(float x, float y, float heading)
+        static void Ribbon(float x, float y, float width, float height, float alpha = 1)
         {
             var matrix = GUI.matrix;
-            GUI.matrix *= Matrix4x4.TRS(new Vector3(x, y, 0), Quaternion.Euler(0, 0, -heading), Vector3.one);
-            Box(-2, 0, 4, 16, Ice);
-            Box(-2, -17, 4, 17, Amber);
-            GUI.matrix *= Matrix4x4.TRS(new Vector3(0, -17, 0), Quaternion.Euler(0, 0, 45), Vector3.one);
-            Box(0, -2, 11, 4, Amber);
-            Box(-2, 0, 4, 11, Amber);
+            var slant = Matrix4x4.identity;
+            slant.m01 = -.25f;
+            slant.m03 = (y + height * .5f) * .25f;
+            GUI.matrix *= slant;
+            var color = InkDeep;
+            color.a *= alpha;
+            Box(x, y, width, height, color);
             GUI.matrix = matrix;
-            int sector = Mathf.RoundToInt(Mathf.Repeat(heading, 360) / 45) % 8;
-            Text(x - 25, y + 19, 50, 23, Directions[sector], 18, Color.white, TextAnchor.MiddleCenter);
         }
 
-        void DrawSpeed(float right, float bottom, float speed, string unit)
+        void TrailMark(float x, float y, int difficulty)
         {
-            gaugeSpeed = Mathf.Lerp(gaugeSpeed, speed, 1 - Mathf.Exp(-14 * Time.unscaledDeltaTime));
-            float progress = Mathf.Clamp01(gaugeSpeed / 35);
-            Title(right - 204, bottom - 103, 147, 96, cachedSpeedStr, 84, Color.white, TextAnchor.MiddleRight);
-            Text(right - 49, bottom - 56, 60, 32, unit, 19, Amber);
-            Box(right - 164, bottom - 6, 164, 4, Hairline);
-            Box(right - 164, bottom - 6, progress * 164, 4, Amber);
-            Stripes(right - 187, bottom - 10, 11);
+            if (difficulty == 4)
+            {
+                Text(x - 15, y - 16, 30, 32, "★", 23, Amber, TextAnchor.MiddleCenter);
+                return;
+            }
+            if (difficulty < 2)
+            {
+                var color = difficulty == 0 ? new Color(.22f, .91f, .5f) : new Color(.22f, .64f, 1);
+                GUI.DrawTexture(new Rect(x - 8, y - 8, 16, 16), Texture2D.whiteTexture,
+                    ScaleMode.StretchToFill, true, 0, color.linear, 0, difficulty == 0 ? 8 : 0);
+                return;
+            }
+            // White edges keep black diamonds distinct on the navy ribbon.
+            var saved = GUI.matrix;
+            for (int i = 0; i < difficulty - 1; i++)
+            {
+                GUI.matrix = saved * Matrix4x4.TRS(new Vector3(x + i * 17, y, 0), Quaternion.Euler(0, 0, 45), Vector3.one);
+                Box(-7, -7, 14, 14, Color.white);
+                Box(-5, -5, 10, 10, Color.black);
+            }
+            GUI.matrix = saved;
+        }
+
+        void DrawReadout(SkiRun run, float bottom)
+        {
+            var units = run.Settings;
+            int speed = units.Speed(run.Motor.Speed);
+            if (speed != lastSpeed)
+            {
+                lastSpeed = speed;
+                cachedSpeedStr = speed.ToString();
+            }
+            var course = run.CurrentCourse;
+            string trail = course.trail?.name ?? course.label;
+            int difficulty = course.trail?.difficulty ?? (course.inPark ? 4 : -1);
+            float markWidth = difficulty switch { 3 => 47, >= 0 and <= 4 => 30, _ => 0 };
+            float y = bottom - 76;
+            float divider = units.metricUnits ? 150 : 142;
+            float speedWidth = TextWidth(cachedSpeedStr, 40, heading: true);
+            float left = 32 + (divider - 32 - speedWidth - 5 - TextWidth(units.SpeedUnit, 16)) * .5f;
+            float nameEnd = divider + 38 + TextWidth(trail, 21);
+            Ribbon(32, y, nameEnd + markWidth + 17 - 32, 46);
+            Title(left, y - 2, speedWidth + 4, 48, cachedSpeedStr, 40, Color.white);
+            Text(left + speedWidth + 5, y + 4, 50, 46, units.SpeedUnit, 16, Amber);
+            Stripes(divider, y + 16, 14);
+            Text(divider + 38, y, 520, 46, trail, 21, Color.white);
+            if (markWidth > 0) TrailMark(nameEnd + 19, y + 23, difficulty);
+        }
+
+        void Hint(float center, float y, string value, float alpha = 1)
+        {
+            float width = TextWidth(value, 18) + 32;
+            Ribbon(center - width / 2, y, width, 34, alpha);
+            Text(center - width / 2, y, width, 34, value, 18, new Color(1, 1, 1, alpha), TextAnchor.MiddleCenter);
         }
 
         void Callout(float w, float y, string title, string detail, Color accent, float alpha = 1)
         {
-            Shade(w / 2 - 435, y - 89, 870, 178, centered: true, opacity: alpha);
-            Title(w / 2 - 340, y - 41, 680, 48, title, 34, new Color(1, 1, 1, alpha), TextAnchor.MiddleCenter);
+            float width = Mathf.Max(TextWidth(detail, 18), TextWidth(title, 30, heading: true)) + 44;
+            float x = (w - width) / 2;
+            Ribbon(x, y - 36, width, 72, alpha);
             accent.a = alpha;
-            Text(w / 2 - 340, y + 8, 680, 27, detail, 19, accent, TextAnchor.MiddleCenter);
+            var ink = new Color(1, 1, 1, alpha);
+            Title(x, y - 34, width, 38, title, 30, ink, TextAnchor.MiddleCenter);
+            Text(x, y + 3, width, 26, detail, 18, accent, TextAnchor.MiddleCenter);
         }
 
         public void DrawExport(string status)
@@ -239,48 +277,14 @@ namespace Backcountry
 
             if (!hudHidden && !menuOpen)
             {
-                float baseline = h - 34;
-                int elevation = units.Length(WorldData.ElevDatum + motor.Position.y);
-                int distHundredths = run.StartIndex < 0 && run.RunDistanceMeters > 25f ? Mathf.RoundToInt(units.Distance(run.RunDistanceMeters) * 100f) : -1;
-                int drop = distHundredths >= 0 ? units.Length(run.RunVerticalDropMeters) : -1;
-                int modeId = (int)motor.Mode;
-                if (elevation != lastElevation || distHundredths != lastDistHundredths || drop != lastDrop
-                    || modeId != lastModeId || lastStartId != run.StartIndex || lastFp != run.FirstPerson || lastMetric != units.metricUnits)
-                {
-                    lastElevation = elevation; lastDistHundredths = distHundredths; lastDrop = drop;
-                    lastModeId = modeId; lastStartId = run.StartIndex; lastFp = run.FirstPerson; lastMetric = units.metricUnits;
-                    string modeTag = motor.Mode == TraversalMode.OnFoot ? "FOOT" : motor.Mode == TraversalMode.SkiTouring ? "TOUR" : "SKI";
-                    string distTag = distHundredths >= 0
-                        ? $"  •  {distHundredths * .01f:F2} {units.DistanceUnit}   •  {drop:N0} {units.ElevationUnit} DROP"
-                        : $"  •  {(run.FirstPerson ? "1ST" : "3RD")}";
-                    cachedSubStr = run.StartIndex < 0
-                        ? $"{modeTag}  •  {elevation:N0} {units.ElevationUnit}{distTag}"
-                        : $"PHYSICS LAB  /  {run.StartIndex + 1:00}";
-                }
-                int displaySpeed = units.Speed(motor.Speed);
-                if (displaySpeed != lastSpeed) { lastSpeed = displaySpeed; cachedSpeedStr = displaySpeed.ToString(); }
-                Shade(0, h - 235, 920, 235);
-                DrawBearing(56, baseline - 43, run.CompassHeading);
-                Box(93, baseline - 68, 1, 64, Hairline);
-                Text(114, baseline - 79, 490, 46, run.CourseName, 32, Color.white);
-                Text(115, baseline - 33, 508, 30, cachedSubStr, 17, Ice);
-                float right = run.Lab.Open ? w - 454 : w - 42;
-                if (run.Lab.Open) Shade(right - 320, h - 222, 470, 310, centered: true);
-                else Shade(right - 432, h - 245, 474, 245, mirror: true);
-                DrawSpeed(right, baseline, motor.Speed, units.SpeedUnit);
-
+                DrawReadout(run, h);
                 if (run.State == Phase.Ready && !run.Lab.Open && !run.Diagnostics)
-                {
-                    Shade(0, 0, 1160, 146, vertical: -1);
-                    Stripes(36, 32, 14);
-                    Text(78, 22, 690, 34, "WASD   Ski       Space   Jump       M   Trail map       Esc   Controls", 18, Color.white);
-                }
+                    Hint(w / 2, 26, "WASD   Ski       M   Trail map       Esc   Controls");
 
                 if (run.State == Phase.Skiing && motor.FreeExplore && motor.Grounded && !motor.Grinding && motor.Preload > .06f && !run.Lab.Open)
                 {
-                    Shade(w / 2 - 220, h - 124, 440, 150, centered: true);
-                    Text(w / 2 - 106, h - 80, 212, 30, "RELEASE TO JUMP", 17, Color.white, TextAnchor.MiddleCenter);
-                    Box(w / 2 - 90, h - 42, 180, 5, Hairline);
+                    Hint(w / 2, h - 80, "RELEASE TO JUMP");
+                    Box(w / 2 - 91, h - 43, 182, 7, InkDeep);
                     Box(w / 2 - 90, h - 42, 180 * Mathf.Clamp01(motor.Preload), 5, motor.Preload > .85f ? Amber : Ice);
                 }
 
@@ -304,14 +308,12 @@ namespace Backcountry
 
             if (!menuOpen && run.RecordingMovie)
             {
-                Shade(w - 440, 0, 440, 128, mirror: true, vertical: -1);
-                Text(w - 300, 20, 264, 34, $"REC   {run.MovieSeconds:0.0}s     F8   Stop", 19, Amber, TextAnchor.MiddleRight);
+                Hint(w - 146, 26, $"REC   {run.MovieSeconds:0.0}s     F8   Stop");
             }
             if (!menuOpen && !string.IsNullOrEmpty(toastText) && Time.unscaledTime < toastUntil)
             {
                 float alpha = Mathf.Clamp01((toastUntil - Time.unscaledTime) * 2.5f);
-                Shade(w / 2 - 395, 54, 790, 102, centered: true, opacity: alpha);
-                Text(w / 2 - 300, 85, 600, 40, toastText, 19, new Color(1, 1, 1, alpha), TextAnchor.MiddleCenter);
+                Hint(w / 2, 84, toastText, alpha);
             }
 
             // Permanent Developer Performance Diagnostics (F3) & CSV Benchmark Recorder (F7)

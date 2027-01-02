@@ -33,17 +33,19 @@ namespace Backcountry
         MountainZone cachedZone = (MountainZone)255;
         bool cachedReadyMain;
 
-        public string CourseName
+        public string CourseName => CurrentCourse.label;
+
+        internal (string label, WorldTrailMeta trail, bool inPark) CurrentCourse
         {
             get
             {
-                if (StartIndex >= 0) return Practice.Starts[StartIndex].name;
-                if (Motor == null || mountain == null || mountain.Snow.IsPractice) return "Juniper Ridge";
+                if (StartIndex >= 0) return (Practice.Starts[StartIndex].name, null, false);
+                if (Motor == null || mountain == null || mountain.Snow.IsPractice) return ("Juniper Ridge", null, false);
                 bool readyMain = State == Phase.Ready && MountainSpawnIndex == 0;
                 if (readyMain)
                 {
                     if (!cachedReadyMain) { cachedReadyMain = true; cachedCourseName = "Juniper Ridge"; }
-                    return cachedCourseName;
+                    return (cachedCourseName, null, false);
                 }
                 var z = mountain.Snow.ZoneDataAt(Motor.Position.x, Motor.Position.z);
                 if (cachedReadyMain || cachedStartIdx != StartIndex || cachedTrailId != z.trailId
@@ -56,7 +58,7 @@ namespace Backcountry
                     cachedZone = z.zone;
                     cachedCourseName = TerrainBlueprint.FormatLocationLabel(mountain.Snow.World, z);
                 }
-                return cachedCourseName;
+                return (cachedCourseName, mountain.Snow.World?.GetTrail(z.trailId), z.isTerrainPark);
             }
         }
 

@@ -751,3 +751,8 @@ One installed-player baseline and one rebuilt candidate ran six routes at High, 
 - Shared Barlow SemiBold labels, condensed display type, soft edge shading and three-color selection marks across the menus, trail map, HUD, Physics Lab and Run Film. The map shows the selected route description below seven larger drop rows.
 - Split heading and trail data from speed. Checked readability on snow and in Spruce Glades at 720p and 1080p. Fixed compass rotation at scaled resolutions and verified the virtual keyboard can switch settings tabs.
 - In an isolated Unity 6000.7.1f1 project, 56 Edit Mode and 14 Play Mode tests passed along with the Mac smoke replay. Rebuilt with the terrain locality update and passed scenic and 20 world checks on the signed arm64 player.
+
+### 2027-01-01 · Compact trail HUD
+
+- Combined speed, units, trail name and ski-area difficulty symbol on a single lower-left navy strip. Pause shows elevation, heading, mode, distance and vertical drop. Park zones use a star even where the snow has no trail ID.
+- Checked all four grades and the park symbol in five extra isolated WorldQA captures, including both unit systems. All 20 regular world checks, 56 Edit Mode tests, 14 Play Mode tests, the 720p smoke replay and the 1080p scenic tour passed.

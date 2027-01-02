@@ -14,6 +14,9 @@ namespace Backcountry
         protected static readonly Color Active = new(.42f, .66f, .84f, .11f);
 
         GUIStyle body, display;
+        GUIStyle Body => body ??= new GUIStyle { font = Resources.Load<Font>("Barlow-SemiBold") };
+        GUIStyle Display => display ??= new GUIStyle { font = Resources.Load<Font>("BarlowCondensed-ExtraBoldItalic") };
+        readonly GUIContent measured = new();
         Texture2D fade;
 
         public virtual void Dispose()
@@ -65,25 +68,33 @@ namespace Backcountry
             GUI.matrix = saved;
         }
 
+        protected float TextWidth(string value, int size, bool heading = false)
+        {
+            var style = heading ? Display : Body;
+            style.fontSize = size;
+            measured.text = value;
+            return Mathf.Ceil(style.CalcSize(measured).x);
+        }
+
         protected void Text(float x, float y, float w, float h, string value, int size, Color color,
             TextAnchor align = TextAnchor.MiddleLeft, bool wrap = false)
         {
-            body ??= new GUIStyle { font = Resources.Load<Font>("Barlow-SemiBold") };
-            body.wordWrap = wrap;
-            body.alignment = align;
-            body.fontSize = size;
-            body.normal.textColor = color;
-            GUI.Label(new Rect(x, y, w, h), value, body);
+            var style = Body;
+            style.wordWrap = wrap;
+            style.alignment = align;
+            style.fontSize = size;
+            style.normal.textColor = color;
+            GUI.Label(new Rect(x, y, w, h), value, style);
         }
 
         protected void Title(float x, float y, float w, float h, string value, int size, Color color,
             TextAnchor align = TextAnchor.MiddleLeft)
         {
-            display ??= new GUIStyle { font = Resources.Load<Font>("BarlowCondensed-ExtraBoldItalic") };
-            display.alignment = align;
-            display.fontSize = size;
-            display.normal.textColor = color;
-            GUI.Label(new Rect(x, y, w, h), value, display);
+            var style = Display;
+            style.alignment = align;
+            style.fontSize = size;
+            style.normal.textColor = color;
+            GUI.Label(new Rect(x, y, w, h), value, style);
         }
     }
 }

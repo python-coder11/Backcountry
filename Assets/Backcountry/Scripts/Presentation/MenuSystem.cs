@@ -759,9 +759,18 @@ namespace Backcountry
             float bx = 70, by = (h - 546) / 2;
             const float bw = 510;
             Header(bx, by, "PAUSED");
-            Text(bx, by + 64, bw, 30, $"{run.CourseName}   /   {run.Settings.Length(WorldData.ElevDatum + run.Motor.Position.y):N0} {run.Settings.ElevationUnit}", 21, Ice);
+            var units = run.Settings;
+            int altitude = units.Length(WorldData.ElevDatum + run.Motor.Position.y);
+            Text(bx, by + 59, bw, 30, $"{run.CourseName}   /   {altitude:N0} {units.ElevationUnit}", 21, Ice);
 
             bool inPractice = run.StartIndex >= 0;
+            string mode = run.Motor.Mode == TraversalMode.OnFoot ? "On foot" :
+                run.Motor.Mode == TraversalMode.SkiTouring ? "Touring" : "Skiing";
+            int heading = Mathf.RoundToInt(Mathf.Repeat(run.CompassHeading, 360)) % 360;
+            string stats = inPractice ? $"Physics Lab   /   {run.StartIndex + 1:00}" :
+                $"{mode}   /   {heading:000}°   /   {units.Distance(run.RunDistanceMeters):F2} {units.DistanceUnit}   /   {units.Length(run.RunVerticalDropMeters):N0} {units.ElevationUnit} drop";
+            Text(bx, by + 90, bw, 24, stats, 17, Muted);
+
             int count = inPractice ? 6 : 7;
             if (navDir != 0) selectedIndex = (selectedIndex + navDir + count) % count;
             selectedIndex = Mathf.Clamp(selectedIndex, 0, count - 1);
